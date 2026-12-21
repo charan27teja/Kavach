@@ -1,0 +1,16 @@
+import { build } from "../../tmp/render/node_modules/esbuild/lib/main.js";
+import { resolve } from "node:path";
+
+const options = { nodePaths: [resolve("tmp/render/node_modules")], bundle: true, minify: true, format: "esm" };
+await build({
+  ...options,
+  stdin: { contents: 'export {Protocol} from "pmtiles";', resolveDir: process.cwd() },
+  outfile: "public/atlas/pm.js",
+});
+await build({
+  ...options,
+  // Preserve Three's GLSL whitespace as escaped text in the generated bundle.
+  supported: { "template-literal": false },
+  entryPoints: ["scripts/hyderabad/monument.js"],
+  outfile: "public/atlas/monument.js",
+});

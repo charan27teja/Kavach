@@ -1,4 +1,5 @@
 import { h, icon } from "./dom.js";
+import { city } from "./city.js";
 
 // Keep north up for vessel headings. Build height gradually as streets come into view.
 const start = 14.4;
@@ -15,14 +16,18 @@ const extrusion = (id, props) => ({
   },
 });
 
-export function buildings(map, box, heat, reduced, target) {
+export function buildings(map, GL, box, heat, reduced, target) {
   let flat = false, picking = false, streamed = false, checkTiles = false;
-  const pitch = (zoom) => flat || picking ? 0 : Math.max(0, Math.min(51, (zoom - start) * 31));
+  const pitch = (zoom) => flat || picking ? 0 : Math.max(0, Math.min(56, (zoom - start) * 31));
   const caption = h("span");
   const note = h("small", {}, "Approx. heights");
   const control = h("button", { type: "button", class: "map-depth", onclick: toggle },
     icon("buildings", 19), caption, note);
   box.parentElement.append(control);
+  const urban = city(map, GL, box, (center,zoom)=>{
+    flat=false;
+    map.easeTo({center,zoom,pitch:pitch(zoom),duration:reduced.matches?0:1100});
+  });
   map.addLayer(extrusion("campus-3d", { source: "base", filter: ["==", ["get", "kind"], "building"] }), "past");
 
   function visible(id, show) {
@@ -32,18 +37,19 @@ export function buildings(map, box, heat, reduced, target) {
   }
   function sync() {
     const zoom = map.getZoom();
-    if (zoom >= 14 && !map.getSource("districts") &&
+    const active = pitch(zoom) > 0;
+    const local = urban(active,picking);
+    if (!local && zoom >= 14 && !map.getSource("districts") &&
         map.getBounds().intersects([[78.40, 17.31], [78.53, 17.41]])) {
       map.addSource("districts", { type: "geojson", data: "/geo/buildings.json", tolerance: 0.12, maxzoom: 17 });
       map.addLayer({ id: "districts-flat", source: "districts", type: "fill", minzoom: start,
         paint: { "fill-color": "#c9d6e2" } }, "past");
       map.addLayer(extrusion("districts-3d", { source: "districts" }), "past");
     }
-    const active = pitch(zoom) > 0;
-    visible("districts-flat", !streamed);
-    visible("districts-3d", active && !streamed);
-    visible("campus-3d", active && !streamed);
-    visible("world-3d", active && streamed);
+    visible("districts-flat", !local && !streamed);
+    visible("districts-3d", active && !local && !streamed);
+    visible("campus-3d", active && !local && !streamed);
+    visible("world-3d", active && streamed && !local);
     caption.textContent = active ? "2D" : "3D";
     note.hidden = !active;
     control.title = active ? "Return to overhead view" : "Zoom in and show buildings in 3D";
@@ -80,6 +86,7 @@ export function buildings(map, box, heat, reduced, target) {
     });
     sync();
   }
+  map.on("error", e=>{if(e.sourceId==="hyd")sync();});
   map.on("pitch", () => { heat.style.opacity = String(1 - map.getPitch() / 83); });
   map.on("zoomend", adjust);
   map.on("moveend", () => { checkTiles = true; sync(); });

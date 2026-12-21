@@ -194,7 +194,7 @@ export async function createMap(box, on) {
       ["direction", "plan", "#1056b9", 3, [2, 2]],
     ])
       map.addLayer({ id, type: "line", source: "legs", filter: ["==", ["get", "kind"], filter], layout: { "line-cap": dash ? "butt" : "round", "line-join": "round" }, paint: { "line-color": color, "line-width": width, ...(dash ? { "line-dasharray": dash } : {}) } });
-    depth = buildings(map, box, heat, reduced, () => {
+    depth = buildings(map, GL, box, heat, reduced, () => {
       const firstMatch = matching && [...matching].find((id) => marks.has("case:" + id));
       const target = matching ? marks.get("case:" + firstMatch)?.at : detailPoint;
       return target && xy(target);
@@ -224,7 +224,7 @@ export async function createMap(box, on) {
       const info = await (await fetch(ONLINE, { signal: AbortSignal.timeout(6000) })).json();
       for (const id of ["river", "drain", "rail"]) map.setPaintProperty(id, "line-opacity", ["interpolate", ["linear"], ["zoom"], 13.5, 1, 14.5, 0]);
       map.addSource("world", { type: "vector", tiles: info.tiles, maxzoom: info.maxzoom });
-      for (const l of onlineLayers()) map.addLayer(l, "past");
+      for (const l of onlineLayers()) map.addLayer(l, "grounds");
       depth.online();
       for (const l of onlineText()) map.addLayer(l);
       // Where an online tile is missing, the bundled streets underneath still show.
