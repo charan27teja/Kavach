@@ -1,0 +1,81 @@
+name: Publish push update
+
+on:
+  push:
+    branches: ['**']
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  update:
+    if: github.event.deleted == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Record this push in GitHub Issues
+        shell: python
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          import json
+          import os
+          import subprocess
+          from pathlib import Path
+
+          env = os.environ
+          event = json.loads(Path(env["GITHUB_EVENT_PATH"]).read_text())
+          repo = env["GITHUB_REPOSITORY"]
+          base = f'{env["GITHUB_SERVER_URL"]}/{repo}'
+          run = f'{base}/actions/runs/{env["GITHUB_RUN_ID"]}'
+          branch = event["ref"].removeprefix("refs/heads/")
+          before, after = event["before"], event["after"]
+          commits = event["commits"]
+          endpoint = f"repos/{repo}/issues"
+
+          def api(*args, data=None):
+              return subprocess.check_output(["gh", "api", *args], input=data, text=True)
+
+          # Each push has a distinct run ID, which stays the same on retries.
+          if int(env["GITHUB_RUN_ATTEMPT"]) > 1:
+              bodies = api("--paginate", endpoint + "?state=all&per_page=100",
+                           "--jq", ".[] | select(.pull_request == null) | .body")
+              if f"[Workflow run]({run})" in bodies:
+                  print("Update already published.")
+                  raise SystemExit(0)
+
+          def clean(value, limit=160):
+              return " ".join(value.split()).replace("@", "＠").replace("`", "'")[:limit]
+
+          head = event.get("head_commit") or {}
+          subject = clean(head.get("message", "").partition("\n")[0], 100) or after[:10]
+          title = f"[Update] {clean(branch, 65)} | {subject}"
+          lines = [f'Pushed by **{env["GITHUB_ACTOR"]}** on `{clean(branch)}`.',
+                   f'[Head commit]({base}/commit/{after}) · [Workflow run]({run})']
+          if event["created"]:
+              lines.append("New branch. File list covers commits included in the push event.")
+          else:
+              lines.append(f"[Compare push]({base}/compare/{before}...{after})")
+          if event.get("forced"):
+              lines.append("**Force push.** Check the previous and current revisions before syncing.")
+          lines.extend(["", f"### Commits in the push event ({len(commits)})"])
+          for commit in commits[-20:]:
+              sha = commit["id"]
+              summary = clean(commit["message"].partition("\n")[0])
+              lines.append(f"- [`{sha[:8]}`]({base}/commit/{sha}) `{summary}`")
+          if len(commits) > 20:
+              lines.append("Showing the last 20 commits.")
+          files = sorted({path for commit in commits for key in ("added", "modified", "removed")
+                          for path in commit.get(key, [])})
+          lines.extend(["", f"### Files touched ({len(files)})"])
+          lines.extend(f"- `{clean(path, 240)}`" for path in files[:60])
+          if len(files) > 60:
+              lines.append("Showing the first 60 paths.")
+          if not commits:
+              lines.append("No new commits listed. See the head commit for context.")
+          lines.extend(["", "### Team review",
+                        "Compare these paths with your work. Link related issues and flag conflicts here.",
+                        "The author can add test results and next steps in a comment."])
+          payload = json.dumps({"title": title, "body": "\n".join(lines)})
+          print(api(endpoint, "--method", "POST", "--input", "-", "--jq", ".html_url", data=payload))

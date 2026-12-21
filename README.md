@@ -80,3 +80,11 @@ A proposed digital twin of Hyderabad would let officers ask **“What happens if
 6. Develop predictive models and geographic simulations.
 7. Conduct supervised field trials and disaster drills.
 8. Expand district by district.
+
+## Team workflow
+
+[Open a work plan](https://github.com/charan27teja/Kavach/issues/new?template=work-plan.md) before editing shared files. Read [team issues](https://github.com/charan27teja/Kavach/issues) and compare affected files with your branch. Ask your coding agent to read [AGENTS.md](AGENTS.md) at the start of each task.
+
+Each branch push creates one **[Update]** issue with commit links and changed paths. Add test results and flag overlaps in the comments. Updates on feature branches and merges to main are separate events. Local edits, tags and branch deletions do not create issues. GitHub suppresses most events from pushes made with its built-in Actions token.
+
+Check [workflow runs](https://github.com/charan27teja/Kavach/actions/workflows/push-update.yml) if an update is missing.
