@@ -1,4 +1,5 @@
 import express from "express";
+import { exerciseApi } from "./exercise-api.ts";
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
@@ -146,7 +147,9 @@ function check(ok: unknown, message: string, status = 409): asserts ok {
 }
 
 // Single server, serialized synchronous mutations. Persist before making any write visible.
-export function operations(options: { file: string; adminKey?: string; localSetup?: boolean; ai?: AiGateway | null; reader?: AiGateway | null; voice?: { key: string; get?: typeof fetch } | null; random?: () => number; showcase?: { phoneOrigin: string | null } }) {
+export function operations(options: { file: string; exercise?: boolean; adminKey?: string; localSetup?: boolean; ai?: AiGateway | null; reader?: AiGateway | null; voice?: { key: string; get?: typeof fetch } | null; random?: () => number; showcase?: { phoneOrigin: string | null } }) {
+  if (options.exercise && (options.file !== ":memory:" || options.showcase))
+    throw Error("Exercise routes require a separate in-memory desk.");
   const showcase = options.showcase;
   if (showcase && (options.file !== ":memory:" || options.adminKey || options.localSetup))
     throw Error("The showcase requires a separate memory database without production credentials.");
@@ -293,6 +296,9 @@ export function operations(options: { file: string; adminKey?: string; localSetu
     next();
   });
 
+  if (options.exercise) {
+    api.use("/v1", exerciseApi(home.id, id => state.units.some(u => u.city === home.id && u.id === id)));
+  }
   function staff(res: express.Response, admin = false): Role {
     const role = res.locals.staff as Role | undefined;
     check(role, "Sign in again.", 401);

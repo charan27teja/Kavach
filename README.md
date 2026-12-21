@@ -4,7 +4,21 @@
 
 Kavach is a proposed 24/7 disaster monitoring and response platform for India. It builds on JalKavach, a flood rescue coordination project, to help district officers anticipate hazards, detect unexpected incidents and coordinate rescue teams.
 
-**Project status** — This repository contains the [14-page master plan (PDF)](Kavach-Master.pdf) and this overview. The software and live data integrations are planned. Kavach is not an operational emergency service.
+**Project status** — This repository includes the JalKavach flood app, a local exercise API and the [master plan (PDF)](Kavach-Master.pdf). The existing screens still use the flood workflow. Kavach is not an operational emergency service.
+
+## Start developing
+
+Use Node.js 24.22+ and npm from the repository root.
+
+```sh
+npm ci
+npm run example
+npm run test:contracts
+```
+
+The example uses three synthetic cases and independent resident, officer and crew sessions. No credentials or external services are required. Run `npm run exercise` for a local API at http://127.0.0.1:3100 or `npm run desk` for the original flood app. Run `npm run check` and `npm test` before integration.
+
+Read the [API guide](docs/shared-api.md), [shared types](src/shared/contracts.ts), [storage interface](src/shared/incident-store.ts) and [browser client](public/exercise-client.js).
 
 ## What happens when a forecast misses a disaster?
 
@@ -91,7 +105,7 @@ Estimated shares of the remaining work for the first integrated rescue exercise.
 | [Zaraar](https://github.com/charan27teja/Kavach/issues/4) | 35% | Hyderabad 3D terrain, buildings, schools and infrastructure 16%, database 8%, command centre and dispatch 7%, integration and deployment 4% |
 | [Sriram](https://github.com/charan27teja/Kavach/issues/5) | 30% | Resident intake and voice controls 8%, responder screens 7%, regional exercises 5%, mobile testing and rehearsal 5%, backend reliability and testing 5% |
 
-Reuse the JalKavach implementation from the team's separate `JalKavach/NeeruSignal` source folder. Keep the existing voice session and microphone. Adapt the flood-specific greeting and server prompt for other hazards. All medical features remain waitlisted and excluded from these estimates.
+The imported JalKavach application is included here. Keep the existing voice session and microphone. Adapt the flood-specific greeting and server prompt for other hazards. All medical features remain waitlisted and excluded from these estimates.
 
 ## Team workflow
 

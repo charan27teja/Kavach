@@ -7,6 +7,8 @@
     "node": ">=24"
   },
   "scripts": {
+    "exercise": "node src/exercise.ts",
+    "test:contracts": "node --test tests/exercise.test.ts",
     "preview": "npm start",
     "start": "node --env-file-if-exists=.env src/start.ts",
     "demo": "node --env-file-if-exists=.env src/start.ts --demo",
@@ -17,7 +19,8 @@
     "check": "tsc --noEmit",
     "smoke": "node --env-file-if-exists=.env scripts/smoke-gemini.ts",
     "warm-cache": "node --env-file-if-exists=.env scripts/warm-cache.ts",
-    "eval": "node --env-file-if-exists=.env scripts/eval.ts"
+    "eval": "node --env-file-if-exists=.env scripts/eval.ts",
+    "example": "node scripts/exercise-example.mjs"
   },
   "dependencies": {
     "@breezystack/lamejs": "^1.2.7",
