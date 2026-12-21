@@ -87,9 +87,9 @@ Estimated shares of the remaining work for the first integrated rescue exercise.
 
 | Owner | Share | Responsibility breakdown |
 | --- | ---: | --- |
-| [Teja](https://github.com/charan27teja/Kavach/issues/3) | 35% | Case storage 10%, permissions and reservations 10%, alerts and SOS 8%, reliability tests 7% |
-| [Zaraar](https://github.com/charan27teja/Kavach/issues/4) | 35% | Shared contracts 8%, server voice and Gemini 9%, map and dispatch 11%, integration and deployment 7% |
-| [Sriram](https://github.com/charan27teja/Kavach/issues/5) | 30% | Resident intake and voice UI 9%, responder screens 8%, regional exercises 6%, mobile testing and rehearsal 7% |
+| [Teja](https://github.com/charan27teja/Kavach/issues/3) | 35% | Gemini voice agent 10%, shared data structures and APIs 9%, permissions and reservations 9%, alerts and SOS 7% |
+| [Zaraar](https://github.com/charan27teja/Kavach/issues/4) | 35% | Hyderabad 3D terrain, buildings, schools and infrastructure 16%, database 8%, command centre and dispatch 7%, integration and deployment 4% |
+| [Sriram](https://github.com/charan27teja/Kavach/issues/5) | 30% | Resident intake and voice controls 8%, responder screens 7%, regional exercises 5%, mobile testing and rehearsal 5%, backend reliability and testing 5% |
 
 Reuse the JalKavach implementation from the team's separate `JalKavach/NeeruSignal` source folder. Keep the existing voice session and microphone. Adapt the flood-specific greeting and server prompt for other hazards. All medical features remain waitlisted and excluded from these estimates.
 
