@@ -20,7 +20,8 @@
     "smoke": "node --env-file-if-exists=.env scripts/smoke-gemini.ts",
     "warm-cache": "node --env-file-if-exists=.env scripts/warm-cache.ts",
     "eval": "node --env-file-if-exists=.env scripts/eval.ts",
-    "example": "node scripts/exercise-example.mjs"
+    "example": "node scripts/exercise-example.mjs",
+    "build:vercel": "npx -y esbuild@0.25 app.ts --bundle --platform=node --format=esm --target=node24 --packages=external --outfile=api/index.mjs"
   },
   "dependencies": {
     "@breezystack/lamejs": "^1.2.7",
