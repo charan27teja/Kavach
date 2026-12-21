@@ -2,6 +2,8 @@
 
 Use GitHub Issues as the shared record across teammates and coding agents. Read this file at the start of each task.
 
+Use responsibilities, verification criteria and estimated shares of total effort for work plans. Omit schedules and duration estimates. Follow the ownership split in issues #3, #4 and #5. Keep medical work waitlisted.
+
 1. Fetch the latest branches. Read open plans and recent updates on GitHub, including closed updates since your last sync. Use the Issues page or run `gh issue list --state all --limit 50`. Read relevant comments and inspect linked diffs. If access fails, report the gap instead of assuming nobody else is working.
 2. Find the existing task or use the **Work plan** issue template before editing shared files. Identify the owner, branch, expected paths and dependencies. If another task changes the same code or contract, compare the proposed changes and agree on the split in that issue before overwriting work.
 3. Use a separate branch for each task when practical. Reference the plan number in commit subjects, for example `#12 Add regional filters to incident queue`. Keep secrets and real citizen data out of commits and issues.

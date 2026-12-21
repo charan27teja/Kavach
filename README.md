@@ -81,6 +81,18 @@ A proposed digital twin of Hyderabad would let officers ask **“What happens if
 7. Conduct supervised field trials and disaster drills.
 8. Expand district by district.
 
+## Team responsibilities
+
+Estimated shares of the remaining work for the first integrated rescue exercise. Each item is a percentage of the total team effort.
+
+| Owner | Share | Responsibility breakdown |
+| --- | ---: | --- |
+| [Teja](https://github.com/charan27teja/Kavach/issues/3) | 35% | Case storage 10%, permissions and reservations 10%, alerts and SOS 8%, reliability tests 7% |
+| [Zaraar](https://github.com/charan27teja/Kavach/issues/4) | 35% | Shared contracts 8%, server voice and Gemini 9%, map and dispatch 11%, integration and deployment 7% |
+| [Sriram](https://github.com/charan27teja/Kavach/issues/5) | 30% | Resident intake and voice UI 9%, responder screens 8%, regional exercises 6%, mobile testing and rehearsal 7% |
+
+Reuse the JalKavach implementation from the team's separate `JalKavach/NeeruSignal` source folder. Keep the existing voice session and microphone. Adapt the flood-specific greeting and server prompt for other hazards. All medical features remain waitlisted and excluded from these estimates.
+
 ## Team workflow
 
 [Open a work plan](https://github.com/charan27teja/Kavach/issues/new?template=work-plan.md) before editing shared files. Read [team issues](https://github.com/charan27teja/Kavach/issues) and compare affected files with your branch. Ask your coding agent to read [AGENTS.md](AGENTS.md) at the start of each task.
