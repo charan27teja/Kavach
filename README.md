@@ -4,7 +4,7 @@
 
 Kavach is a proposed 24/7 disaster monitoring and response platform for India. It builds on JalKavach, a flood rescue coordination project, to help district officers anticipate hazards, detect unexpected incidents and coordinate rescue teams.
 
-**Project status** — This repository contains the [eight-page concept note (PDF)](Kavach.pdf) and this overview. The software and live data integrations are planned. Kavach is not an operational emergency service.
+**Project status** — This repository contains the [14-page master plan (PDF)](Kavach-Master.pdf) and this overview. The software and live data integrations are planned. Kavach is not an operational emergency service.
 
 ## What happens when a forecast misses a disaster?
 
@@ -57,7 +57,7 @@ The broader plan also covers heatwaves and industrial accidents. For earthquakes
 
 Potential sources include IMD, the Central Water Commission, INCOIS, the National Center for Seismology, ISRO and [NDMA Sachet](https://sachet.ndma.gov.in/), alongside local sensors, citizen reports, traffic updates and municipal records. Access and licensing still need verification.
 
-A proposed digital twin of Hyderabad would let officers ask **“What happens if the Musi River rises another two metres?”** The simulation would estimate population exposure, road closures, hospital risks and shelter or boat shortages. The figures in the concept note are illustrative. Operational estimates would require calibrated models and validated geographic data.
+A proposed digital twin of Hyderabad would let officers ask **“What happens if the Musi River rises another two metres?”** The simulation would estimate population exposure, road closures and shelter or boat shortages. All medical features, including hospital risk estimates and medical transport, are waitlisted. The figures in the master plan are illustrative. Operational estimates would require calibrated models and validated geographic data.
 
 ## Proposed technology
 
