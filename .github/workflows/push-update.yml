@@ -66,9 +66,30 @@ jobs:
               lines.append(f"- [`{sha[:8]}`]({base}/commit/{sha}) `{summary}`")
           if len(commits) > 20:
               lines.append("Showing the last 20 commits.")
-          files = sorted({path for commit in commits for key in ("added", "modified", "removed")
-                          for path in commit.get(key, [])})
-          lines.extend(["", f"### Files touched ({len(files)})"])
+          # Actions omits file lists from its push event. Query the actual diff.
+          files = set()
+          partial = False
+          def collect(path):
+              result = json.loads(api(f"repos/{repo}/{path}"))
+              for item in result["files"]:
+                  files.add(item["filename"])
+                  if "previous_filename" in item:
+                      files.add(item["previous_filename"])
+              return len(result["files"]) >= 300
+
+          try:
+              if event["created"] or event.get("forced"):
+                  partial = len(commits) > 20 or bool(event.get("forced"))
+                  for commit in commits[-20:]:
+                      partial |= collect("commits/" + commit["id"])
+              else:
+                  partial = collect(f"compare/{before}...{after}")
+          except (subprocess.CalledProcessError, KeyError, ValueError):
+              partial = True
+          files = sorted(files)
+          lines.extend(["", f"### Changed paths ({len(files)})"])
+          if partial:
+              lines.append("Path list may be incomplete. Check the linked commits before editing.")
           lines.extend(f"- `{clean(path, 240)}`" for path in files[:60])
           if len(files) > 60:
               lines.append("Showing the first 60 paths.")
