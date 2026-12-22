@@ -4,6 +4,16 @@ import { resolve } from "node:path";
 const options = { nodePaths: [resolve("tmp/render/node_modules")], bundle: true, minify: true, format: "esm" };
 await build({
   ...options,
+  format: "iife",
+  alias: {
+    pbf: resolve("tmp/render/node_modules/pbf"),
+    "@mapbox/vector-tile": resolve("tmp/render/node_modules/@mapbox/vector-tile"),
+  },
+  entryPoints: ["scripts/hyderabad/district.js"],
+  outfile: "public/atlas/district.js",
+});
+await build({
+  ...options,
   stdin: { contents: 'export {Protocol} from "pmtiles";', resolveDir: process.cwd() },
   outfile: "public/atlas/pm.js",
 });

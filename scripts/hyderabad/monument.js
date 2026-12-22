@@ -1,6 +1,8 @@
 // Original, illustrative Charminar. Local units are metres, +Y up, +Z south.
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { cableBridge, clockTower, buddha, temple } from "./landmarks.js";
+import { streetScene } from "./streets.js";
 
 function monument() {
   const parts = [];
@@ -91,16 +93,26 @@ function monument() {
   return mesh;
 }
 
-export function install(map, GL, point) {
+export function install(map, GL, sites) {
   const scene = new T.Scene(),
-    camera = new T.Camera(),
-    mesh = monument();
+    camera = new T.Camera();
+  const makers = [monument, cableBridge, buddha, clockTower, temple];
+  const models = sites.map(([, x, y], i) => ({ point: [x, y], make: makers[i] }));
+  const streets = streetScene(
+    map,
+    GL,
+    models.map((m) => GL.MercatorCoordinate.fromLngLat(m.point)),
+  );
   const sun = new T.DirectionalLight(0xfff3df, 2.1);
-  sun.position.set(-12, 18, 8);
-  scene.add(mesh, sun, new T.HemisphereLight(0xfffaff, 0xdadfff, 1.8));
-  let renderer;
+  sun.position.set(-12, 22, -8);
+  scene.add(sun, new T.HemisphereLight(0xfffaff, 0xdadfff, 1.8));
+  let renderer,
+    enabled = true,
+    previous;
+  const transform = new T.Matrix4(),
+    rotation = new T.Matrix4().makeRotationX(Math.PI / 2);
   map.addLayer({
-    id: "charminar",
+    id: "hyderabad-details",
     type: "custom",
     renderingMode: "3d",
     onAdd(_, gl) {
@@ -108,25 +120,72 @@ export function install(map, GL, point) {
       renderer.autoClear = false;
     },
     render(gl, { defaultProjectionData }) {
-      if (map.getZoom() < 16.5 || map.getPitch() < 1 || !map.getBounds().contains(point)) return;
-      const coord = GL.MercatorCoordinate.fromLngLat(
-        point,
-        map.getTerrain() ? map.queryTerrainElevation(point) || 0 : 0,
-      );
+      if (!enabled || map.getZoom() < 16.45 || map.getPitch() < 1) return;
+      const bounds = map.getBounds();
+      const region = streets.visible;
+      const coord = GL.MercatorCoordinate.fromLngLat(region?.point || map.getCenter());
       const scale = coord.meterInMercatorCoordinateUnits();
-      const transform = new T.Matrix4()
+      if (previous !== region?.group) {
+        if (previous) scene.remove(previous);
+        previous = region?.group;
+        if (previous) scene.add(previous);
+      }
+      let nearby = false;
+      for (const item of models) {
+        if (!bounds.contains(item.point) && map.getCenter().distanceTo(item.point) > 260) {
+          if (item.mesh) item.mesh.visible = false;
+          continue;
+        }
+        if (!item.mesh) {
+          item.mesh = item.make();
+          scene.add(item.mesh);
+        }
+        const p = GL.MercatorCoordinate.fromLngLat(item.point);
+        const elevation = map.getTerrain()
+          ? (map.queryTerrainElevation(item.point) || 0) + (item.mesh.userData.terrainLift || 0)
+          : 0;
+        item.mesh.position.set((p.x - coord.x) / scale, elevation, (p.y - coord.y) / scale);
+        nearby = item.mesh.visible = true;
+      }
+      if (!region && !nearby) return;
+      transform
         .makeTranslation(coord.x, coord.y, coord.z)
         .scale(new T.Vector3(scale, -scale, scale))
-        .multiply(new T.Matrix4().makeRotationX(Math.PI / 2));
+        .multiply(rotation);
       camera.projectionMatrix.fromArray(defaultProjectionData.mainMatrix).multiply(transform);
       renderer.resetState();
       renderer.render(scene, camera);
     },
     onRemove() {
-      mesh.geometry.dispose();
-      mesh.material.dispose();
+      streets.destroy();
+      for (const { mesh } of models) {
+        mesh?.geometry.dispose();
+        mesh?.material.dispose();
+      }
       renderer?.dispose();
     },
   });
-  map.setFilter("hyd-depth", ["any", ["<", ["zoom"], 16.5], ["!=", ["get", "name"], "Charminar"]]);
+  return {
+    update(value) {
+      if (enabled !== value) map.triggerRepaint();
+      enabled = value;
+      streets.update(value);
+    },
+    // A click on a tower or cable can be far from the footprint in a pitched view.
+    // Unproject only on input, using the same combined matrix as the last draw.
+    pick({ x, y }) {
+      const meshes = models.filter((item) => item.mesh?.visible).map((item) => item.mesh);
+      if (!enabled || !meshes.length) return;
+      const canvas = map.getCanvas();
+      const inverse = camera.projectionMatrix.clone().invert();
+      const unproject = (z) =>
+        new T.Vector3((2 * x) / canvas.clientWidth - 1, 1 - (2 * y) / canvas.clientHeight, z).applyMatrix4(
+          inverse,
+        );
+      const start = unproject(-1);
+      const ray = new T.Raycaster(start, unproject(0.9).sub(start).normalize());
+      const hit = ray.intersectObjects(meshes, false)[0];
+      if (hit) return sites[models.findIndex((item) => item.mesh === hit.object)];
+    },
+  };
 }

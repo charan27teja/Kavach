@@ -44,8 +44,22 @@ def download(kind):
 
 
 if __name__ == "__main__":
-    for kind in sys.argv[1:] or ["base", "transportation", "buildings", "elevation"]:
-        if kind == "elevation":
+    Path("tmp").mkdir(exist_ok=True)
+    for kind in sys.argv[1:] or [
+        "base",
+        "transportation",
+        "buildings",
+        "elevation",
+        "cover",
+    ]:
+        if kind == "cover":
+            url = "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N15E078_Map.tif"
+            with requests.get(url, stream=True, timeout=120) as response:
+                response.raise_for_status()
+                with Path("tmp/cover.tif").open("wb") as fp:
+                    for chunk in response.iter_content(1 << 20):
+                        fp.write(chunk)
+        elif kind == "elevation":
             for dest, url in [
                 (
                     "tmp/dem.tif",

@@ -3,10 +3,16 @@ import { Protocol } from "./atlas/pm.js";
 
 const extent = [78.244629, 17.20377, 78.706054, 17.602139];
 const archive = (name) => "pmtiles://" + location.origin + "/geo/" + name + ".pmtiles";
+const landmarks = [
+  ["Charminar", 78.47464, 17.3616, 18.2, 18],
+  ["Durgam Cheruvu Bridge", 78.39, 17.43172, 16.95, 22],
+  ["Hussain Sagar Buddha", 78.474926, 17.415637, 19, 18],
+  ["Secunderabad Clock Tower", 78.498599, 17.440939, 19, 9],
+  ["Birla Mandir", 78.469178, 17.406179, 18.7, 23],
+];
 const presets = [
-  ["Charminar", 78.47464, 17.3616, 18.1],
+  ...landmarks,
   ["Cyber Towers", 78.3801, 17.45035, 17.1],
-  ["Durgam Cheruvu", 78.3903, 17.4326, 16.5],
   ["Hussain Sagar", 78.4747, 17.4156, 15.5],
   ["Gachibowli", 78.348, 17.44, 16.8],
   ["Begumpet", 78.462, 17.443, 16.8],
@@ -117,13 +123,18 @@ export function city(map, GL, box, dive) {
     map.getSource("chosen")?.setData({ type: "FeatureCollection", features: [] });
   };
   const close = h("button", { type: "button", title: "Close details", onclick: clear }, "×");
-  const note = h("p", {}, "Select a building at street level. Heights are approximate.");
+  const note = h(
+    "p",
+    {},
+    "Select buildings at street level. Façades, trees and bridge clearances are illustrative.",
+  );
   const near = () => {
     const { lng, lat } = map.getCenter();
     return lng >= extent[0] && lng <= extent[2] && lat >= extent[1] && lat <= extent[3];
   };
-  map.setLight({ anchor: "map", position: [1.45, 218, 43], intensity: 0.48, color: "#fffbf3" });
+  map.setLight({ anchor: "map", position: [1.45, 303, 43], intensity: 0.48, color: "#fffbf3" });
   map.addSource("hyd", { type: "vector", url: archive("hyderabad") });
+  map.addSource("scenery", { type: "vector", url: archive("scenery") });
   map.addSource("relief", { type: "raster-dem", url: archive("relief"), tileSize: 256, encoding: "terrarium" });
   map.addSource("shade-dem", { type: "raster-dem", url: archive("relief"), tileSize: 256, encoding: "terrarium" });
   map.addSource("schools", { type: "geojson", data: "/geo/schools.json" });
@@ -144,6 +155,82 @@ export function city(map, GL, box, dive) {
     "past",
   );
   streetDetail(map);
+  // The elevated deck replaces the road painted on the lake surface at close zoom.
+  map.addLayer(
+    {
+      id: "under-bridge",
+      type: "fill",
+      source: "metro-base",
+      "source-layer": "water",
+      minzoom: 16.45,
+      layout: { visibility: "none" },
+      filter: ["==", ["get", "name"], "Durgam Cheruvu"],
+      paint: { "fill-color": "#89c8e7" },
+    },
+    "past",
+  );
+  const spans = { source: "scenery", "source-layer": "spans", minzoom: 15.5 };
+  const pier = ["==", ["get", "kind"], "pier"];
+  map.addLayer(
+    {
+      id: "span-shadow",
+      type: "fill",
+      ...spans,
+      paint: { "fill-color": "#183244", "fill-opacity": 0.22, "fill-translate": [5, 4] },
+    },
+    "past",
+  );
+  map.addLayer(
+    {
+      id: "raised-spans",
+      type: "fill-extrusion",
+      ...spans,
+      paint: {
+        "fill-extrusion-height": ["case", pier, 5.45, 6.4],
+        "fill-extrusion-base": ["case", pier, 0, 5.4],
+        "fill-extrusion-color": [
+          "match",
+          ["get", "kind"],
+          "walk",
+          "#e0c8a6",
+          "rail",
+          "#687583",
+          "pier",
+          "#9a9d9e",
+          "#a2aeb3",
+        ],
+      },
+    },
+    "past",
+  );
+  map.addLayer(
+    {
+      id: "canopy-shadows",
+      type: "circle",
+      source: "scenery",
+      "source-layer": "trees",
+      minzoom: 15.5,
+      paint: {
+        "circle-color": "#284c32",
+        "circle-stroke-width": 0,
+        "circle-opacity": 0.15,
+        "circle-blur": 0.73,
+        "circle-pitch-alignment": "map",
+        "circle-pitch-scale": "map",
+        "circle-radius": ["interpolate", ["exponential", 2], ["zoom"], 15, 1.6, 19, 25.6],
+        "circle-translate": [
+          "interpolate",
+          ["exponential", 2],
+          ["zoom"],
+          15,
+          ["literal", [1, 0.7]],
+          19,
+          ["literal", [16, 11]],
+        ],
+      },
+    },
+    "past",
+  );
   map.addLayer(
     {
       id: "hyd-plan",
@@ -157,11 +244,13 @@ export function city(map, GL, box, dive) {
     {
       id: "hyd-shadow",
       type: "fill",
-      ...structures,
+      source: "scenery",
+      "source-layer": "shade",
+      minzoom: 15.5,
       paint: {
-        "fill-color": "#334960",
-        "fill-opacity": 0.16,
-        "fill-translate": [-4, 4],
+        "fill-color": "#293e51",
+        "fill-opacity": ["interpolate", ["linear"], ["zoom"], 15.5, 0, 16.8, 0.235],
+        "fill-antialias": false,
       },
     },
     "past",
@@ -243,11 +332,16 @@ export function city(map, GL, box, dive) {
     if (map.getLayer(id) && map.getLayoutProperty(id, "visibility") !== value)
       map.setLayoutProperty(id, "visibility", value);
   };
+  let rich = true,
+    installing = false,
+    refresh,
+    showModels = false;
   function sync() {
     const show = !failed && near();
     visibility("hyd-plan", show && !active);
     visibility("hyd-depth", show && active);
-    visibility("hyd-shadow", show && active);
+    const detailed = show && active && rich;
+    for (const id of ["hyd-shadow", "span-shadow", "raised-spans", "canopy-shadows"]) visibility(id, detailed);
     visibility("school-points", schools && !picking);
     visibility("school-names", schools && !picking && !!map.getSource("world"));
     visibility("slopes", relief && !terrainFailed && !picking);
@@ -256,24 +350,38 @@ export function city(map, GL, box, dive) {
       map.setTerrain(useTerrain ? { source: "relief", exaggeration: 1 } : null);
     if (!show || picking || map.getZoom() < 14.3) clear();
     if (picking) menu.open = false;
-    if (
-      show &&
-      active &&
-      map.getZoom() > 16.5 &&
-      map.getBounds().contains(presets[0].slice(1, 3)) &&
-      !modelStarted
-    ) {
-      modelStarted = true;
+    if (detailed && map.getZoom() >= 16.45 && !installing && !refresh) {
+      installing = true;
       import("./atlas/monument.js")
-        .then((m) => m.install(map, GL, presets[0].slice(1, 3)))
+        .then((m) => {
+          if (!map.getLayer("hyd-depth")) return;
+          refresh = m.install(map, GL, landmarks);
+          sync();
+        })
         .catch((e) => {
-          console.warn("Landmark model unavailable", e.message);
-          modelStarted = false;
+          console.warn("Street detail unavailable", e.message);
+          note.textContent = "Street detail unavailable. Basic geometry remains visible.";
         });
+    }
+    if (refresh) {
+      refresh.update(detailed);
+      visibility("under-bridge", detailed);
+      if (showModels !== detailed) {
+        showModels = detailed;
+        map.setFilter(
+          "hyd-depth",
+          detailed
+            ? [
+                "any",
+                ["<", ["zoom"], 16.45],
+                ["!", ["in", ["get", "name"], ["literal", ["Charminar", "Birla Mandir"]]]],
+              ]
+            : null,
+        );
+      }
     }
     return show && map.getZoom() >= 14.3;
   }
-  let modelStarted = false;
   map.on("error", (e) => {
     if (e.sourceId === "relief") {
       terrainFailed = true;
@@ -314,8 +422,19 @@ export function city(map, GL, box, dive) {
         "School · mapped location",
         GL.LngLat.convert(school.geometry.coordinates),
       );
-    if (active && map.getZoom() > 16.5 && e.lngLat.distanceTo(presets[0].slice(1, 3)) < 19)
-      return inspect("Charminar", "Heritage landmark · illustrative 3D model", e.lngLat);
+    if (showModels && map.getZoom() >= 16.45) {
+      const surface = refresh.pick(e.point);
+      for (const [name, x, y, , radius] of surface ? [surface] : landmarks) {
+        const dx = (e.lngLat.lng - x) * 106200,
+          dz = (e.lngLat.lat - y) * 110600;
+        const hit =
+          name === "Durgam Cheruvu Bridge"
+            ? Math.abs(dx) < 212 && Math.abs(dz - 0.255 * dx) < radius
+            : Math.hypot(dx, dz) < radius;
+        if (surface || hit)
+          return inspect(name, "Hyderabad landmark · illustrative 3D model", GL.LngLat.convert([x, y]));
+      }
+    }
     const f = map.queryRenderedFeatures(e.point, { layers: ["hyd-depth", "hyd-plan"] })[0];
     if (!f) {
       const place = map.queryRenderedFeatures(e.point, {
@@ -402,6 +521,11 @@ export function city(map, GL, box, dive) {
         h(
           "div",
           { class: "urban-toggles" },
+          toggle(
+            "Detail",
+            () => rich,
+            (v) => (rich = v),
+          ),
           toggle(
             "Terrain",
             () => relief,
