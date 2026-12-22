@@ -1,3 +1,4 @@
+import { hazard } from "./shared/contracts.ts";
 import express from "express";
 import { exerciseApi } from "./exercise-api.ts";
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from "node:crypto";
@@ -28,7 +29,9 @@ const name = z.string().trim().min(1).max(80);
 const note = z.string().trim().max(480);
 const password = z.string().min(12).max(128);
 const severity = z.enum(["critical", "urgent", "standard"]);
+const isFlood = (c: { hazard?: string }) => !c.hazard || c.hazard === "flood";
 const report = z.strictObject({
+  hazard: hazard.optional(),
   point: fix.optional(), // someone who does not know where they are can still ask for help
   city: name.optional(), // which desk receives a report without a point
   place: name,
@@ -236,15 +239,15 @@ export function operations(options: { file: string; exercise?: boolean; adminKey
   );
   const shell = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   for (const [role, title] of [
-    ["resident", "Flood assistance"],
+    ["resident", "Disaster assistance"],
     ["operator", "Crew operations"],
     ["admin", "Rescue desk"],
     ["super", "Cities"],
   ]) {
     const html = shell
       .replace('data-role="resident"', 'data-role="' + role + '"' + (showcase ? ' data-showcase="true"' : ""))
-      .replace("<title>JalKavach · Flood response</title>", "<title>" + title + " · JalKavach</title>")
-      .replace('class="brand"', 'class="brand" aria-label="JalKavach · ' + title + '"')
+      .replace("<title>Kavach · Disaster response</title>", "<title>" + title + " · Kavach</title>")
+      .replace('class="brand"', 'class="brand" aria-label="Kavach · ' + title + '"')
       .replace(
         'href="/" class="brand"',
         'href="' + (role === "resident" ? "/" : "/" + role) + '" class="brand"',
@@ -325,7 +328,7 @@ export function operations(options: { file: string; exercise?: boolean; adminKey
   function look(city: string) {
     desk.touch(city, (): DeskInput => ({
       now: Date.now(),
-      cases: state.cases.filter((c) => c.city === city && (!c.closed || c.same)),
+      cases: state.cases.filter((c) => isFlood(c) && c.city === city && (!c.closed || c.same)),
       units: state.units.filter((u) => u.city === city),
       relief: state.landmarks.filter((l) => l.city === city && l.kind === "relief"),
       localities: city === home.id ? home.localities : [{ id: city, ...state.cities.find((c) => c.id === city)!.center, name: state.cities.find((c) => c.id === city)!.name, aliases: [] }],
@@ -594,11 +597,11 @@ export function operations(options: { file: string; exercise?: boolean; adminKey
   // Forwarded rumours stay on the desk for checking. They never colour the public map.
   // Neither does a report that only names an area: the colour would fall on the wrong street.
   const rumour = (c: Case) => c.approx || !c.reviewed && !!desk.brief(c.city)?.cases[c.id]?.forwarded;
-  api.get("/flood-map", (_req, res) => res.json({ ...reportMap(state.cases.filter((c) => !rumour(c))), ...(demoOn(home.id) ? { demo: true } : {}) }));
+  api.get("/flood-map", (_req, res) => res.json({ ...reportMap(state.cases.filter((c) => isFlood(c) && !rumour(c))), ...(demoOn(home.id) ? { demo: true } : {}) }));
   api.post("/nearby", (req, res) => {
     const p = point.parse(req.body);
     const now = Date.now();
-    const close = state.cases.filter((c) => !rumour(c) && recent(c, now) && !!c.point && haversineKm(c.point, p) <= 1);
+    const close = state.cases.filter((c) => isFlood(c) && !rumour(c) && recent(c, now) && !!c.point && haversineKm(c.point, p) <= 1);
     res.json({ count: close.length, ...(close.some((c) => c.demo) ? { demo: true } : {}) });
   });
   api.get("/mine", (_req, res) => {
@@ -617,15 +620,17 @@ export function operations(options: { file: string; exercise?: boolean; adminKey
   });
   api.post("/reports", (req, res) => {
     const b = report.parse(req.body);
+    check(isFlood(b) || b.depth === undefined, "Depth is only valid for a flood.", 400);
     const owner = res.locals.owner,
       now = Date.now(),
       ref = id(),
       city = b.point ? cityAt(b.point) : state.cities.find((c) => c.id === b.city) ?? (state.cities.length === 1 ? state.cities[0] : undefined);
-    check(city, b.point ? "JalKavach has no rescue desk near this place yet. In India, call 112." : "Choose a city or set a pin. In India, call 112 for immediate help.", 422);
+    check(city, b.point ? "Kavach has no rescue desk near this place yet. In India, call 112." : "Choose a city or set a pin. In India, call 112 for immediate help.", 422);
     check(
       !state.cases.some(
         (c) =>
           c.owner === owner &&
+          (c.hazard ?? "flood") === (b.hazard ?? "flood") &&
           !c.closed &&
           now - c.created < 30000 &&
           c.people === b.people &&
@@ -635,7 +640,7 @@ export function operations(options: { file: string; exercise?: boolean; adminKey
     );
     change("Resident", city.id, (d) => {
       d.cases.push({ ...b, ...(showcase ? { device: true, demo: true, phone: "" } : {}), owner, id: ref, city: city.id, picked: 0, safe: 0, created: now, updated: now });
-      return "Received " + (b.people ? "rescue request" : "flood report") + " · " + ref.slice(0, 6);
+      return "Received " + (b.people ? "rescue request" : (b.hazard ?? "flood") + " report") + " · " + ref.slice(0, 6);
     });
     res.status(201).json({ id: ref });
   });
@@ -833,6 +838,7 @@ export function operations(options: { file: string; exercise?: boolean; adminKey
     change("Administrator", city, (d) => {
       const c = d.cases.find((c) => c.id === req.params.id && c.city === city), to = d.cases.find((c) => c.id === b.into && c.city === city);
       check(c && to && c !== to && !c.closed && !to.closed, "One of these reports was just closed. Check again.");
+      check((c.hazard ?? "flood") === (to.hazard ?? "flood"), "Keep different hazards separate.");
       check(c.device === to.device, "Keep device and scenario reports separate.");
       check(!assigned(d, c).length && !c.picked, "A crew is already on this report.");
       for (const other of d.cases) if (other.same === c.id) other.same = to.id;

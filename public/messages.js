@@ -49,7 +49,7 @@ export async function connectDialog(api, notify) {
   const codes = links.filter((l) => l.qr), rest = links.filter((l) => !l.qr);
   const box = h("dialog", { id: "pair-devices", "aria-labelledby": "pair-title" },
     div("row", h("h2", { id: "pair-title" }, "Send a message"), h("button", { type: "button", class: "link", "aria-label": "Close", onclick: () => box.close() }, icon("close"))),
-    codes.length > 0 && h("p", {}, "Scan, then say where you are, how many people and how deep the water is."),
+    codes.length > 0 && h("p", {}, "Scan, then say what happened, where and how many need help."),
     codes.length > 0 && div("pair-grid" + (codes.length === 1 ? " single" : ""), codes.map((l) => h("section", {}, h("h3", {}, VIA[l.via][0]),
       h("img", { src: l.qr, alt: "QR code for " + VIA[l.via][0], width: 198, height: 198 }),
       h("a", { href: l.url, target: "_blank", rel: "noopener" }, l.url.replace(/^(https:\/\/|sms:)/, "")), h("small", {}, LINK[l.state])))),

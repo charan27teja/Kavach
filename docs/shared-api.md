@@ -44,6 +44,6 @@ Counts are cumulative. An entire unit is reserved until known outstanding reache
 
 - **Zaraar #4** can implement [IncidentStore](../src/shared/incident-store.ts) and consume the regional queue. Keep owner digests private, enforce unique receipts per owner and clientReportId, and commit revisions, reservations and events atomically. Coordinate async interface changes with #3.
 - **Sriram #5** can import [exerciseClient](../public/exercise-client.js) with the api object from public/app.js. Use submit, queue, get and update as in the example. Save clientReportId before sending. Poll get or queue for updates. Show the age of lastPosition.
-- **Teja #3** owns routes and shared types. Multi-hazard voice prompts, alerts and production integration are follow-up work. Medical features remain waitlisted.
+- **Teja #3** owns routes and shared types. The [voice demo](../README.md#try-the-kavach-voice-agent) uses the same hazard IDs with its own report desk. Connecting voice to this API, alerts and production integration remain follow-up work. Medical features remain waitlisted.
 
 Run `npm run test:contracts` for HTTP checks and `npm run check` plus `npm test` for regressions.

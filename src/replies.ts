@@ -5,9 +5,9 @@ export type Line = "hello" | "where" | "closer" | "got" | "many" | "pin" | "exac
 
 const lines: Record<Line, Record<Lang, string>> = {
   hello: {
-    en: "JalKavach flood desk. Tell us where you are, how many people need help and how deep the water is. You can type, send a voice note or a photo, or share your location.",
-    hi: "जलकवच बाढ़ सहायता। बताइए आप कहाँ हैं, कितने लोगों को मदद चाहिए और पानी कितना गहरा है। आप लिख सकते हैं, वॉइस नोट या फोटो भेज सकते हैं, या अपनी लोकेशन भेज सकते हैं।",
-    te: "జలకవచ్ వరద సహాయం. మీరు ఎక్కడ ఉన్నారు, ఎంత మందికి సహాయం కావాలి, నీరు ఎంత లోతుగా ఉంది చెప్పండి. మీరు టైప్ చేయవచ్చు, వాయిస్ నోట్ లేదా ఫోటో పంపవచ్చు, లేదా మీ లొకేషన్ పంపవచ్చు.",
+    en: "Kavach disaster desk. Tell us what happened, where and how many need help. Send text, voice, a photo or a location.",
+    hi: "कवच सहायता केंद्र। क्या हुआ, कहाँ और कितने लोगों को मदद चाहिए? आप संदेश, आवाज़, तस्वीर या लोकेशन भेज सकते हैं।",
+    te: "కవచ్ సహాయ కేంద్రం. ఏం జరిగింది, ఎక్కడ, ఎంత మందికి సహాయం కావాలి? సందేశం, వాయిస్, ఫోటో లేదా లొకేషన్ పంపవచ్చు.",
   },
   where: {
     en: "We read your message, but not where you are. Please send your location, or the nearest landmark.",
@@ -47,9 +47,9 @@ const lines: Record<Line, Record<Lang, string>> = {
 };
 const real = { en: "If life is in danger, call 112.", hi: "जान को खतरा हो तो 112 पर कॉल करें।", te: "ప్రాణాపాయం ఉంటే 112 కు కాల్ చేయండి." };
 const demo = {
-  en: "This is a simulation. No real boat will come. In a real emergency, call 112.",
-  hi: "यह केवल अभ्यास है। कोई असली नाव नहीं आएगी। असली आपातकाल में 112 पर कॉल करें।",
-  te: "ఇది ప్రాక్టీస్ మాత్రమే. నిజమైన పడవ రాదు. నిజమైన అత్యవసరంలో 112 కు కాల్ చేయండి.",
+  en: "This is a simulation. No real rescue team will be sent. In a real emergency, call 112.",
+  hi: "यह केवल अभ्यास है। कोई वास्तविक बचाव दल नहीं भेजा जाएगा। असली आपातकाल में 112 पर कॉल करें।",
+  te: "ఇది ప్రాక్టీస్ మాత్రమే. నిజమైన సహాయక బృందాన్ని పంపరు. నిజమైన అత్యవసరంలో 112 కు కాల్ చేయండి.",
 };
 // A public reply must not show where somebody is, or that their home is being emptied.
 const open: Partial<Record<Line, Record<Lang, string>>> = {

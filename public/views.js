@@ -1,3 +1,4 @@
+import { hazardName, names as hazardNames } from "./voice-report.js";
 import { h, icon, mount, model, s as svg } from "./dom.js";
 import { floodControls } from "./flood-map.js";
 import { createMap, POLL } from "./map.js";
@@ -631,7 +632,7 @@ export async function start(api) {
     const box = h("dialog", { id: "ask-location", class: "ask-location", "aria-labelledby": "ask-title" },
       div("radar", h("i"), h("i"), h("i"), icon("pin", 34)),
       h("h2", { id: "ask-title" }, "Where are you?"),
-      p(resident ? "Share your location so a boat can find you and you can see floods near you." : "Share your location to centre the map on you."),
+      p(resident ? "Share your location to mark the incident and see nearby flood reports." : "Share your location to centre the map on you."),
       button("Allow location", "center", () => { box.close(); locate(); }, "primary"),
       button("Not now", null, () => { box.close(); }, "link"));
     box.addEventListener("close", () => box.remove());
@@ -733,13 +734,13 @@ export async function start(api) {
   function residentHome() {
     return [
       hero(),
-      title("Flood assistance"),
+      title("Disaster assistance"),
       locationBox(),
       voiceOn && h("button", { type: "button", class: "speak", "data-k": "speak", onclick: speak }, h("i", {}, icon("microphone", 27)), h("span", {}, "Speak to report", h("small", {}, "తెలుగు, हिन्दी, English"))),
       div(
         "actions",
         button("Request rescue", "rescue", () => { draft = {}; go("rescue"); }, "sos"),
-        button("Report flooding", "water", () => go("flood")),
+        button("Report a hazard", "reports", () => { draft = {}; go("flood"); }),
       ),
       button(
         "My reports" + (data.cases.length ? " (" + data.cases.length + ")" : ""),
@@ -755,7 +756,7 @@ export async function start(api) {
       demo: showcase, notify, city: () => city?.id,
       where: () => (point && !fetching ? { lat: point.lat, lng: point.lng, ...(point.accuracy ? { accuracy: point.accuracy } : {}) } : null),
       done: async (id) => { await refresh(true); void refreshHeat(); go("mine", id); },
-      form: (facts) => { draft = facts; go(facts.danger === "standard" && !facts.people ? "flood" : "rescue"); },
+      form: (facts) => { if (facts.somewhere_else) point = null; draft = facts; go(facts.danger === "standard" && !facts.people ? "flood" : "rescue"); },
     });
   }
   function deskNotice() {
@@ -763,13 +764,34 @@ export async function start(api) {
   }
   function submitReport() {
     const rescue = view === "rescue";
+    const hazardField = select("Disaster type", "hazard",
+      Object.keys(hazardNames).map(id => [id, hazardName(id)]), draft.hazard ?? "other");
+    const depthField = select(
+      "Observed water depth · optional",
+      "depth",
+      [
+        ["unknown", "Unsure or not visible"],
+        ["ankle", "Ankle deep"],
+        ["knee", "Knee deep"],
+        ["waist", "Waist deep"],
+        ["chest", "Chest deep or higher"],
+      ],
+      draft.depth ?? "unknown",
+    );
+    const pick = hazardField.querySelector("select");
+    const toggleDepth = () => {
+      depthField.hidden = pick.value !== "flood";
+      depthField.querySelector("select").disabled = depthField.hidden;
+    };
+    pick.addEventListener("change", toggleDepth);
+    toggleDepth();
     return [
       back("Home"),
-      title(rescue ? "Request rescue" : "Report flooding"),
+      title(rescue ? "Request rescue" : "Report a hazard"),
       p(
         rescue
           ? "Choose the pickup point and check the pin before sending."
-          : "Mark the flooding you observed. Use Request rescue if anyone needs pickup.",
+          : "Describe the hazard you observed. Use Request rescue if anyone needs pickup.",
       ),
       locationBox(),
       form(
@@ -798,18 +820,8 @@ export async function start(api) {
         field("Landmark or address", "place", { placeholder: "Building, road or nearest landmark", value: draft.place }),
         rescue && field("People needing rescue", "people", { type: "number", min: 1, max: 999, value: draft.people ?? 1 }),
         select("Urgency", "priority", priorities, draft.danger ?? (rescue ? "urgent" : "standard")),
-        select(
-          "Observed water depth · optional",
-          "depth",
-          [
-            ["unknown", "Unsure or not visible"],
-            ["ankle", "Ankle deep"],
-            ["knee", "Knee deep"],
-            ["waist", "Waist deep"],
-            ["chest", "Chest deep or higher"],
-          ],
-          draft.depth ?? "unknown",
-        ),
+        hazardField,
+        depthField,
         h(
           "label",
           {},
@@ -818,7 +830,7 @@ export async function start(api) {
             name: "details",
             rows: 3,
             maxlength: 480,
-            placeholder: "Access, hazards or medical needs",
+            placeholder: "What happened, nearby landmarks or blocked access",
           }, draft.what),
         ),
         showcase ? h("input", { type: "hidden", name: "phone", value: "" }) : field("Contact number · optional", "phone", {
@@ -834,7 +846,7 @@ export async function start(api) {
           showcase ? "Practice only. Use a fictional landmark and details. The pin and text go to this desk." : "Your report, precise pin and contact details will be visible to this desk and the assigned crew. Sending does not guarantee dispatch.",
         ),
         deskNotice(),
-        submit(rescue ? "Send rescue request" : "Send flood report", "send", rescue ? "sos" : "primary"),
+        submit(rescue ? "Send rescue request" : "Send hazard report", "send", rescue ? "sos" : "primary"),
       ),
     ];
   }
@@ -845,6 +857,7 @@ export async function start(api) {
       div("row", staff && reading(c.id) ? level(c, reading(c.id)) : severity(c), h("small", {}, ref(c) + " · " + when(c.created))),
       staff && c.via && viaTag(c.via),
       title(c.place, true),
+      h("strong", {}, hazardName(c.hazard)),
       c.raisedAt && h("small", {}, reminderTime(c)),
       h("strong", { "aria-live": "polite" }, status(c)),
       !staff && c.people > 0 && (!c.closed || c.safe === c.people) &&
@@ -884,7 +897,7 @@ export async function start(api) {
       title("My reports"),
       p("Updates for this browser. A receipt confirms the report was saved."),
       deskNotice(),
-      !data.cases.length && empty("No reports yet", "Your requests and flood reports will appear here."),
+      !data.cases.length && empty("No reports yet", "Your requests and hazard reports will appear here."),
       ...data.cases.map((c) =>
         div(
           "record",
@@ -1092,17 +1105,17 @@ export async function start(api) {
       : c.assigned ? (c.arrived ? "At pickup" : c.enRoute ? "En route" : "Assigned") +
         " · " + c.assigned + " reserved" + (need(c) > 0 ? " · " + need(c) + " waiting" : "")
       : r?.same ? "Possible repeat · " + (report(r.same)?.place ?? "review")
-      : !c.people ? "Flood report" : need(c) > 0 ? need(c) + " waiting"
+      : !c.people ? "Observation" : need(c) > 0 ? need(c) + " waiting"
       : c.picked > c.safe ? c.picked - c.safe + " aboard"
       : "Landed";
     return h("button", { type: "button", class: "emergency-row band-" + urgency(c, r) + (fresh ? " arriving" : ""), style: fresh ? lag(arrivals.get(c.id)) : {},
       "data-k": "report-" + c.id, onclick: () => go("case", c.id, "requests") },
       div("row", h("span", { class: "tags" }, severity(c, r), c.via ? viaTag(c.via) : c.device ? pill("Phone", "ok") : c.demo && !showcase && pill("Simulated", "demo"),
         c.raisedAt && pill("Raised again", "again"), ...proofTags(c, r)), h("small", {}, age(c.raisedAt ?? c.created))),
-      h("strong", {}, c.place),
+      h("strong", {}, hazardName(c.hazard) + " · " + c.place),
       c.raisedAt && h("small", { class: "reminder-time" }, reminderTime(c),
         r?.reliability != null && r.reliability > r.proof && " · Reliability +" + (r.reliability - r.proof)),
-      div("queue-meta", icon(c.closed ? "check" : c.people ? "people" : "water", 16), summary, h("small", {}, ref(c)), icon("next", 15)),
+      div("queue-meta", icon(c.closed ? "check" : c.people ? "people" : "reports", 16), summary, h("small", {}, ref(c)), icon("next", 15)),
       r && r.reports > 1 && !r.same && h("small", { class: "count" }, icon("people", 15), r.sources === 1 ? r.reports + " copies of 1 message" : r.sources + " independent reporters"),
       r && !r.same && r.flags[0] && h("small", { class: "flag" }, icon("contradiction", 16), r.flags[0]));
   }
@@ -1429,7 +1442,7 @@ export async function start(api) {
         const link = pickupLink(u.kind, c.point, via);
         return h("div", { class: "record stop-record", id: "pickup-" + c.id },
           div("row", h("strong", {}, (i === 0 ? "Next · " : i + 1 + " · ") + c.place), severity(c)),
-          p(s.seats + " reserved · " + ref(c)),
+          p(hazardName(c.hazard) + " · " + s.seats + " reserved · " + ref(c)),
           c.details && p(c.details),
           h("small", {}, coord(c.point)),
           div(
