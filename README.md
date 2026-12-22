@@ -24,6 +24,12 @@ The example uses three synthetic cases and independent resident, officer and cre
 
 Read the [API guide](docs/shared-api.md), [shared types](src/shared/contracts.ts), [storage interface](src/shared/incident-store.ts) and [browser client](public/exercise-client.js).
 
+## Run the integrated reporting drill
+
+Run `npm run exercise` and open [the reporting drill](http://127.0.0.1:3100/exercise). The written form works offline from Gemini. To enable voice, start the same server with `npm run exercise -- <path-to-private-env-file>`. Keep that file outside Git. Voice uses Google Gemini Live and may incur usage charges.
+
+Set up an exercise desk password, submit a fictional urgent report, then acknowledge it from the officer inbox. The inbox shows alert provenance and routes unanswered SOS reports to the backup and command queues. These are local exercise states. No external officer notifications, public warnings or dispatches are sent. See the [shared API guide](docs/shared-api.md) for reservation and crew commands.
+
 ## Try the Kavach voice agent
 
 Use Node 24.22+ and run `npm run voice:demo` with a local GEMINI_API_KEY. To reuse a private configuration file without copying it, run `npm run voice:demo -- <path-to-env-file>`. The launcher reads only the Gemini key and optional GEMINI_LIVE_MODEL from that file. Keep the file outside version control.
@@ -32,7 +38,7 @@ Open [the resident view](http://127.0.0.1:3101/resident), select **Speak to repo
 
 Try a building fire with three people trapped, switch to a different location and name a landmark. Confirm the hazard and location on the desk. Only floods should show depth. With no microphone, use the written form. The agent records reports for review and cannot dispatch crews. All medical workflows remain waitlisted.
 
-Voice uses the existing /api/voice and /api/reports flow. The separate /api/v1 exercise queue and its test fixtures stay independent. The shared hazard IDs cover floods, fire (building or forest), earthquakes, tsunamis, cyclones, landslides, heatwaves, industrial accidents and an other category. A missing hazard on an older flood record still means flood.
+The original resident demo uses /api/voice and /api/reports. The integrated drill reuses the same microphone and Gemini session with /api/v1/reports. Both desks keep their own records. The shared hazard IDs cover floods, fire (building or forest), earthquakes, tsunamis, cyclones, landslides, heatwaves, industrial accidents and an other category. A missing hazard on an older flood record still means flood.
 
 ## What happens when a forecast misses a disaster?
 

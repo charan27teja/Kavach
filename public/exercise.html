@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kavach · Reporting exercise</title>
+  <link rel="stylesheet" href="/voice.css">
+  <link rel="stylesheet" href="/exercise.css">
+  <script type="module" src="/exercise.js"></script>
+</head>
+<body>
+<main>
+  <header><strong>Kavach</strong><span>Exercise only</span></header>
+  <h1>Disaster reporting drill</h1>
+  <p>Use fictional details. No real teams will be sent. In a real emergency in India, call 112.</p>
+  <div class="columns">
+    <section>
+      <h2>Resident report</h2>
+      <form id="report">
+        <label>Region<select name="region">
+          <option value="hyderabad">Hyderabad</option><option value="alappuzha">Alappuzha</option>
+          <option value="guwahati">Guwahati</option>
+        </select></label>
+        <button type="button" class="speak" id="talk" disabled>Speak to report</button>
+        <small id="availability">Checking Gemini Live…</small>
+        <label>Disaster type<select name="hazard"></select></label>
+        <label>What happened?<textarea name="details" maxlength="400" required rows="3"></textarea></label>
+        <label>Landmark, if known<input name="place" maxlength="160"></label>
+        <div class="pair">
+          <label>People needing help<input name="people" type="number" placeholder="Unknown" min="1" max="1000000"></label>
+          <label>Priority<select name="priority">
+            <option value="urgent">Urgent</option><option value="critical">Critical</option>
+            <option value="standard">Observation</option>
+          </select></label>
+        </div>
+        <button id="send" disabled>Send written report</button>
+      </form>
+      <p role="status" id="receipt"></p>
+    </section>
+    <section>
+      <h2>Officer inbox</h2>
+      <form id="access">
+        <label id="hint" for="password">Desk password</label>
+        <input type="password" id="password" minlength="12" maxlength="128" required autocomplete="off">
+        <button id="login" disabled>Sign in</button>
+      </form>
+      <div id="panel" hidden>
+        <div class="bar"><span id="sync"></span><button class="link" id="logout">Sign out</button></div>
+        <h3>Unacknowledged SOS</h3><div id="sos"></div>
+        <h3>Alerts</h3><div id="alerts"></div>
+        <h3>Other reports and acknowledged cases</h3><div id="queue"></div>
+      </div>
+      <p id="warning" role="alert"></p>
+    </section>
+  </div>
+</main>
+</body>
+</html>

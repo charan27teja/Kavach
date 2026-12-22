@@ -135,7 +135,7 @@ class Call {
  * `where()` gives the phone's position or null. `done(id)` runs when the caller wants to follow the report.
  * `form(facts)` opens the written form with whatever was collected.
  */
-export function talk(api, { where, city, done, form, notify, demo }) {
+export function talk(api, { where, city, done, form, notify, demo, submit }) {
   if (document.getElementById("voice")) return;
   let call = null, frame = 0, facts = {}, spot = null, reference = "", lines = [], language = "en", near = null, starting = false;
   const box = h("dialog", { id: "voice", "aria-labelledby": "voice-title" });
@@ -252,7 +252,7 @@ export function talk(api, { where, city, done, form, notify, demo }) {
       if (!facts.hazard && !facts.what && !facts.people) return { sent: false, reason: "Ask what happened." };
       if (!at && !lost) return { sent: false, reason: "Ask for a place or use without_place if unavailable." };
       try {
-        const { id } = await api.request("reports", voiceReport(facts, at, city()));
+        const { id } = await (submit ? submit(facts, at) : api.request("reports", voiceReport(facts, at, city())));
         reference = id;
         show();
         return { sent: true };

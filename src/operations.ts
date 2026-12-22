@@ -1,5 +1,7 @@
 import { hazard } from "./shared/contracts.ts";
 import express from "express";
+import { SqliteIncidentStore } from "./shared/sqlite-incident-store.ts";
+import type { AlertFeed, Escalation } from "./shared/alerts.ts";
 import { exerciseApi } from "./exercise-api.ts";
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
@@ -130,7 +132,7 @@ export type State = {
   cities: City[];
   demo?: { on: boolean; next: number };
 };
-type Role = { role: "super" | "admin" | "operator"; city: string; unitId?: string; until: number };
+type Role = { auditId: string; role: "super" | "admin" | "operator"; city: string; unitId?: string; until: number };
 const DEMO_CITY = "hyderabad";
 // Public rehearsal codes. These are valid only for the in-memory showcase.
 const DESK_CODE = "4826", BOAT_CODE = "2718", PHONE_BOAT = "Boat 7";
@@ -151,8 +153,8 @@ function check(ok: unknown, message: string, status = 409): asserts ok {
 }
 
 // Single server, serialized synchronous mutations. Persist before making any write visible.
-export function operations(options: { file: string; exercise?: boolean; adminKey?: string; localSetup?: boolean; ai?: AiGateway | null; reader?: AiGateway | null; voice?: { key: string; get?: typeof fetch } | null; random?: () => number; showcase?: { phoneOrigin: string | null }; remoteAdmin?: boolean; shared?: Share }) {
-  if (options.exercise && (options.file !== ":memory:" || options.showcase))
+export function operations(options: { file: string; exercise?: boolean; alerts?: AlertFeed; escalation?: Escalation; adminKey?: string; localSetup?: boolean; ai?: AiGateway | null; reader?: AiGateway | null; voice?: { key: string; get?: typeof fetch } | null; random?: () => number; showcase?: { phoneOrigin: string | null }; remoteAdmin?: boolean; shared?: Share }) {
+  if (options.exercise && (options.file !== ":memory:" || options.showcase || options.shared))
     throw Error("Exercise routes require a separate in-memory desk.");
   const showcase = options.showcase;
   if (showcase && (options.file !== ":memory:" || options.adminKey || options.localSetup))
@@ -238,6 +240,8 @@ export function operations(options: { file: string; exercise?: boolean; adminKey
     "/vendor/maplibre",
     express.static(fileURLToPath(new URL("../node_modules/maplibre-gl/dist/", import.meta.url))),
   );
+  if (options.exercise) app.get("/exercise", (_req, res) =>
+    res.sendFile(fileURLToPath(new URL("../public/exercise.html", import.meta.url))));
   const shell = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   for (const [role, title] of [
     ["resident", "Disaster assistance"],
@@ -333,8 +337,11 @@ export function operations(options: { file: string; exercise?: boolean; adminKey
     next();
   });
 
-  if (options.exercise) {
-    api.use("/v1", exerciseApi(home.id, id => state.units.some(u => u.city === home.id && u.id === id)));
+  const incidents = options.exercise ? new SqliteIncidentStore(db) : null;
+  if (incidents) {
+    api.use("/v1", exerciseApi(home.id, id => state.units.some(u =>
+      u.city === home.id && u.id === id && !u.paused && !u.stops.length && !u.aboard.length && !u.demo),
+      incidents, options.alerts, options.escalation));
   }
   function staff(res: express.Response, admin = false): Role {
     const role = res.locals.staff as Role | undefined;
@@ -619,7 +626,7 @@ export function operations(options: { file: string; exercise?: boolean; adminKey
     }
     if (showcase && b.role === "admin" && !state.demo) setDemo("start");
     const token = id() + id();
-    sessions.set(digest("Bearer " + token), { role: b.role, city: u?.city ?? city.id, unitId: u?.id, until: Date.now() + (showcase && u ? lease : 8 * 3600000) });
+    sessions.set(digest("Bearer " + token), { auditId: id(), role: b.role, city: u?.city ?? city.id, unitId: u?.id, until: Date.now() + (showcase && u ? lease : 8 * 3600000) });
     res.json({ token });
   });
   api.post("/logout", (_req, res) => {
@@ -689,7 +696,7 @@ export function operations(options: { file: string; exercise?: boolean; adminKey
     check(mine.length < 6 && all < 40, "Voice is busy. Use the form, or try again in a few minutes.", 429);
     calls.set(res.locals.owner, [...mine, now]);
     const near = b.point && cityAt(b.point) ? places.beside(b.point) : null;
-    const pass = await voicePass(options.voice.key, b.language, near, !!showcase, places, options.voice.get, b.retry ? "gemini-4-live" : undefined).catch((error) => {
+    const pass = await voicePass(options.voice.key, b.language, near, !!showcase || !!options.exercise, places, options.voice.get, b.retry ? "gemini-4-live" : undefined).catch((error) => {
       console.error((error as Error).message);
       throw new Problem(503, "Voice is not available right now. Use the form.");
     });
@@ -963,6 +970,7 @@ export function operations(options: { file: string; exercise?: boolean; adminKey
     const who = staff(res);
     check(who.role === "admin" || who.unitId === req.params.id, "This boat belongs to another crew.", 403);
     const b = action.parse(req.body);
+    check(!incidents?.reserved(req.params.id), "Unit reserved by the exercise desk.");
     const admin = who.role === "admin";
     if (["assign", "next", "remove", "route"].includes(b.action))
       check(admin, "Administrator access required.", 403);

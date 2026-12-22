@@ -1,23 +1,32 @@
 import express from "express";
+import { AlertFeed, drillPolicy, pendingSOS, type Escalation } from "./shared/alerts.ts";
 import { randomUUID } from "node:crypto";
 import { MemoryIncidentStore, type IncidentStore, type Entry } from "./shared/incident-store.ts";
 import { filters, reportInput, updateInput, hazards } from "./shared/contracts.ts";
 import type { Incident, IncidentEvent, Queue } from "./shared/contracts.ts";
 
-type Staff = { role: "admin" | "operator" | "super"; unitId?: string; city: string };
+type Staff = { role: "admin" | "operator" | "super"; unitId?: string; city: string; auditId: string };
 
 
 // One isolated exercise per app. No real notifications or operational resource changes.
 // All checks and writes below are synchronous. A database implementation must do
 // revision checks, unit reservation and event insertion in the same transaction.
 export function exerciseApi(desk: string, unitExists: (id: string) => boolean,
-  store: IncidentStore = new MemoryIncidentStore()) {
+  store: IncidentStore = new MemoryIncidentStore(), alerts = new AlertFeed(),
+  policy: Escalation = drillPolicy, clock = Date.now) {
+  if (!(Number.isSafeInteger(policy.backupMs) && Number.isSafeInteger(policy.commandMs)
+      && policy.backupMs > 0 && policy.commandMs > policy.backupMs)) throw Error("Invalid escalation policy.");
   const router = express.Router();
-  function record(item: Incident, actor: IncidentEvent["actor"]) {
+  const timestamp = () => new Date(clock()).toISOString();
+  function record(item: Incident, actor: IncidentEvent["actor"], action: IncidentEvent["action"], decisionBy?: string) {
     item.events.push({
-      revision: item.revision, status: item.status, at: new Date().toISOString(),
-      actor, rescued: item.rescued, accessBlocked: item.accessBlocked,
+      revision: item.revision, status: item.status, at: timestamp(),
+      actor, action, unitId: item.unitId, ...(decisionBy ? { decisionBy } : {}), rescued: item.rescued, accessBlocked: item.accessBlocked,
     });
+  }
+  function project(item: Incident, res: express.Response) {
+    if (res.locals.staff?.role === "admin") return item;
+    return { ...item, events: item.events.map(({ decisionBy, ...event }) => event) };
   }
   function visible(entry: Entry, res: express.Response) {
     const who: Staff | undefined = res.locals.staff;
@@ -27,31 +36,41 @@ export function exerciseApi(desk: string, unitExists: (id: string) => boolean,
   }
 
   router.get("/hazards", (_req, res) => res.json({ exercise: true, hazards }));
+  router.get("/inbox", (req, res) => {
+    const who: Staff | undefined = res.locals.staff;
+    if (!who) return res.status(401).json({ error: "Staff login required." });
+    if (who.city !== desk || who.role !== "admin") return res.status(403).json({ error: "Officer access required." });
+    const { region, hazard } = filters.parse(req.query);
+    const matches = (r: { region: string; hazard: string }) =>
+      (!region || r.region === region) && (!hazard || r.hazard === hazard);
+    const items = Array.from(store.list(), entry => entry.incident).filter(i => matches(i.report));
+    res.json({ exercise: true, sos: pendingSOS(items, clock(), policy), alerts: alerts.list().filter(matches) });
+  });
   router.post("/reports", (req, res) => {
     const report = reportInput.parse(req.body);
     const owner: string = res.locals.owner;
     const item: Incident = {
-      id: randomUUID(), exercise: true, report, receivedAt: new Date().toISOString(),
+      id: randomUUID(), exercise: true, report, receivedAt: timestamp(),
       status: "delivered", revision: 1, verifiedPoint: null, unitId: null, lastPosition: null,
       rescued: 0, outstanding: report.people, accessBlocked: false, events: [],
     };
-    record(item, "resident");
+    record(item, "resident", "submit");
     const result = store.insert(owner, item);
     if (!result.ok) return res.status(409).json({ error: result.error });
-    res.status(result.created ? 201 : 200).json(result.incident);
+    res.status(result.created ? 201 : 200).json(project(result.incident, res));
   });
   router.get("/incidents", (req, res) => {
     const { region, hazard } = filters.parse(req.query);
     const incidents = Array.from(store.list())
       .filter(entry => visible(entry, res))
-      .map(entry => entry.incident)
+      .map(entry => project(entry.incident, res))
       .filter(({ report }) => (!region || report.region === region) && (!hazard || report.hazard === hazard));
     res.json({ exercise: true, incidents } satisfies Queue);
   });
   router.get("/incidents/:id", (req, res) => {
     const entry = store.get(req.params.id);
     if (!entry || !visible(entry, res)) return res.status(404).json({ error: "Incident not found." });
-    res.json(entry.incident);
+    res.json(project(entry.incident, res));
   });
   router.post("/incidents/:id/events", (req, res) => {
     const who: Staff | undefined = res.locals.staff;
@@ -89,15 +108,15 @@ export function exerciseApi(desk: string, unitExists: (id: string) => boolean,
         item.rescued = command.rescued;
         item.outstanding = item.report.people === null ? null : item.report.people - item.rescued;
         item.accessBlocked = command.accessBlocked;
-        if (command.position) item.lastPosition = { point: command.position, at: new Date().toISOString() };
+        if (command.position) item.lastPosition = { point: command.position, at: timestamp() };
         item.status = item.outstanding === 0 ? "rescued" : "in_progress";
         break;
     }
     item.revision++;
-    record(item, who.role);
+    record(item, who.role, command.action, who.auditId);
     const result = store.commit(revision, item);
     if (!result.ok) return conflict(result.error);
-    res.json(result.incident);
+    res.json(project(result.incident, res));
   });
   return router;
 }
