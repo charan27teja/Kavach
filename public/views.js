@@ -113,6 +113,7 @@ export async function start(api) {
     query = "",
     showMoves = false,
     onlyWaiting = false,
+    updated = new Map(), // when an open report last got more detail
     links = null, // which message services are connected
     voiceOn = false,
     draft = {}, // what a spoken report had collected when the caller moved to the form
@@ -259,6 +260,8 @@ export async function start(api) {
       return;
     }
     if (n !== sequence) return;
+    // More words for a rescue that is already open. They join that report, so say so.
+    const more = admin && api.token && data.role && result.messages?.find((m) => m.caseId && m.state !== "reading" && report(m.caseId) && !data.messages?.some((x) => x.id === m.id && x.caseId));
     const asks = admin && api.token && data.role && unread(result.messages).find((m) => !unread(data.messages).some((x) => x.id === m.id));
     const before = nextLeg(data.units[0]);
     if (resident) data.cases = result;
@@ -275,7 +278,10 @@ export async function start(api) {
       void refreshHeat();
       if (!view && tab === "requests" && filter === "open" && !query && (!priorityFilter || priorityFilter === "recent") && !ringFilter) content.scrollTop = 0;
     }
-    if (asks && !fresh) notify("A message needs you.");
+    if (more && !fresh) {
+      updated.set(more.caseId, Date.now());
+      notify("More detail · " + report(more.caseId).place);
+    } else if (asks && !fresh) notify("A message needs you.");
     if (admin && api.token && (!links || tab === "messages")) void refreshLinks();
     if (role === "operator" && api.token && data.units[0] && !picking && view !== "move" && (!fitted || before !== nextLeg(data.units[0]))) {
       fitRoute(data.units[0]);
@@ -868,7 +874,7 @@ export async function start(api) {
       c.depth &&
         c.depth !== "unknown" &&
         p("Reported depth · " + (c.depth === "chest" ? "chest deep or higher" : c.depth + " deep")),
-      c.details && p(c.details),
+      c.details && h("p", { class: "said" }, c.details),
       staff && !c.via && reading(c.id)?.band && reading(c.id).band !== { urgent: "high", standard: "moderate" }[c.priority] && reading(c.id).band !== c.priority && h("small", {}, "The sender chose “" + cap(c.priority) + "”."),
       c.people > 0 &&
         p(
@@ -1111,7 +1117,7 @@ export async function start(api) {
     return h("button", { type: "button", class: "emergency-row band-" + urgency(c, r) + (fresh ? " arriving" : ""), style: fresh ? lag(arrivals.get(c.id)) : {},
       "data-k": "report-" + c.id, onclick: () => go("case", c.id, "requests") },
       div("row", h("span", { class: "tags" }, severity(c, r), c.via ? viaTag(c.via) : c.device ? pill("Phone", "ok") : c.demo && !showcase && pill("Simulated", "demo"),
-        c.raisedAt && pill("Raised again", "again"), ...proofTags(c, r)), h("small", {}, age(c.raisedAt ?? c.created))),
+        c.raisedAt && pill("Raised again", "again"), ...proofTags(c, r), Date.now() - (updated.get(c.id) ?? 0) < 300_000 && pill("Updated", "ok")), h("small", {}, age(c.raisedAt ?? c.created))),
       h("strong", {}, hazardName(c.hazard) + " · " + c.place),
       c.raisedAt && h("small", { class: "reminder-time" }, reminderTime(c),
         r?.reliability != null && r.reliability > r.proof && " · Reliability +" + (r.reliability - r.proof)),

@@ -3,6 +3,7 @@ import express from "express";
 import { exerciseApi } from "./exercise-api.ts";
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
+import type { Share } from "./shared.ts";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { haversineKm } from "./geo.ts";
@@ -150,7 +151,7 @@ function check(ok: unknown, message: string, status = 409): asserts ok {
 }
 
 // Single server, serialized synchronous mutations. Persist before making any write visible.
-export function operations(options: { file: string; exercise?: boolean; adminKey?: string; localSetup?: boolean; ai?: AiGateway | null; reader?: AiGateway | null; voice?: { key: string; get?: typeof fetch } | null; random?: () => number; showcase?: { phoneOrigin: string | null } }) {
+export function operations(options: { file: string; exercise?: boolean; adminKey?: string; localSetup?: boolean; ai?: AiGateway | null; reader?: AiGateway | null; voice?: { key: string; get?: typeof fetch } | null; random?: () => number; showcase?: { phoneOrigin: string | null }; remoteAdmin?: boolean; shared?: Share }) {
   if (options.exercise && (options.file !== ":memory:" || options.showcase))
     throw Error("Exercise routes require a separate in-memory desk.");
   const showcase = options.showcase;
@@ -261,6 +262,39 @@ export function operations(options: { file: string; exercise?: boolean; adminKey
   const api = express.Router();
   app.use("/api", api);
   api.use(express.json({ limit: "12kb" }));
+  // Hosts that run several copies at once (Vercel) share one snapshot: each request starts from
+  // the newest one and saves its changes before answering, so sign-ins and the scenario match.
+  if (options.shared) {
+    const share = options.shared;
+    let seen = 0, last = "";
+    const pack = () => JSON.stringify({ state, sessions: [...sessions], next: demo.next, nextAt: demo.nextAt });
+    api.use(async (_req, res, next) => {
+      const s = await share.pull().catch((e: Error) => { console.error(e.message); return null; });
+      if (s && s.v > seen) {
+        seen = s.v;
+        state = s.state as State;
+        sessions.clear();
+        for (const [k, r] of s.sessions) sessions.set(k, r as Role);
+        demo.next = s.next;
+        if (state.demo?.on && !demo.running) demo.start();
+        if (!state.demo?.on && demo.running) demo.stop();
+        demo.nextAt = state.demo?.on ? s.nextAt : null;
+        for (const c of state.cities) look(c.id);
+        last = pack();
+      } else if (!s) last = "";
+      const json = res.json.bind(res);
+      res.json = (body: unknown) => {
+        const now = pack();
+        if (now === last) return json(body);
+        const v = Math.max(Date.now(), seen + 1);
+        void share.push({ v, ...JSON.parse(now) })
+          .then(() => { seen = v; last = now; }, (e: Error) => console.error(e.message))
+          .finally(() => json(body));
+        return res;
+      };
+      next();
+    });
+  }
   const localHost = (req: express.Request) =>
     ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress ?? "") &&
     ["localhost", "127.0.0.1", "[::1]"].includes(req.hostname) &&
@@ -359,7 +393,6 @@ export function operations(options: { file: string; exercise?: boolean; adminKey
     demo: !!showcase,
   }, options.reader ?? null, places);
   app.locals.intake = intake;
-  app.locals.places = places.names;
   const demoOn = (city: string) => city === home.id && (!!state.demo?.on || state.cases.some((c) => c.demo && !c.closed));
   const openCities = () => state.cities.map(({ auth, ready, ...c }) => c);
 
@@ -478,7 +511,7 @@ export function operations(options: { file: string; exercise?: boolean; adminKey
   api.get("/access", (req, res) =>
     res.json({ setup: canSetup(req), configured: !!(envAdmin || state.admin || state.cities.some((c) => c.auth)), cities: openCities(),
       ...(showcase ? { boats: boats().map(u => ({ name: u.name, manual: manual(u) })) } : {}),
-      ...(showcase && localHost(req) ? { quickCode: DESK_CODE } : {}) }),
+      ...(showcase && (localHost(req) || options.remoteAdmin) ? { quickCode: DESK_CODE } : {}) }),
   );
   api.get("/pair", (_req, res) => {
     staff(res, true);
@@ -562,7 +595,7 @@ export function operations(options: { file: string; exercise?: boolean; adminKey
       })
       .parse(demoEntry ? { ...req.body, password: BOAT_CODE } : req.body);
     if (showcase) {
-      check(!b.setup && (!b.city || b.city === home.id) && (b.role === "operator" ? (demoEntry || b.name === PHONE_BOAT) : b.role === "admin" && localHost(req)),
+      check(!b.setup && (!b.city || b.city === home.id) && (b.role === "operator" ? (demoEntry || b.name === PHONE_BOAT) : b.role === "admin" && (localHost(req) || !!options.remoteAdmin)),
         "Open the Hyderabad control room on the host laptop.", 403);
     }
     const city = state.cities.find((c) => c.id === b.city) ?? state.cities[0];

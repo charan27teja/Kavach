@@ -6,6 +6,10 @@ Kavach is a proposed 24/7 disaster monitoring and response platform for India. I
 
 **Project status** — This repository includes the JalKavach flood app, a local exercise API and the [master plan (PDF)](Kavach-Master.pdf). The resident and desk screens accept multi-hazard reports. The original planning engine remains flood-specific. Kavach is not an operational emergency service.
 
+## JalKavach baseline
+
+The [flood app guide](JALKAVACH.md) covers the original app, configuration and deployment from [JalKavach 6d470b6](https://github.com/Zaraar21-cloud/JalKavach/tree/6d470b6cbbb2beaf466b29477e101d09678bdac7). Keep credentials local. The [Kavach master plan](Kavach-Master.pdf), [agent instructions](AGENTS.md) and issues #3–#5 govern current work. Earlier team scripts, instructions and GitHub templates are archived as text under docs/legacy-jalkavach to avoid sending updates to the old project.
+
 ## Start developing
 
 Use Node.js 24.22+ and npm from the repository root.
