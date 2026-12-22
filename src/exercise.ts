@@ -3,8 +3,11 @@ import { parseEnv } from "node:util";
 import { operations } from "./operations.ts";
 import { AlertFeed } from "./shared/alerts.ts";
 
-// By default the drill runs offline. Opt in to voice with a private file path.
-const source = process.argv[2];
+import { environmentMonitor } from "./environment.ts";
+
+// Enable the public non-commercial feeds only in the monitoring drill.
+const monitor = process.argv.includes("--monitor") ? environmentMonitor() : undefined;
+const source = process.argv.slice(2).find(arg => arg !== "--monitor");
 const config = source ? parseEnv(readFileSync(source, "utf8")) : {};
 const key = config.GEMINI_API_KEY?.trim();
 if (config.GEMINI_LIVE_MODEL) process.env.GEMINI_LIVE_MODEL = config.GEMINI_LIVE_MODEL;
@@ -31,8 +34,9 @@ if (endpoint && provider && /^https:\/\//i.test(endpoint)) {
   }
   void refresh();
 }
-const app = operations({ file: ":memory:", exercise: true, alerts, localSetup: true, voice: key ? { key } : null });
-const port = Number(process.env.PORT ?? 3100);
+const app = operations({ file: ":memory:", exercise: true, environment: monitor?.snapshot, alerts, localSetup: true, voice: key ? { key } : null });
+const port = Number(process.env.PORT ?? (monitor ? 3102 : 3100));
 app.listen(port, "127.0.0.1", () => {
+  monitor?.start();
   console.log("Kavach reporting drill · http://127.0.0.1:" + port + "/exercise · see docs/shared-api.md");
-});
+}).on("close", () => monitor?.stop());

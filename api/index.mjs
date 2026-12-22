@@ -2913,6 +2913,14 @@ function operations(options) {
   });
   const incidents = options.exercise ? new SqliteIncidentStore(db) : null;
   if (incidents) {
+    if (options.environment) {
+      const snapshot = options.environment;
+      api.get("/v1/environment/:region", (req, res) => {
+        const result = snapshot(req.params.region);
+        if (!result) return res.status(404).json({ error: "Unknown monitoring region." });
+        res.json(result);
+      });
+    }
     api.use("/v1", exerciseApi(
       home.id,
       (id2) => state.units.some((u) => u.city === home.id && u.id === id2 && !u.paused && !u.stops.length && !u.aboard.length && !u.demo),
@@ -3084,6 +3092,7 @@ function operations(options) {
   api.get(
     "/access",
     (req, res) => res.json({
+      ...options.exercise && options.environment ? { monitoring: true } : {},
       setup: canSetup(req),
       configured: !!(envAdmin || state.admin || state.cities.some((c) => c.auth)),
       cities: openCities(),

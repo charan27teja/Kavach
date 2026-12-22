@@ -8,6 +8,7 @@
   },
   "scripts": {
     "exercise": "node src/exercise.ts",
+    "monitor": "node src/exercise.ts --monitor",
     "test:contracts": "node --test tests/exercise.test.ts",
     "preview": "npm start",
     "start": "node --env-file-if-exists=.env src/start.ts",

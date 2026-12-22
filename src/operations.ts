@@ -153,7 +153,7 @@ function check(ok: unknown, message: string, status = 409): asserts ok {
 }
 
 // Single server, serialized synchronous mutations. Persist before making any write visible.
-export function operations(options: { file: string; exercise?: boolean; alerts?: AlertFeed; escalation?: Escalation; adminKey?: string; localSetup?: boolean; ai?: AiGateway | null; reader?: AiGateway | null; voice?: { key: string; get?: typeof fetch } | null; random?: () => number; showcase?: { phoneOrigin: string | null }; remoteAdmin?: boolean; shared?: Share }) {
+export function operations(options: { file: string; exercise?: boolean; environment?: (region: string) => object | null; alerts?: AlertFeed; escalation?: Escalation; adminKey?: string; localSetup?: boolean; ai?: AiGateway | null; reader?: AiGateway | null; voice?: { key: string; get?: typeof fetch } | null; random?: () => number; showcase?: { phoneOrigin: string | null }; remoteAdmin?: boolean; shared?: Share }) {
   if (options.exercise && (options.file !== ":memory:" || options.showcase || options.shared))
     throw Error("Exercise routes require a separate in-memory desk.");
   const showcase = options.showcase;
@@ -339,6 +339,14 @@ export function operations(options: { file: string; exercise?: boolean; alerts?:
 
   const incidents = options.exercise ? new SqliteIncidentStore(db) : null;
   if (incidents) {
+    if (options.environment) {
+      const snapshot = options.environment;
+      api.get("/v1/environment/:region", (req, res) => {
+        const result = snapshot(req.params.region);
+        if (!result) return res.status(404).json({ error: "Unknown monitoring region." });
+        res.json(result);
+      });
+    }
     api.use("/v1", exerciseApi(home.id, id => state.units.some(u =>
       u.city === home.id && u.id === id && !u.paused && !u.stops.length && !u.aboard.length && !u.demo),
       incidents, options.alerts, options.escalation));
@@ -516,7 +524,7 @@ export function operations(options: { file: string; exercise?: boolean; alerts?:
   for (const c of state.cities) look(c.id);
 
   api.get("/access", (req, res) =>
-    res.json({ setup: canSetup(req), configured: !!(envAdmin || state.admin || state.cities.some((c) => c.auth)), cities: openCities(),
+    res.json({ ...(options.exercise && options.environment ? { monitoring: true } : {}), setup: canSetup(req), configured: !!(envAdmin || state.admin || state.cities.some((c) => c.auth)), cities: openCities(),
       ...(showcase ? { boats: boats().map(u => ({ name: u.name, manual: manual(u) })) } : {}),
       ...(showcase && (localHost(req) || options.remoteAdmin) ? { quickCode: DESK_CODE } : {}) }),
   );

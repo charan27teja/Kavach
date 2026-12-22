@@ -1,3 +1,4 @@
+import { showEnvironment } from "./environment.js";
 import { exerciseClient, exerciseReport } from "./exercise-client.js";
 import { talk } from "./voice.js";
 import { hazardName } from "./voice-report.js";
@@ -137,7 +138,8 @@ try {
   const { hazards } = await resident.request("v1/hazards");
   for (const id of hazards) fields.hazard.add(new Option(hazardName(id), id, id === "other", id === "other"));
   el("send").disabled = false;
-  const { setup } = await resident.request("access");
+  const { setup, monitoring } = await resident.request("access");
+  if (monitoring) showEnvironment(resident, fields.region);
   if (setup) {
     el("hint").textContent = "Create a local desk password (12+ characters)";
     el("login").textContent = "Set up exercise desk";

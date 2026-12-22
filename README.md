@@ -24,6 +24,20 @@ The example uses three synthetic cases and independent resident, officer and cre
 
 Read the [API guide](docs/shared-api.md), [shared types](src/shared/contracts.ts), [storage interface](src/shared/incident-store.ts) and [browser client](public/exercise-client.js).
 
+## Monitor public environmental data
+
+Run `npm run monitor` for the [monitoring drill](http://127.0.0.1:3102/exercise). For optional Gemini voice, run `npm run monitor -- <path-to-private-env-file>`. The three environmental sources require no key. The separate exercise command keeps the public feeds off. Use fictional reports.
+
+Select Hyderabad, Alappuzha or Guwahati. The server retrieves data for fixed city coordinates independently of citizen reports. GET `/api/v1/environment/:region` uses the [same session headers](docs/shared-api.md). The response distinguishes fresh, cached, loading and unavailable data. Browser refreshes read the server cache.
+
+| Provider | What the display means |
+| --- | --- |
+| [Open-Meteo weather](https://open-meteo.com/en/docs) | Current model conditions and the sum of 24 hourly precipitation estimates. |
+| [Open-Meteo and GloFAS](https://open-meteo.com/en/docs/flood-api) | Modeled river flow in m³/s by UTC date. The grid may select another river. It cannot confirm local flooding or gauge height. |
+| [USGS earthquakes](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php) | Catalog entries from the previous 24 hours within 250 km of the selected city. Events may be missing or revised. |
+
+Use the [Open-Meteo free service](https://open-meteo.com/en/terms) for non-commercial exercises only. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) applies to the data. Keep attribution when redistributing. For commercial use review [licensing](https://open-meteo.com/en/pricing). The displayed feeds are informational. They never create incidents, issue public warnings or dispatch crews.
+
 ## Run the integrated reporting drill
 
 Run `npm run exercise` and open [the reporting drill](http://127.0.0.1:3100/exercise). The written form works offline from Gemini. To enable voice, start the same server with `npm run exercise -- <path-to-private-env-file>`. Keep that file outside Git. Voice uses Google Gemini Live and may incur usage charges.
