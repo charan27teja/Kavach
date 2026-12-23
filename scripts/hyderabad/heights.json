@@ -1,0 +1,328 @@
+{
+ "about": "Published heights in metres and floor counts of well-known buildings, matched by name or position to Overture building ids. Read by massing.py.",
+ "retrieved": "2026-12-22",
+ "buildings": [
+  {
+   "name": "SAS Crown, three towers",
+   "ids": ["7d89e65d-a9f6-4e54-80ec-d208faa942ab"],
+   "height": 235.3,
+   "floors": 58,
+   "source": "https://en.wikipedia.org/wiki/List_of_tallest_buildings_in_Hyderabad",
+   "note": "One outline covers the towers and their podium. The height belongs to the towers."
+  },
+  {
+   "name": "Myscape Yoo Residences",
+   "ids": ["7939717a-6087-4320-a9bd-130098689b52"],
+   "height": 201.1,
+   "floors": 59,
+   "source": "https://en.wikipedia.org/wiki/List_of_tallest_buildings_in_Hyderabad"
+  },
+  {
+   "name": "The Trilight, Tower 1",
+   "ids": ["023151fc-3310-4aff-b1d6-11a11b4e1168"],
+   "height": 202.45,
+   "floors": 57,
+   "source": "https://en.wikipedia.org/wiki/List_of_tallest_buildings_in_Hyderabad"
+  },
+  {
+   "name": "The Trilight, Tower 2",
+   "ids": ["a20c37de-3d19-4fb5-8dc0-cdbf563f34b9"],
+   "height": 170,
+   "floors": 47,
+   "source": "https://en.wikipedia.org/wiki/List_of_tallest_buildings_in_Hyderabad"
+  },
+  {
+   "name": "The Trilight, Tower 3",
+   "ids": ["c4144fe7-0895-4e63-98b8-59c713450e8c"],
+   "height": 178.3,
+   "floors": 50,
+   "source": "https://en.wikipedia.org/wiki/List_of_tallest_buildings_in_Hyderabad"
+  },
+  {
+   "name": "Raghava Iris, Tower 1",
+   "ids": ["3a3bae53-9ad0-4a0a-89ac-01632864cd97"],
+   "height": 184.08,
+   "floors": 47,
+   "source": "https://en.wikipedia.org/wiki/List_of_tallest_buildings_in_Hyderabad"
+  },
+  {
+   "name": "Raghava Iris, Tower 2",
+   "ids": ["fc2b5360-d6e8-4878-90b7-7c1b71e22cf2"],
+   "height": 182.9,
+   "floors": 47,
+   "source": "https://en.wikipedia.org/wiki/List_of_tallest_buildings_in_Hyderabad"
+  },
+  {
+   "name": "Lodha Bellezza, Tower 3",
+   "ids": ["f995899d-e5e8-4dfb-8c1e-c48019395418"],
+   "height": 153,
+   "floors": 45,
+   "source": "https://www.skyscrapercenter.com/building/lodha-bellezza-3/14687"
+  },
+  {
+   "name": "Lodha Bellezza, Tower 4",
+   "ids": ["c68048b9-d1e9-4b43-ba06-6f85284ce848"],
+   "height": 153,
+   "floors": 45,
+   "source": "https://www.skyscrapercenter.com/building/lodha-bellezza-4/14688"
+  },
+  {
+   "name": "Lanco Hills, Tower 2",
+   "ids": ["486541aa-5f5e-43ba-94ee-af8ebf0f69a1"],
+   "height": 119,
+   "floors": 36,
+   "source": "https://en.wikipedia.org/w/index.php?title=List_of_tallest_buildings_in_Hyderabad&oldid=1177399862"
+  },
+  {
+   "name": "Lanco Hills, Tower 3",
+   "ids": ["2256bc4b-18e8-4648-93d4-430050b02117"],
+   "height": 119,
+   "floors": 36,
+   "source": "https://en.wikipedia.org/w/index.php?title=List_of_tallest_buildings_in_Hyderabad&oldid=1177399862"
+  },
+  {
+   "name": "Lanco Hills, Tower 4",
+   "ids": ["c8a447ce-50f6-4091-ac75-de0796d4f81e"],
+   "height": 119,
+   "floors": 36,
+   "source": "https://en.wikipedia.org/w/index.php?title=List_of_tallest_buildings_in_Hyderabad&oldid=1177399862"
+  },
+  {
+   "name": "Lanco Hills, Tower 5",
+   "ids": ["3943ad7b-889a-4a8d-81f8-5287e13d9c9a"],
+   "height": 119,
+   "floors": 36,
+   "source": "https://en.wikipedia.org/w/index.php?title=List_of_tallest_buildings_in_Hyderabad&oldid=1177399862"
+  },
+  {
+   "name": "Lanco Hills, Tower 6",
+   "ids": ["df6be296-566e-474b-be5d-2de5ec2699e4"],
+   "height": 119,
+   "floors": 36,
+   "source": "https://en.wikipedia.org/w/index.php?title=List_of_tallest_buildings_in_Hyderabad&oldid=1177399862"
+  },
+  {
+   "name": "Lanco Hills, Tower 7",
+   "ids": ["9fd9b2d9-5435-46f5-8bcb-5c83da328c3d"],
+   "height": 119,
+   "floors": 36,
+   "source": "https://en.wikipedia.org/w/index.php?title=List_of_tallest_buildings_in_Hyderabad&oldid=1177399862"
+  },
+  {
+   "name": "Lanco Hills, Tower 8",
+   "ids": ["3ad84955-1578-4038-b983-2d9e3d2b4d34"],
+   "height": 119,
+   "floors": 36,
+   "source": "https://en.wikipedia.org/w/index.php?title=List_of_tallest_buildings_in_Hyderabad&oldid=1177399862"
+  },
+  {
+   "name": "Lanco Hills, Tower 9",
+   "ids": ["7dfe3b32-f474-4e5f-a577-8f1bd3716e1b"],
+   "height": 119,
+   "floors": 36,
+   "source": "https://en.wikipedia.org/w/index.php?title=List_of_tallest_buildings_in_Hyderabad&oldid=1177399862"
+  },
+  {
+   "name": "Lanco Hills, Tower 10",
+   "ids": ["a9d89024-92e9-4985-9270-728f78ee2f07"],
+   "height": 119,
+   "floors": 36,
+   "source": "https://en.wikipedia.org/w/index.php?title=List_of_tallest_buildings_in_Hyderabad&oldid=1177399862"
+  },
+  {
+   "name": "Lanco Hills, Tower 11",
+   "ids": ["f0de73cd-1105-4777-bd34-710ac422a8bd"],
+   "height": 119,
+   "floors": 36,
+   "source": "https://en.wikipedia.org/w/index.php?title=List_of_tallest_buildings_in_Hyderabad&oldid=1177399862"
+  },
+  {
+   "name": "My Home Bhooja, six of seven equal towers",
+   "ids": ["47667cdc-2d43-4339-ad3c-8e03232f7180", "70b46e4f-8a66-4451-b74e-61915353c8cc", "c00082b9-e086-4e12-b3eb-530052d944ee", "d1c7f694-7fa5-4fba-82b2-eae7640ee150", "d33bf5f6-438d-41f4-88e8-f852942c0414", "ef827a0a-5f56-4aed-ab9c-03c228728fb5"],
+   "height": 116.7,
+   "floors": 36,
+   "source": "https://en.wikipedia.org/w/index.php?title=List_of_tallest_buildings_in_Hyderabad&oldid=1177399862"
+  },
+  {
+   "name": "Lodha Meridian, four equal towers",
+   "ids": ["29d86c51-a15e-4534-b13a-43161149ba5a", "5bd88572-5212-48e3-943a-70d20c821619", "64900430-00a9-4ae6-a10d-8ffb87bace94", "ca487bdb-3bfa-4fdf-bf9c-9adad3820740"],
+   "height": 115,
+   "floors": 35,
+   "source": "https://en.wikipedia.org/w/index.php?title=List_of_tallest_buildings_in_Hyderabad&oldid=1177399862"
+  },
+  {
+   "name": "Galaxy by Auro Realty",
+   "ids": ["40309333-ec12-4e3b-98db-576570368bf9"],
+   "height": 105,
+   "floors": 25,
+   "source": "https://en.wikipedia.org/w/index.php?title=List_of_tallest_buildings_in_Hyderabad&oldid=1177399862"
+  },
+  {
+   "name": "Prestige High Fields, Tower 1",
+   "ids": ["20d5844e-d20c-4803-9dad-62ae5543568b"],
+   "height": 101.05,
+   "floors": 33,
+   "source": "https://en.wikipedia.org/w/index.php?title=List_of_tallest_buildings_in_Hyderabad&oldid=1177399862"
+  },
+  {
+   "name": "Prestige High Fields, Tower 2",
+   "ids": ["8b9c7806-9fab-4563-addd-6962e48647c7"],
+   "height": 101.05,
+   "floors": 33,
+   "source": "https://en.wikipedia.org/w/index.php?title=List_of_tallest_buildings_in_Hyderabad&oldid=1177399862"
+  },
+  {
+   "name": "Prestige High Fields, Tower 3",
+   "ids": ["9509946a-ba50-490e-9a6a-775bbaf0e1d2"],
+   "height": 101.05,
+   "floors": 33,
+   "source": "https://en.wikipedia.org/w/index.php?title=List_of_tallest_buildings_in_Hyderabad&oldid=1177399862"
+  },
+  {
+   "name": "Prestige High Fields, Tower 4",
+   "ids": ["d66c2fc6-be32-4b67-aa7e-d0501e5187da"],
+   "height": 101.05,
+   "floors": 33,
+   "source": "https://en.wikipedia.org/w/index.php?title=List_of_tallest_buildings_in_Hyderabad&oldid=1177399862"
+  },
+  {
+   "name": "Prestige High Fields, Tower 5",
+   "ids": ["2c8d3281-43d5-4893-b093-2cab6953fcf3"],
+   "height": 101.05,
+   "floors": 33,
+   "source": "https://en.wikipedia.org/w/index.php?title=List_of_tallest_buildings_in_Hyderabad&oldid=1177399862"
+  },
+  {
+   "name": "Prestige High Fields, Tower 6",
+   "ids": ["aed396e2-d94b-4176-8a17-1e44d9cebc27"],
+   "height": 101.05,
+   "floors": 33,
+   "source": "https://en.wikipedia.org/w/index.php?title=List_of_tallest_buildings_in_Hyderabad&oldid=1177399862"
+  },
+  {
+   "name": "Prestige High Fields, Tower 7",
+   "ids": ["5b44fd53-cbd8-42fc-b2e2-881a136ed885"],
+   "height": 101.05,
+   "floors": 33,
+   "source": "https://en.wikipedia.org/w/index.php?title=List_of_tallest_buildings_in_Hyderabad&oldid=1177399862"
+  },
+  {
+   "name": "Prestige High Fields, Tower 8",
+   "ids": ["0ac56bc4-0290-4c56-afe0-447e0ccc47e8"],
+   "height": 101.05,
+   "floors": 33,
+   "source": "https://en.wikipedia.org/w/index.php?title=List_of_tallest_buildings_in_Hyderabad&oldid=1177399862"
+  },
+  {
+   "name": "One West, Terminus",
+   "ids": ["4e840d20-2516-4571-85c8-392f35330198"],
+   "height": 101,
+   "floors": 25,
+   "source": "https://en.wikipedia.org/w/index.php?title=List_of_tallest_buildings_in_Hyderabad&oldid=1177399862"
+  },
+  {
+   "name": "My Home Avatar, Tower 1",
+   "ids": ["c0568ff0-7301-4ba4-9dfc-add89bdfdd84"],
+   "height": 100,
+   "floors": 30,
+   "source": "https://en.wikipedia.org/w/index.php?title=List_of_tallest_buildings_in_Hyderabad&oldid=1177399862"
+  },
+  {
+   "name": "My Home Avatar, Tower 2",
+   "ids": ["67b8bc56-dca1-4763-a3cc-d200843d28bf"],
+   "height": 100,
+   "floors": 30,
+   "source": "https://en.wikipedia.org/w/index.php?title=List_of_tallest_buildings_in_Hyderabad&oldid=1177399862"
+  },
+  {
+   "name": "My Home Avatar, Tower 3",
+   "ids": ["ee59e662-65a1-4014-a6aa-35e2dcd38635"],
+   "height": 100,
+   "floors": 30,
+   "source": "https://en.wikipedia.org/w/index.php?title=List_of_tallest_buildings_in_Hyderabad&oldid=1177399862"
+  },
+  {
+   "name": "My Home Avatar, Tower 4",
+   "ids": ["9991fe2c-e780-4925-96b6-1986ac17606a"],
+   "height": 100,
+   "floors": 30,
+   "source": "https://en.wikipedia.org/w/index.php?title=List_of_tallest_buildings_in_Hyderabad&oldid=1177399862"
+  },
+  {
+   "name": "My Home Avatar, Tower 5",
+   "ids": ["c8e489d2-eb0a-4dc1-a04e-b11b13afac6c"],
+   "height": 100,
+   "floors": 30,
+   "source": "https://en.wikipedia.org/w/index.php?title=List_of_tallest_buildings_in_Hyderabad&oldid=1177399862"
+  },
+  {
+   "name": "My Home Avatar, Tower 6",
+   "ids": ["961fb6f4-1f5d-4007-8419-c019f9e01199"],
+   "height": 100,
+   "floors": 30,
+   "source": "https://en.wikipedia.org/w/index.php?title=List_of_tallest_buildings_in_Hyderabad&oldid=1177399862"
+  },
+  {
+   "name": "My Home Avatar, Tower 7",
+   "ids": ["954613f8-910d-4b33-bf63-c31d5d325064"],
+   "height": 100,
+   "floors": 30,
+   "source": "https://en.wikipedia.org/w/index.php?title=List_of_tallest_buildings_in_Hyderabad&oldid=1177399862"
+  },
+  {
+   "name": "My Home Avatar, Tower 8",
+   "ids": ["0628ccc9-f770-4ac3-8429-e182b2e3dc2a"],
+   "height": 100,
+   "floors": 30,
+   "source": "https://en.wikipedia.org/w/index.php?title=List_of_tallest_buildings_in_Hyderabad&oldid=1177399862"
+  },
+  {
+   "name": "My Home Avatar, Tower 9",
+   "ids": ["63f780b8-7bac-45b9-b0a9-b819044ca1c7"],
+   "height": 100,
+   "floors": 30,
+   "source": "https://en.wikipedia.org/w/index.php?title=List_of_tallest_buildings_in_Hyderabad&oldid=1177399862"
+  },
+  {
+   "name": "My Home Avatar, Tower 10",
+   "ids": ["60f9e28c-3d45-4e8b-8b65-138c7ac5901f"],
+   "height": 100,
+   "floors": 30,
+   "source": "https://en.wikipedia.org/w/index.php?title=List_of_tallest_buildings_in_Hyderabad&oldid=1177399862"
+  },
+  {
+   "name": "Amazon Development Center HYD13",
+   "ids": ["8ff53e1e-674b-4e7b-a7a7-2cf27132a41e"],
+   "height": 86,
+   "floors": 15,
+   "source": "https://technology.inquirer.net/90666/amazons-swanky-new-hyderabad-office-becomes-single-largest-building-globally",
+   "note": "Published as 282 feet."
+  },
+  {
+   "name": "Indian School of Business, Housing Tower 1",
+   "ids": ["77ddb7ab-fd33-4063-948c-9379e60748e3"],
+   "height": 65.5,
+   "floors": 19,
+   "source": "https://en.wikipedia.org/wiki/List_of_tallest_buildings_in_Hyderabad"
+  },
+  {
+   "name": "Babukhan Estate",
+   "ids": ["24472ad4-bb1c-4e2e-bf02-6e84b955a1be"],
+   "height": 59,
+   "floors": 17,
+   "source": "https://en.wikipedia.org/wiki/List_of_tallest_buildings_in_Hyderabad"
+  },
+  {
+   "name": "Westin Hyderabad Mindspace",
+   "ids": ["f72df26b-c6cf-44b9-a7f3-27ca8bdafe77"],
+   "floors": 15,
+   "source": "https://www.hotels.com/ho332713"
+  },
+  {
+   "name": "Burgula Rama Krishna Rao Bhavan",
+   "ids": ["b7a69960-56e7-41a9-9800-7002d50a0955"],
+   "floors": 10,
+   "source": "https://skyscraperpage.com/b201348"
+  }
+ ]
+}

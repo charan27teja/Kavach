@@ -8,10 +8,12 @@ const rank = (c, mode) =>
 // Each category is its own contour. A chest-deep area therefore shows ankle, knee and waist
 // bands around it, and two shallow reports side by side can never look like a deep one.
 const SCALE = 0.4; // the surface is soft, so it is drawn small and stretched
+const SOFT = 40; // pixels a spot needs to look smooth, close to the stamp's own size
 const stamp = (() => {
   const c = document.createElement("canvas");
   c.width = c.height = 64;
-  const g = c.getContext("2d"),
+  // Kept in ordinary memory like the canvas it is drawn into, or every frame waits for the GPU.
+  const g = c.getContext("2d", { willReadFrequently: true }),
     fade = g.createRadialGradient(32, 32, 0, 32, 32, 32);
   for (const [at, a] of [[0, 1], [0.35, 0.72], [0.7, 0.24], [1, 0]]) fade.addColorStop(at, "rgba(0,0,0," + a + ")");
   g.fillStyle = fade;
@@ -22,8 +24,13 @@ const rgb = colors.map((c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 1
 const layer = document.createElement("canvas");
 
 export function shade(surface, cells, mode, shapeOf, project, zoom, width, height) {
-  const w = Math.max(1, Math.round(width * SCALE)),
-    h = Math.max(1, Math.round(height * SCALE));
+  // Up close one spot covers the screen, so fewer pixels draw the same soft shape. This runs on every
+  // frame of a pan or turn.
+  const metre = cells.length ? (512 * 2 ** zoom) / (40075017 * Math.cos((cells[0].lat * Math.PI) / 180)) : 0,
+    spread = Math.max(24, 215 * metre),
+    scale = Math.min(SCALE, SOFT / spread);
+  const w = Math.max(1, Math.round(width * scale)),
+    h = Math.max(1, Math.round(height * scale));
   if (surface.width !== w || surface.height !== h) {
     surface.width = layer.width = w;
     surface.height = layer.height = h;
@@ -32,8 +39,7 @@ export function shade(surface, cells, mode, shapeOf, project, zoom, width, heigh
     ctx = layer.getContext("2d", { willReadFrequently: true });
   out.clearRect(0, 0, w, h);
   if (mode === "off" || !cells.length) return;
-  const metre = (512 * 2 ** zoom) / (40075017 * Math.cos((cells[0].lat * Math.PI) / 180));
-  const reach = Math.max(24, 215 * metre) * SCALE,
+  const reach = spread * scale,
     margin = 420 * metre;
   const shown = cells
     .map((c) => ({ n: rank(c, mode), at: project(c), c }))
@@ -49,7 +55,7 @@ export function shade(surface, cells, mode, shapeOf, project, zoom, width, heigh
       for (const p of shape) {
         if (level < n || p.w > 0.12 + 0.1 * (level - 1)) {
           ctx.globalAlpha = Math.min(1, p.w * 0.62);
-          ctx.drawImage(stamp, p.x * SCALE - size, p.y * SCALE - size, size * 2, size * 2);
+          ctx.drawImage(stamp, p.x * scale - size, p.y * scale - size, size * 2, size * 2);
         }
       }
     }

@@ -171,8 +171,8 @@ export async function createMap(box, on) {
     GL = await import("/vendor/maplibre/maplibre-gl.mjs");
     if (!document.createElement("canvas").getContext("webgl2")) throw Error("Use flat map");
     map = new GL.Map({
-      container: box, center: xy(city.center), zoom: cityZoom(), minZoom: 3, maxZoom: 19,
-      dragRotate: false, pitchWithRotate: false, touchPitch: false, attributionControl: false,
+      container: box, center: xy(city.center), zoom: cityZoom(), minZoom: 3, maxZoom: 20,
+      dragRotate: false, touchPitch: false, maxPitch: 78, canvasContextAttributes: { antialias: true, powerPreference: "high-performance" }, attributionControl: false,
       style: { version: 8, glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf", sources: { base: { type: "geojson", data: base, tolerance: 0.1 } }, layers },
     });
     map.touchZoomRotate.disableRotation();
@@ -181,6 +181,10 @@ export async function createMap(box, on) {
     map.on("click", (e) => pick(e.lngLat));
     map.on("move", redraw);
     map.on("zoom", sizes);
+    // Boats are drawn at fixed headings, so they turn with the map.
+    map.on("rotate", () => {
+      for (const m of marks.values()) if (m.angle !== undefined) face(m, m.angle);
+    });
     map.on("movestart", (e) => e.originalEvent && collapse());
     map.on("moveend", moved);
     map.addSource("past", { type: "geojson", data: collection([]) });
@@ -307,7 +311,8 @@ export async function createMap(box, on) {
     return (Math.atan2((b.lng - a.lng) * Math.cos((a.lat * Math.PI) / 180), b.lat - a.lat) * 180) / Math.PI;
   }
   function face(m, angle) {
-    const turn = Math.round(angle / 15) * 15;
+    m.angle = angle;
+    const turn = Math.round((angle - (GL ? map.getBearing() : 0)) / 15) * 15;
     if (m.turn === turn) return;
     m.turn = turn;
     m.el.querySelector("canvas")?.replaceWith(vessel(turn, 81));
@@ -393,7 +398,7 @@ export async function createMap(box, on) {
         h("button", { type: "button", class: "unitpin" + (u.id === selected ? " chosen" : "") + (u.paused ? " muted" : ""), title: u.name, onclick: () => !selecting && on.select("unit", u.id) },
           u.kind === "boat" ? vessel(was?.turn ?? 60, 81) : model("team", 61),
           h("span", {}, h("b", {}, u.name), load + "/" + u.capacity)), "crewmarker");
-      if (was && was !== m) Object.assign(m, { at: was.at, way: was.way, turn: was.turn, glide: was.glide });
+      if (was && was !== m) Object.assign(m, { at: was.at, way: was.way, turn: was.turn, angle: was.angle, glide: was.glide });
       glide(m, u.point, u.way);
       m.way = u.way?.length ? u.way : null;
       if (!m.glide && stops[0]) face(m, heading(u.point, u.way?.[1] ?? stops[0]));
@@ -438,7 +443,7 @@ export async function createMap(box, on) {
       city = next;
       moved();
     },
-    home: (quick = false) => (quick && GL ? map.jumpTo({ center: xy(city.center), zoom: cityZoom(), pitch: 0 }) : focus(city.center, cityZoom())),
+    home: (quick = false) => (quick && GL ? map.jumpTo({ center: xy(city.center), zoom: cityZoom(), pitch: 0, bearing: 0 }) : focus(city.center, cityZoom())),
     river: () => focus(river, Math.min(14, Math.max(12.8, Math.log2((box.clientWidth * 360) / (512 * 0.047))))),
     zoom: (d) => {
       collapse();

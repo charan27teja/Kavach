@@ -6,7 +6,7 @@ On every other page the map stays in place as the user changes tasks. A narrow t
 
 The Sreenidhi, Musi and city views share one local map style. Keep the information button available after attribution collapses. Flood shading summarises open reports in coarse areas. The legend distinguishes report density from observed depth. Never infer depth from urgency or fill empty cells with sample data.
 
-At street level, tilt the north-up map to reveal available building footprints, label approximate heights and soften the flood shading. Keep a 2D option and use it during pin placement. Keep place labels, crews and report pins legible above the buildings.
+At street level, tilt the map to reveal buildings, terrain and detailed landmarks, label approximate heights and soften the flood shading. The 3D view can turn, with a button to face north. Keep a 2D option, always north-up, and use it during pin placement. Keep place labels, crews and report pins legible above the buildings.
 
 ## Visual language
 

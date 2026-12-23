@@ -1,19 +1,12 @@
 import { h, icon } from "./dom.js";
 import { Protocol } from "./atlas/pm.js";
+import { landmarks } from "./atlas/landmarks.js";
 
-const extent = [78.244629, 17.20377, 78.706054, 17.602139];
+const extent = [78.200684, 17.14079, 78.728027, 17.664959];
 const archive = (name) => "pmtiles://" + location.origin + "/geo/" + name + ".pmtiles";
-const landmarks = [
-  ["Charminar", 78.47464, 17.3616, 18.2, 18],
-  ["Durgam Cheruvu Bridge", 78.39, 17.43172, 16.95, 22],
-  ["Hussain Sagar Buddha", 78.474926, 17.415637, 19, 18],
-  ["Secunderabad Clock Tower", 78.498599, 17.440939, 19, 9],
-  ["Birla Mandir", 78.469178, 17.406179, 18.7, 23],
-];
-const presets = [
-  ...landmarks,
-  ["Cyber Towers", 78.3801, 17.45035, 17.1],
-  ["Hussain Sagar", 78.4747, 17.4156, 15.5],
+const areas = [
+  ["HITEC City", 78.3801, 17.4485, 16.9],
+  ["Hussain Sagar", 78.4747, 17.4156, 15.9],
   ["Gachibowli", 78.348, 17.44, 16.8],
   ["Begumpet", 78.462, 17.443, 16.8],
   ["Kukatpally", 78.412, 17.485, 16.8],
@@ -21,6 +14,20 @@ const presets = [
   ["Mehdipatnam", 78.44, 17.395, 16.8],
   ["Shamshabad", 78.395, 17.261, 16.8],
 ];
+// Street paint for the plain map, then the same lines seen from the air.
+const surfaces = {
+  "local-roads": ["#fff", "#8d8880"],
+  "arterial-edge": ["#c3cfd8", "#a59d90"],
+  arterials: ["#fffdf6", "#6d6c6a"],
+  tracks: ["#869caf", "#6f665c"],
+  "crossing-edge": ["#677f91", "#8f8a82"],
+  crossings: ["#fdf5df", "#77756f"],
+};
+const heightTint = ["#e6dfd4", "#f9f2e7", "#e0e8e9", "#b2cbdc", "#76a7c0", "#5787a6"];
+// Whitewash, cream, grey, terracotta and pale green, picked by height so distant blocks keep some variety.
+const paintwork = ["#dcd6ca", "#cfc6b4", "#c9cbc9", "#d9cdb6", "#b98a70", "#c4ccc0", "#d2cfc8"];
+const facades = ["match", ["%", ["+", ["*", ["get", "h"], 5], ["get", "s"]], 7], ...paintwork.slice(1).flatMap((c, i) => [i + 1, c]), paintwork[0]];
+const heightRamp = (tones) => ["interpolate", ["linear"], ["get", "h"], ...[2, 6, 13, 26, 60, 120].flatMap((h, i) => [h, tones[i]])];
 const reasons = [
   "",
   "Mapped height · unverified",
@@ -28,6 +35,9 @@ const reasons = [
   "Satellite estimate · 2023",
   "Display only · height unknown",
 ];
+// The general map draws streets at a set width and footprints as mapped. The surveyed ones replace them up close.
+const general = ["building", "path", "minor", "mid-edge", "major-edge", "medium", "major",
+  ...["building", "path", "minor", "rail", "medium-edge", "major-edge", "medium", "major"].map((id) => "world-" + id)];
 const structures = { source: "hyd", "source-layer": "structures", minzoom: 14.3 };
 let protocol;
 
@@ -50,6 +60,8 @@ function streetDetail(map) {
   };
   const match = (...kinds) => ["match", ["get", "kind"], kinds, true, false];
   const width = (a, b) => ["interpolate", ["exponential", 1.6], ["zoom"], 14, a, 18, b];
+  // True ground width at every zoom, never thinner than a hairline. The tiles store decimetres.
+  const lane = (least, extra = 0) => ["interpolate", ["exponential", 2], ["zoom"], 14, ["max", least, ["*", ["+", ["get", "w"], extra], 0.02193]], 20, ["*", ["+", ["get", "w"], extra], 1.4037]];
   layer("grounds", "fill", "land_use", {
     "fill-color": ["case", match("school", "university", "college"), "#c2e4dd", "#c9e0c7"],
   });
@@ -66,44 +78,45 @@ function streetDetail(map) {
     { "line-color": "#177ca5", "line-dasharray": [3, 2], "line-width": width(1, 3) },
     match("drain", "ditch"),
   );
+  const bridges = ["all", ["has", "bridge"], ["!", match("rail", "metro")]];
   const major = match("motorway", "trunk", "primary", "secondary", "tertiary");
   layer(
     "local-roads",
     "line",
     "segment",
-    { "line-color": "#fff", "line-width": width(0.75, 6) },
-    match("residential", "service", "unclassified", "living_street"),
+    { "line-color": "#fff", "line-width": lane(0.75) },
+    ["all", ["!", ["has", "bridge"]], match("residential", "service", "unclassified", "living_street", "unknown")],
     14,
   );
-  layer("arterial-edge", "line", "segment", { "line-color": "#c3cfd8", "line-width": width(3, 16) }, major, 14);
-  layer("arterials", "line", "segment", { "line-color": "#fffdf6", "line-width": width(2, 13) }, major, 14);
+  layer("arterial-edge", "line", "segment", { "line-color": "#c3cfd8", "line-width": lane(2.6, 14) }, ["all", ["!", ["has", "bridge"]], major], 14);
+  layer("arterials", "line", "segment", { "line-color": "#fffdf6", "line-width": lane(1.8) }, ["all", ["!", ["has", "bridge"]], major], 14);
   layer(
     "tracks",
     "line",
     "segment",
     { "line-color": "#869caf", "line-width": width(1, 4), "line-dasharray": [3, 1] },
-    match("rail"),
+    match("rail", "metro"),
     14,
   );
   layer(
     "crossing-edge",
     "line",
     "segment",
-    { "line-color": "#677f91", "line-width": width(3.5, 15) },
-    ["has", "bridge"],
+    { "line-color": "#677f91", "line-width": lane(2.8, 16) },
+    bridges,
     14,
   );
   layer(
     "crossings",
     "line",
     "segment",
-    { "line-color": "#fdf5df", "line-width": width(2, 11) },
-    ["has", "bridge"],
+    { "line-color": "#fdf5df", "line-width": lane(1.8) },
+    bridges,
     14,
   );
 }
 
-export function city(map, GL, box, dive) {
+export function city(map, GL, box, dive, reduced) {
   if (!protocol) {
     protocol = new Protocol();
     GL.addProtocol("pmtiles", protocol.tile);
@@ -126,15 +139,17 @@ export function city(map, GL, box, dive) {
   const note = h(
     "p",
     {},
-    "Select buildings at street level. Façades, trees and bridge clearances are illustrative.",
+    "Drag with the right button, or twist two fingers, to look around. Footprints, streets and terrain are mapped. Façades, trees and fittings are illustrative.",
   );
   const near = () => {
     const { lng, lat } = map.getCenter();
     return lng >= extent[0] && lng <= extent[2] && lat >= extent[1] && lat <= extent[3];
   };
-  map.setLight({ anchor: "map", position: [1.45, 303, 43], intensity: 0.48, color: "#fffbf3" });
+  // The same mid-afternoon, south-western sun as the close-up scene.
+  map.setLight({ anchor: "map", position: [1.45, 216, 41], intensity: 0.42, color: "#fff6e6" });
   map.addSource("hyd", { type: "vector", url: archive("hyderabad") });
   map.addSource("scenery", { type: "vector", url: archive("scenery") });
+  map.addSource("surface", { type: "raster", url: archive("surface"), tileSize: 256 });
   map.addSource("relief", { type: "raster-dem", url: archive("relief"), tileSize: 256, encoding: "terrarium" });
   map.addSource("shade-dem", { type: "raster-dem", url: archive("relief"), tileSize: 256, encoding: "terrarium" });
   map.addSource("schools", { type: "geojson", data: "/geo/schools.json" });
@@ -155,6 +170,22 @@ export function city(map, GL, box, dive) {
     "past",
   );
   streetDetail(map);
+  map.addLayer(
+    {
+      id: "aerial",
+      type: "raster",
+      source: "surface",
+      minzoom: 12.5,
+      layout: { visibility: "none" },
+      paint: {
+        "raster-opacity": ["interpolate", ["linear"], ["zoom"], 14.3, 0, 15.2, 1],
+        "raster-brightness-min": 0.1,
+        "raster-saturation": 0.08,
+        "raster-contrast": 0.05,
+      },
+    },
+    "reservoirs",
+  );
   // The elevated deck replaces the road painted on the lake surface at close zoom.
   map.addLayer(
     {
@@ -186,8 +217,9 @@ export function city(map, GL, box, dive) {
       type: "fill-extrusion",
       ...spans,
       paint: {
-        "fill-extrusion-height": ["case", pier, 5.45, 6.4],
-        "fill-extrusion-base": ["case", pier, 0, 5.4],
+        // Tiles carry the deck height above the ground in decimetres.
+        "fill-extrusion-height": ["+", ["/", ["get", "t"], 10], ["case", pier, 0, 0.9]],
+        "fill-extrusion-base": ["case", pier, 0, ["max", 0, ["-", ["/", ["get", "t"], 10], 1.2]]],
         "fill-extrusion-color": [
           "match",
           ["get", "kind"],
@@ -209,6 +241,7 @@ export function city(map, GL, box, dive) {
       type: "circle",
       source: "scenery",
       "source-layer": "trees",
+      filter: [">=", ["get", "h"], 4],
       minzoom: 15.5,
       paint: {
         "circle-color": "#284c32",
@@ -236,6 +269,7 @@ export function city(map, GL, box, dive) {
       id: "hyd-plan",
       type: "fill",
       ...structures,
+      filter: ["!", ["has", "b"]],
       paint: { "fill-color": "#c9d4db", "fill-outline-color": "#b5c5cc" },
     },
     "past",
@@ -262,27 +296,13 @@ export function city(map, GL, box, dive) {
       ...structures,
       paint: {
         "fill-extrusion-height": ["interpolate", ["linear"], ["zoom"], 14.3, 0, 15.8, ["get", "h"]],
+        // Metro stations stand over the street.
+        "fill-extrusion-base": ["interpolate", ["linear"], ["zoom"], 14.3, 0, 15.8, ["coalesce", ["get", "b"], 0]],
         "fill-extrusion-color": [
           "case",
           ["==", ["get", "kind"], "school"],
           "#83cbc2",
-          [
-            "interpolate",
-            ["linear"],
-            ["get", "h"],
-            2,
-            "#e6dfd4",
-            6,
-            "#f9f2e7",
-            13,
-            "#e0e8e9",
-            26,
-            "#b2cbdc",
-            60,
-            "#76a7c0",
-            120,
-            "#5787a6",
-          ],
+          heightRamp(heightTint),
         ],
         "fill-extrusion-vertical-gradient": true,
       },
@@ -296,6 +316,7 @@ export function city(map, GL, box, dive) {
       source: "chosen",
       paint: {
         "fill-extrusion-height": ["get", "h"],
+        "fill-extrusion-base": ["coalesce", ["get", "b"], 0],
         "fill-extrusion-color": "#00acaa",
       },
     },
@@ -332,16 +353,52 @@ export function city(map, GL, box, dive) {
     if (map.getLayer(id) && map.getLayoutProperty(id, "visibility") !== value)
       map.setLayoutProperty(id, "visibility", value);
   };
-  let rich = true,
+  // Full detail downloads several megabytes. It belongs in the control room, not on a resident's phone.
+  let rich = admin && !navigator.connection?.saveData,
     installing = false,
     refresh,
-    showModels = false;
+    dressed = false;
+  function dress(on) {
+    if (dressed === on) return;
+    dressed = on;
+    for (const [id, tones] of Object.entries(surfaces)) map.setPaintProperty(id, "line-color", tones[+on]);
+    map.setPaintProperty("reservoirs", "fill-color", on ? "#5c7174" : "#89c8e7");
+    map.setPaintProperty("under-bridge", "fill-color", on ? "#5c7174" : "#89c8e7");
+    map.setPaintProperty("canals", "line-color", on ? "#5f7a72" : "#569dc8");
+    map.setPaintProperty("hyd-depth", "fill-extrusion-color", on
+      ? facades
+      : ["case", ["==", ["get", "kind"], "school"], "#83cbc2", heightRamp(heightTint)]);
+    // Solid decks take over from the painted crossing.
+    for (const id of ["crossing-edge", "crossings"]) map.setLayerZoomRange(id, 14, on ? 15.5 : 24);
+    map.setFilter("hyd-depth", on ? ["!=", ["get", "lm"], 1] : null);
+    map.setSky(on
+      ? { "sky-color": "#6fa3d6", "horizon-color": "#dfe7ea", "fog-color": "#d3dbdd", "sky-horizon-blend": 0.55, "horizon-fog-blend": 0.6, "fog-ground-blend": 0.72, "atmosphere-blend": 0 }
+      : undefined);
+  }
+  function giveWay(on) {
+    const cap = on ? 14.3 : 24;
+    for (const id of general) {
+      const layer = map.getLayer(id);
+      if (layer && (layer.maxzoom ?? 24) !== cap) map.setLayerZoomRange(id, Math.min(layer.minzoom ?? 0, cap), cap);
+    }
+  }
+  // Labels are painted over the 3D models. Names of streets that hug a landmark would float across its walls.
+  const beside = [">", ["distance", { type: "MultiPoint", coordinates: landmarks.flatMap((l) => l.parts ?? [l]).map((p) => [p.lng, p.lat]) }], 60];
+  let hushed = false;
+  function hush(on) {
+    if (hushed === on || !map.getLayer("world-street-name")) return;
+    hushed = on;
+    map.setFilter("world-street-name", on ? beside : null);
+  }
   function sync() {
     const show = !failed && near();
+    giveWay(show);
     visibility("hyd-plan", show && !active);
     visibility("hyd-depth", show && active);
     const detailed = show && active && rich;
-    for (const id of ["hyd-shadow", "span-shadow", "raised-spans", "canopy-shadows"]) visibility(id, detailed);
+    for (const id of ["aerial", "hyd-shadow", "span-shadow", "raised-spans", "canopy-shadows"]) visibility(id, detailed);
+    dress(detailed);
+    hush(detailed);
     visibility("school-points", schools && !picking);
     visibility("school-names", schools && !picking && !!map.getSource("world"));
     visibility("slopes", relief && !terrainFailed && !picking);
@@ -350,7 +407,7 @@ export function city(map, GL, box, dive) {
       map.setTerrain(useTerrain ? { source: "relief", exaggeration: 1 } : null);
     if (!show || picking || map.getZoom() < 14.3) clear();
     if (picking) menu.open = false;
-    if (detailed && map.getZoom() >= 16.45 && !installing && !refresh) {
+    if (detailed && map.getZoom() >= 14.6 && !installing && !refresh) {
       installing = true;
       import("./atlas/monument.js")
         .then((m) => {
@@ -366,19 +423,6 @@ export function city(map, GL, box, dive) {
     if (refresh) {
       refresh.update(detailed);
       visibility("under-bridge", detailed);
-      if (showModels !== detailed) {
-        showModels = detailed;
-        map.setFilter(
-          "hyd-depth",
-          detailed
-            ? [
-                "any",
-                ["<", ["zoom"], 16.45],
-                ["!", ["in", ["get", "name"], ["literal", ["Charminar", "Birla Mandir"]]]],
-              ]
-            : null,
-        );
-      }
     }
     return show && map.getZoom() >= 14.3;
   }
@@ -393,6 +437,34 @@ export function city(map, GL, box, dive) {
       sync();
     }
   });
+  let orbiting = false;
+  function circle() {
+    if (!orbiting) return;
+    map.easeTo({ bearing: map.getBearing() + 40, duration: 9000, easing: (t) => t });
+    map.once("moveend", (e) => (e.originalEvent ? halt() : circle()));
+  }
+  function halt() {
+    if (!orbiting) return;
+    orbiting = false;
+    details.querySelector(".urban-orbit")?.setAttribute("aria-pressed", "false");
+  }
+  function introduce(site) {
+    inspect(site.name, site.about + " · illustrative 3D model", new GL.LngLat(site.lng, site.lat));
+    if (reduced.matches) return;
+    const orbit = h("button", {
+      type: "button", class: "urban-orbit", "aria-pressed": "false",
+      onclick: () => {
+        if (orbiting) {
+          halt();
+          return map.stop();
+        }
+        orbiting = true;
+        orbit.setAttribute("aria-pressed", "true");
+        circle();
+      },
+    }, "Orbit");
+    details.append(orbit);
+  }
   function inspect(title, body, coords) {
     menu.open = false;
     const elevation = map.getTerrain() ? map.queryTerrainElevation(coords) : null;
@@ -422,19 +494,8 @@ export function city(map, GL, box, dive) {
         "School · mapped location",
         GL.LngLat.convert(school.geometry.coordinates),
       );
-    if (showModels && map.getZoom() >= 16.45) {
-      const surface = refresh.pick(e.point);
-      for (const [name, x, y, , radius] of surface ? [surface] : landmarks) {
-        const dx = (e.lngLat.lng - x) * 106200,
-          dz = (e.lngLat.lat - y) * 110600;
-        const hit =
-          name === "Durgam Cheruvu Bridge"
-            ? Math.abs(dx) < 212 && Math.abs(dz - 0.255 * dx) < radius
-            : Math.hypot(dx, dz) < radius;
-        if (surface || hit)
-          return inspect(name, "Hyderabad landmark · illustrative 3D model", GL.LngLat.convert([x, y]));
-      }
-    }
+    const site = dressed && refresh?.pick(e.point);
+    if (site) return introduce(site);
     const f = map.queryRenderedFeatures(e.point, { layers: ["hyd-depth", "hyd-plan"] })[0];
     if (!f) {
       const place = map.queryRenderedFeatures(e.point, {
@@ -450,12 +511,12 @@ export function city(map, GL, box, dive) {
       }
       return;
     }
-    const { name, kind, h: height, s } = f.properties;
+    const { name, kind, h: height, s, b } = f.properties;
     map
       .getSource("chosen")
-      .setData({ type: "Feature", geometry: f.geometry, properties: { h: active ? height + 0.45 : 0.1 } });
+      .setData({ type: "Feature", geometry: f.geometry, properties: { h: active ? height + 0.45 : 0.1, ...(active && b ? { b } : {}) } });
     inspect(
-      name || (kind || "Building").replaceAll("_", " "),
+      name || (b ? "Elevated metro station" : (kind || "Building").replaceAll("_", " ")),
       (s === 4 ? "" : "~" + height + " m · ") + reasons[s],
       e.lngLat,
     );
@@ -478,7 +539,18 @@ export function city(map, GL, box, dive) {
       return btn;
     };
     const list = h("div", { class: "urban-places" });
-    const go = (label, lng, lat, z) =>
+    const visit = (site) =>
+      h("button", { type: "button", onclick: () => {
+        menu.open = false;
+        halt();
+        clear();
+        dive([site.lng, site.lat], site.zoom, site);
+        // With reduced motion the camera is already there, and no further event comes.
+        const arrive = () => map.getZoom() > 15 && introduce(site);
+        if (map.isMoving()) map.once("moveend", arrive);
+        else arrive();
+      } }, site.name);
+    const go = (label, lng, lat, z, school = false) =>
       h(
         "button",
         {
@@ -486,20 +558,30 @@ export function city(map, GL, box, dive) {
           onclick: () => {
             menu.open = false;
             clear();
-            if (input.value.trim() && !schools) menu.querySelector(".urban-toggles button:last-child").click();
+            if (school && !schools) menu.querySelector(".urban-toggles button:last-child").click();
             dive([lng, lat], z);
           },
         },
         label,
       );
-    const input = h("input", { type: "search", placeholder: "Find a school", "aria-label": "Find a school" });
+    const find = (...place) => go(...place, true);
+    const input = h("input", { type: "search", placeholder: "Find a landmark, shelter or school", "aria-label": "Find a landmark, shelter or school" });
     let points = [];
     const show = () => {
       const q = input.value.trim().toLowerCase();
-      if (!q) return list.replaceChildren(...presets.map((p) => go(...p)));
-      const matches = points.filter((p) => p.properties.name.toLowerCase().includes(q)).slice(0, 20);
-      list.replaceChildren(...matches.map((p) => go(p.properties.name, ...p.geometry.coordinates, 17.7)));
-      if (!matches.length) list.textContent = "No matching school in this dataset.";
+      if (!q)
+        return list.replaceChildren(
+          h("small", {}, "Relief sites"), ...landmarks.filter((l) => l.kind === "relief").map(visit),
+          h("small", {}, "Landmarks"), ...landmarks.filter((l) => l.kind !== "relief").map(visit),
+          h("small", {}, "Areas"), ...areas.map((a) => go(...a)));
+      const has = (name) => name.toLowerCase().includes(q);
+      const matches = [
+        ...landmarks.filter((l) => has(l.name)).map(visit),
+        ...areas.filter((a) => has(a[0])).map((a) => go(...a)),
+        ...points.filter((p) => has(p.properties.name)).slice(0, 20).map((p) => find(p.properties.name, ...p.geometry.coordinates, 17.7)),
+      ];
+      list.replaceChildren(...matches);
+      if (!matches.length) list.textContent = "No landmark, area or mapped school has that name.";
     };
     input.addEventListener("input", show);
     menu.addEventListener("toggle", async () => {
@@ -550,7 +632,10 @@ export function city(map, GL, box, dive) {
         menu.open = false;
       }
     });
-    map.on("movestart", clear);
+    map.on("movestart", (e) => {
+      if (e.originalEvent) halt();
+      if (!orbiting) clear();
+    });
   }
   return (tilted, selecting) => {
     active = tilted;

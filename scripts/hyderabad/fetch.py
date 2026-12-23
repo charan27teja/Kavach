@@ -50,15 +50,31 @@ if __name__ == "__main__":
         "transportation",
         "buildings",
         "elevation",
+        "ground",
         "cover",
+        "sentinel",
     ]:
-        if kind == "cover":
+        if kind in ("cover","sentinel"):
             url = "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N15E078_Map.tif"
+            if kind == "sentinel":
+                url = "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/44/Q/KE/2026/12/S2C_44QKE_20261213_0_L2A/TCI.tif"
             with requests.get(url, stream=True, timeout=120) as response:
                 response.raise_for_status()
-                with Path("tmp/cover.tif").open("wb") as fp:
+                with Path(f"tmp/{kind}.tif").open("wb") as fp:
                     for chunk in response.iter_content(1 << 20):
                         fp.write(chunk)
+        elif kind == "ground":
+            # One window of the global bare-ground model. Values stay as published, in metres. The file also
+            # carries a stale scale tag of 0.1, so never apply it.
+            import rasterio
+            from rasterio.windows import from_bounds
+
+            source = "/vsicurl/https://s3.opengeohub.org/global/dtm/v1.2/gedtm_rf_m_30m_s_20060101_20151231_go_epsg.4326.3855_v1.2.tif"
+            with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR"), rasterio.open(source) as src:
+                window = from_bounds(78.18, 17.12, 78.75, 17.69, src.transform).round_offsets().round_lengths()
+                a = src.read(1, window=window)
+                with rasterio.open("tmp/ground.tif", "w", driver="GTiff", width=a.shape[1], height=a.shape[0], count=1, dtype="float32", crs=src.crs, transform=src.window_transform(window), compress="deflate") as out:
+                    out.write(a.astype("float32"), 1)
         elif kind == "elevation":
             for dest, url in [
                 (

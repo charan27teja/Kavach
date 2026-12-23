@@ -1,17 +1,29 @@
 """Compile local Hyderabad PMTiles from the cached public sources. Run from the repo root."""
 
-import gzip, io, math, pathlib, collections
+import gzip, math, pathlib, collections
 import numpy as np
+from contextlib import contextmanager
+from concurrent.futures import ProcessPoolExecutor
 from pyproj import Transformer
 from pmtiles.tile import TileType, Compression, zxy_to_tileid
 from pmtiles.writer import write
 from mapbox_vector_tile.Mapbox.vector_tile_pb2 import tile
+from sites import plans
 
 root = pathlib.Path("public/geo")
-grid = [(x, y) for x in range(11753, 11774) for y in range(7378, 7397)]
+west_tile,north_tile,east_tile,south_tile=11751,7375,11775,7400
+grid = [(x, y) for x in range(west_tile,east_tile) for y in range(north_tile,south_tile)]
 utm = Transformer.from_crs(3857, 32644, always_xy=True)
 bins = collections.Counter()
 rasters = {}
+
+@contextmanager
+def publish(path):
+    # A running preview continues serving its last complete archive until success.
+    temp=pathlib.Path("tmp")/(path.name+".part")
+    with write(temp) as w:
+        yield w
+    temp.replace(path)
 
 
 def location(x, y, z):
@@ -20,25 +32,23 @@ def location(x, y, z):
     )
 
 
-def finish(writer, kind, name, west, north, east, south):
+extent = (*location(west_tile,north_tile,14),*location(east_tile,south_tile,14))
+west,north,east,south=extent
+bounds=dict(min_lon_e7=round(west*1e7),min_lat_e7=round(south*1e7),max_lon_e7=round(east*1e7),max_lat_e7=round(north*1e7))
+
+def finish(writer, kind, name, layer="structures", fields=dict(h="Number", s="Number", name="String", kind="String", lm="Number", b="Number")):
     writer.finalize(
         dict(
             tile_type=kind,
             tile_compression=Compression.GZIP
             if kind == TileType.MVT
             else Compression.NONE,
-            min_lon_e7=round(west * 1e7),
-            min_lat_e7=round(south * 1e7),
-            max_lon_e7=round(east * 1e7),
-            max_lat_e7=round(north * 1e7),
+            **bounds,
         ),
         dict(
             name=name,
             vector_layers=[
-                dict(
-                    id="structures",
-                    fields=dict(h="Number", s="Number", name="String", kind="String"),
-                )
+                dict(id=layer, fields=fields)
             ]
             if kind == TileType.MVT
             else [],
@@ -49,160 +59,171 @@ def finish(writer, kind, name, west, north, east, south):
 def unpack(n):
     return (n >> 1) ^ -(n & 1)
 
-
 def prepare(x, y):
-    buf = pathlib.Path(f"tmp/b-{x}-{y}").read_bytes()
-    raw = tile.FromString(gzip.decompress(buf))
-    layer = next(a for a in raw.layers if a.name == "building")
+    """Encode one tile's settled footprints and streets."""
+    import massing
+    from reconcile import encode, encode_lines, metres, settle, shape_as_stored, tidy
+
+    houses, streets, counts = settle(x, y)
     out = tile()
-    dst = out.layers.add(name="structures", version=2, extent=layer.extent)
-    keys = ["h", "s", "name", "kind"]
+    dst = out.layers.add(name="structures", version=2, extent=4096)
+    # lm marks blocks that a detailed landmark model replaces in the close-up view.
+    # b is the height of the underside, for stations carried over the street.
+    keys = ["h", "s", "name", "kind", "lm", "b"]
     dst.keys.extend(keys)
-    names = layer.keys[:]
-    values = [v.ListFields()[0][1] for v in layer.values]
     table = {}
 
-    def value(v):
+    def value(v, layer=dst, table=table):
         if v not in table:
             table[v] = len(table)
-            a = dst.values.add()
+            a = layer.values.add()
             if isinstance(v, str):
                 a.string_value = v
             else:
                 a.uint_value = v
         return table[v]
 
-    # Transform each tile at its corners. Bilinear interpolation error is subpixel here.
-    unit = 40075016.68557849 / 16384
+    # The height map blurs a tall monument over its small neighbours. Within 18 m of one, no estimate may
+    # exceed what is usual for the surrounding streets.
+    import shapely
 
-    def corner(i, j):
-        return np.array(utm.transform((i - 8192) * unit, (8192 - j) * unit))
+    monuments = [shapely.Polygon(r).buffer(0) for r in plans(x, y)]
+    scale = metres(y)
+    halo = shapely.union_all(monuments).buffer(18 / scale) if monuments else None
+    estimates = []
+    # The height map belongs to the footprint as surveyed, before any trimming.
+    seen = massing.readings(x, y, [h[4] for h in houses])
+    # Beside the metro the map reads the viaduct as well, so only the middle reading counts there.
+    viaduct = [p for _, cls, lines, _, bridge in streets if cls == "metro" and bridge for p in lines]
+    viaduct = shapely.union_all(viaduct).buffer(8 / scale) if viaduct else shapely.Polygon()
+    shapely.prepare(viaduct)
+    ready = []
+    for (f, attrs, shape, landmark, original, raised, cap), look in zip(houses, seen):
+        area = original.area * scale * scale
+        parts = massing.load().get(attrs["id"])
+        if parts and len(parts) > 1 and not raised and not landmark and cap is None:
+            # A tower and its podium, each with its own height. The tower claims the edge they share.
+            taken = shapely.Polygon()
+            for wkb, height, source, _ in parts:
+                part = shapely.make_valid(shapely.transform(shapely.from_wkb(wkb), lambda p: p - [x * 4096, y * 4096])).intersection(shapely.make_valid(original if shape is None else shape))
+                part = tidy(shape_as_stored(part).difference(taken), scale)
+                if part is not None and part.area * scale * scale > 12:
+                    # Rounding moves the shared edge a little, so take the overlap away once more.
+                    for margin in (0, 0.5, 1, 1):
+                        part = shape_as_stored(part)
+                        if part.intersection(taken).area * scale * scale < 0.6:
+                            break
+                        part = part.difference(taken.buffer(margin, join_style="mitre"))
+                    taken = taken.union(part)
+                    ready.append((attrs, encode(part), height, source, landmark, original, raised))
+            continue
+        if parts:
+            _, height, source, _ = parts[0]
+        else:
+            height, source = massing.estimate(attrs, look, area, massing.width(original) * scale)
+            if shape is not None and source > 2:
+                # Trimming can leave a small remnant, which must not stand up like a post.
+                height = min(height, massing.limit(shape.area * scale * scale, massing.width(shape) * scale))
+        if source == 3 and not raised and height > look[1] and viaduct.intersects(original):
+            height = max(look[1], min(height, 4))
+        if cap is not None and height > cap:
+            # A kiosk's height follows from where it stands. Nobody measured it.
+            height, source = cap, 4
+        ready.append((attrs, f.geometry if shape is None else encode(shape), height, source, landmark, original, raised))
 
-    p = corner(x, y)
-    u = (corner(x + 1, y) - p) / layer.extent
-    v = (corner(x, y + 1) - p) / layer.extent
-    ax, ay = p
-    ux, uy = u
-    vx, vy = v
-    for f in layer.features:
-        attrs = {names[k]: values[w] for k, w in zip(f.tags[::2], f.tags[1::2])}
-        if attrs.get("is_underground"):
+    for attrs, geometry, height, source, landmark, original, raised in ready:
+        if not geometry:
             continue
-        a = f.geometry
-        if len(a) < 8:
-            continue
-        px = unpack(a[1])
-        py = unpack(a[2])
-        lo = hi = px
-        top = bottom = py
-        for j in range(4, min(4 + 2 * (a[3] >> 3), len(a) - 1), 2):
-            px += unpack(a[j])
-            py += unpack(a[j + 1])
-            lo = min(lo, px)
-            hi = max(hi, px)
-            top = min(top, py)
-            bottom = max(bottom, py)
-        if hi < 0 or bottom < 0 or lo > layer.extent or top > layer.extent:
-            continue
-        a1 = (lo + hi) / 2
-        b1 = (top + bottom) / 2
-        height = attrs.get("height") or 0
-        source = 1
-        if not 1 <= height <= 350:
-            height = 3 * (attrs.get("num_floors") or 0)
-            source = 2
-        if not 1 <= height <= 350:
-            east = ax + ux * a1 + vx * b1
-            north = ay + uy * a1 + vy * b1
-            left = 222032 + 12500 * math.floor((east - 222032) / 12500)
-            up = 1936420 + 12500 * math.ceil((north - 1936420) / 12500)
-            key = left, up
-            if key not in rasters:
-                path = pathlib.Path(f"tmp/height-{left}-{up}.npy")
-                rasters[key] = np.load(path, mmap_mode="r") if path.exists() else None
-            r = rasters[key]
-            height = 0
-            if r is not None:
-                col = int((east - left) / 4)
-                row = min(3124, int((up - north) / 4))
-                dx = min(2, int((hi - lo) * ux / 16))
-                dy = min(2, int((bottom - top) * -vy / 16))
-                height = int(
-                    r[
-                        max(row - dy, 0) : row + dy + 1, max(col - dx, 0) : col + dx + 1
-                    ].max()
-                )
-            source = 3
-            if not 2 <= height <= 160:
-                height = 6
-                source = 4
-        of = dst.features.add(type=f.type)
-        of.geometry.extend(a)
+        if halo is not None and source == 3 and not landmark:
+            gap = original.distance(halo)
+            if gap == 0:
+                estimates.append((len(dst.features), height))
+            elif gap * scale < 130:
+                estimates.append((None, height))
+        of = dst.features.add(type=3)
+        of.geometry.extend(geometry)
         of.tags.extend([0, value(round(height)), 1, value(source)])
         for key, idx in [("@name", 2), ("class", 3)]:
             if attrs.get(key):
                 of.tags.extend([idx, value(attrs[key])])
+        if landmark:
+            of.tags.extend([4, value(1)])
+        if raised:
+            of.tags[1] = value(max(round(height), 20))
+            of.tags.extend([5, value(9)])
         bins[source] += 1
-    return gzip.compress(out.SerializeToString(), 6, mtime=0)
+
+    usual = [h for i, h in estimates if i is None]
+    if usual:
+        cap = float(np.percentile(usual, 80))
+        for i, h in estimates:
+            if i is not None and h > cap:
+                dst.features[i].tags[1] = value(round(cap))
+                counts["neighbours of a monument lowered"] += 1
+
+    roads = tile()
+    line = roads.layers.add(name="segment", version=2, extent=4096)
+    # w is the carriageway width in decimetres that fits between the buildings here.
+    line.keys.extend(["kind", "name", "bridge", "w"])
+    seen = {}
+    for attrs, cls, parts, half, bridge in streets:
+        geometry = encode_lines(parts)
+        if not geometry:
+            continue
+        of = line.features.add(type=2)
+        of.geometry.extend(geometry)
+        of.tags.extend([0, value(cls, line, seen), 3, value(round(half * 20), line, seen)])
+        if attrs.get("@name"):
+            of.tags.extend([1, value(attrs["@name"], line, seen)])
+        if bridge:
+            of.tags.extend([2, value("deck", line, seen)])
+        counts["streets"] += 1
+        counts["bridges"] += bool(bridge)
+    pack = lambda t: gzip.compress(t.SerializeToString(), 6, mtime=0)
+    return pack(out), pack(roads), counts
 
 
-def build():
-    with write(root / "hyderabad.pmtiles") as w:
-        for i, (x, y) in enumerate(sorted(grid, key=lambda a: zxy_to_tileid(14, *a))):
-            w.write_tile(zxy_to_tileid(14, x, y), prepare(x, y))
-            if i % 50 == 0:
-                print(i, bins, flush=True)
-        finish(
-            w,
-            TileType.MVT,
-            "Hyderabad footprints",
-            *location(11753, 7378, 14),
-            *location(11774, 7397, 14),
-        )
-    print(bins, location(11753, 7378, 14), location(11774, 7397, 14))
+def process(pair):
+    bins.clear()
+    return *prepare(*pair), bins.copy()
 
 
-def terrain():
-    import rasterio
-    from PIL import Image
-    from rasterio.warp import reproject, Resampling
-    from rasterio.transform import from_bounds
+def build(surveyed=False):
+    from reconcile import gaps, measure
 
-    with rasterio.open("tmp/dem.tif") as src, write(root / "relief.pmtiles") as w:
-        dem = src.read(1)
-        for z in range(9, 14):
-            step = 40075016.68557849 / 2**z
-            tiles = {(x // (2 ** (14 - z)), y // (2 ** (14 - z))) for x, y in grid}
-            for x, y in sorted(tiles, key=lambda a: zxy_to_tileid(z, *a)):
-                left = (x - 2 ** (z - 1)) * step
-                top = (2 ** (z - 1) - y) * step
-                a = np.zeros((256, 256), "float32")
-                reproject(
-                    dem,
-                    a,
-                    src_transform=src.transform,
-                    src_crs=src.crs,
-                    dst_crs="EPSG:3857",
-                    dst_transform=from_bounds(
-                        left, top - step, left + step, top, 256, 256
-                    ),
-                    resampling=Resampling.bilinear,
-                )
-                h = np.rint(a + 32768).astype("uint16")
-                b = io.BytesIO()
-                Image.fromarray(
-                    np.stack([h >> 8, h % 256, np.zeros_like(h)], -1).astype("uint8")
-                ).save(b, format="PNG")
-                w.write_tile(zxy_to_tileid(z, x, y), b.getvalue())
-        finish(
-            w,
-            TileType.PNG,
-            "Copernicus GLO-30",
-            *location(11753, 7378, 14),
-            *location(11774, 7397, 14),
-        )
+    jobs = sorted(grid, key=lambda a: zxy_to_tileid(14, *a))
+    bins.clear()
+    changes = collections.Counter()
+    if surveyed:
+        print("Using the finished surveys of", len(gaps()), "streets", flush=True)
+    else:
+        with ProcessPoolExecutor(max_workers=8) as pool:
+            print("Measured the gap beside", len(measure(pool, jobs)), "streets", flush=True)
+    # A second pool, so every worker reads the finished measurements.
+    with publish(root / "hyderabad.pmtiles") as w, publish(root / "transportation.pmtiles") as roads, ProcessPoolExecutor(max_workers=8) as pool:
+        for i, (payload, lines, counts, sources) in enumerate(pool.map(process, jobs)):
+            w.write_tile(zxy_to_tileid(14, *jobs[i]), payload)
+            roads.write_tile(zxy_to_tileid(14, *jobs[i]), lines)
+            bins.update(sources)
+            changes.update(counts)
+        finish(w, TileType.MVT, "Hyderabad footprints")
+        finish(roads, TileType.MVT, "Hyderabad streets", "segment", dict(kind="String", name="String", bridge="String", w="Number"))
+    print(dict(bins), dict(changes), extent)
 
 
 if __name__ == "__main__":
-    terrain()
-    build()
+    import argparse
+
+    options = argparse.ArgumentParser(description=__doc__)
+    only = options.add_mutually_exclusive_group()
+    only.add_argument("--terrain-only", action="store_true")
+    only.add_argument("--buildings-only", action="store_true")
+    options.add_argument("--relief", type=pathlib.Path, default=root / "relief.pmtiles", help="where to write the terrain")
+    options.add_argument("--surveyed", action="store_true", help="reuse tmp/decks, massing, kerbs and gaps.pickle instead of surveying again")
+    options = options.parse_args()
+    if not options.buildings_only:
+        from terrain import terrain
+
+        terrain(options.relief)
+    if not options.terrain_only:
+        build(options.surveyed)

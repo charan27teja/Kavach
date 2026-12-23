@@ -1,7 +1,8 @@
 import { h, icon } from "./dom.js";
 import { city } from "./city.js";
 
-// Keep north up for vessel headings. Build height gradually as streets come into view.
+// Build height gradually as streets come into view. Turning the map is a 3D-only gesture: the
+// overview and pin placement always return to north up.
 const start = 14.4;
 const rise = (value) => ["interpolate", ["linear"], ["zoom"], start, 0, 15.8, value];
 const height = (field, fallback) => ["to-number", ["coalesce", ["get", field], fallback], fallback];
@@ -17,17 +18,31 @@ const extrusion = (id, props) => ({
 });
 
 export function buildings(map, GL, box, heat, reduced, target) {
-  let flat = false, picking = false, streamed = false, checkTiles = false;
-  const pitch = (zoom) => flat || picking ? 0 : Math.max(0, Math.min(56, (zoom - start) * 31));
+  let flat = false, picking = false, streamed = false, checkTiles = false, tilt = 56;
+  const pitch = (zoom) => flat || picking ? 0 : Math.max(0, Math.min(tilt, (zoom - start) * 34));
   const caption = h("span");
   const note = h("small", {}, "Approx. heights");
   const control = h("button", { type: "button", class: "map-depth", onclick: toggle },
     icon("buildings", 19), caption, note);
   box.parentElement.append(control);
-  const urban = city(map, GL, box, (center,zoom)=>{
-    flat=false;
-    map.easeTo({center,zoom,pitch:pitch(zoom),duration:reduced.matches?0:1100});
+  const north = h("button", { type: "button", class: "map-north", title: "Face north", "aria-label": "Face north", hidden: true,
+    onclick: () => map.easeTo({ bearing: 0, duration: reduced.matches ? 0 : 500 }) }, h("i", { "aria-hidden": "true" }), "N");
+  box.parentElement.append(north);
+  map.on("rotate", () => {
+    const turned = Math.abs(map.getBearing()) > 0.5;
+    north.hidden = !turned;
+    if (turned) north.firstChild.style.transform = "rotate(" + -map.getBearing() + "deg)";
   });
+  map.on("pitchend", (event) => { if (event.originalEvent && map.getPitch() > 8) tilt = Math.min(76, map.getPitch()); });
+  const urban = city(map, GL, box, (center, zoom, view = {}) => {
+    flat = false;
+    tilt = view.pitch ?? 56;
+    // Landmarks open on their best side. Small landmarks sit a little above centre.
+    const move = { center, zoom, pitch: pitch(zoom), bearing: view.bearing ?? 0 };
+    move.offset = [0, Math.round((view.drop ?? 0) * map.getContainer().clientHeight)];
+    if (reduced.matches) map.easeTo({ ...move, duration: 0 });
+    else map.flyTo({ ...move, duration: 2600, curve: 1.3 });
+  }, reduced);
   map.addLayer(extrusion("campus-3d", { source: "base", filter: ["==", ["get", "kind"], "building"] }), "past");
 
   function visible(id, show) {
@@ -39,6 +54,8 @@ export function buildings(map, GL, box, heat, reduced, target) {
     const zoom = map.getZoom();
     const active = pitch(zoom) > 0;
     const local = urban(active,picking);
+    for (const [handler, on, off] of [["dragRotate", "enable", "disable"], ["touchPitch", "enable", "disable"], ["touchZoomRotate", "enableRotation", "disableRotation"], ["keyboard", "enableRotation", "disableRotation"]])
+      map[handler][active ? on : off]();
     if (!local && zoom >= 14 && !map.getSource("districts") &&
         map.getBounds().intersects([[78.40, 17.31], [78.53, 17.41]])) {
       map.addSource("districts", { type: "geojson", data: "/geo/buildings.json", tolerance: 0.12, maxzoom: 17 });
@@ -58,8 +75,9 @@ export function buildings(map, GL, box, heat, reduced, target) {
   function adjust() {
     sync();
     const next = pitch(map.getZoom());
-    if (Math.abs(map.getPitch() - next) > 0.2)
-      map.easeTo({ pitch: next, duration: reduced.matches || picking ? 0 : 320 });
+    const bearing = next ? map.getBearing() : 0;
+    if (Math.abs(map.getPitch() - next) > 0.2 || bearing !== map.getBearing())
+      map.easeTo({ pitch: next, bearing, duration: reduced.matches || picking ? 0 : 320 });
   }
   function toggle() {
     flat = pitch(map.getZoom()) > 0;

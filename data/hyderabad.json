@@ -23,13 +23,13 @@
     { "id": "chandrayangutta", "name": "Chandrayangutta", "lat": 17.3247, "lng": 78.4814, "aliases": ["Chandrayan Gutta"] }
   ],
   "places": [
-    { "name": "Moosanagar Community Hall No. 2", "kind": "relief", "lat": 17.3769, "lng": 78.4969, "capacity": 150, "note": "Sheltered 150 residents in September 2025. Map position is approximate" },
-    { "name": "Shahzadee Masjid, Shankar Nagar", "kind": "relief", "lat": 17.3806, "lng": 78.5008, "capacity": 500, "note": "Sheltered about 500 residents in September 2025. Map position is approximate" },
-    { "name": "Lanka Government High School", "kind": "relief", "lat": 17.3852, "lng": 78.5143, "capacity": 260, "note": "Took in 66 families in September 2025. Map position is approximate" },
-    { "name": "Krishna Nagar Community Hall", "kind": "relief", "lat": 17.3889, "lng": 78.5061, "capacity": 60, "note": "Sheltered 32 residents in September 2025. Map position is approximate" },
-    { "name": "Gode-ki-Khabar Community Hall", "kind": "relief", "lat": 17.3797, "lng": 78.4668, "capacity": 90, "note": "Sheltered 55 people in September 2025. Map position is approximate" },
+    { "name": "Moosanagar Community Hall No. 2", "kind": "relief", "lat": 17.378647, "lng": 78.492912, "capacity": 150, "note": "Sheltered 150 residents in September 2025. The city lists two halls here, 60 m apart. Confirm which one is No. 2" },
+    { "name": "Shahzadee Masjid, Shankar Nagar", "kind": "relief", "lat": 17.38116, "lng": 78.49786, "capacity": 500, "note": "Sheltered about 500 residents in September 2025. Map position is approximate. Confirm the building" },
+    { "name": "Lanka Government High School", "kind": "relief", "lat": 17.387207, "lng": 78.506909, "capacity": 260, "note": "Took in 66 families in September 2025. Position matches the national school register" },
+    { "name": "Krishna Nagar Community Hall", "kind": "relief", "lat": 17.387649, "lng": 78.503824, "capacity": 60, "note": "Sheltered 32 residents in September 2025. Shown at hall No. 6, the one nearest Golnaka Kamela. Confirm the hall" },
+    { "name": "Gode-ki-Khabar Community Hall", "kind": "relief", "lat": 17.377809, "lng": 78.46413, "capacity": 90, "note": "Sheltered 55 people in September 2025. Position matches the city list of halls" },
     { "name": "Osmania General Hospital", "kind": "landmark", "lat": 17.37295, "lng": 78.47427 },
-    { "name": "Mahatma Gandhi Bus Station", "kind": "landmark", "lat": 17.3786, "lng": 78.4838 }
+    { "name": "Mahatma Gandhi Bus Station", "kind": "landmark", "lat": 17.378958, "lng": 78.484253 }
   ],
   "floods": [
     { "id": "2020-nadeem", "date": "2020-10-13", "name": "Nadeem Colony, Tolichowki", "lat": 17.3978, "lng": 78.4098, "radius": 620, "what": "Boats moved families out. Much of Tolichowki was still under water a day later.", "source": "https://www.thenewsminute.com/article/heavy-rains-pound-hyderabad-tolichowki-residents-evacuated-after-flooding-homes-135283" },
