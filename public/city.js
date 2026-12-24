@@ -127,7 +127,7 @@ export function city(map, GL, box, dive, reduced) {
     active = false,
     picking = false,
     relief = true,
-    schools = admin,
+    schools = admin && document.body.dataset.schools !== "off",
     terrainFailed = false;
   const menu = h("details", { class: "urban-menu" });
   const details = h("div", { class: "urban-info", hidden: true, "aria-live": "polite" });

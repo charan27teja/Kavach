@@ -1,0 +1,153 @@
+import { after, before, test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { request as plain } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { kavach } from "../src/kavach.ts";
+import { reportInput } from "../src/shared/contracts.ts";
+// @ts-expect-error Browser code has no type file.
+import { feet, kavachs, kit, layers, placeModel, priorities, shieldFor, shields, sources, unfit } from "../public/hazards.js";
+// @ts-expect-error Browser code has no type file.
+import { cities, cityOf } from "../public/command-cities.js";
+// @ts-expect-error Browser code has no type file.
+import { scene } from "../public/practice.js";
+// @ts-expect-error Browser code has no type file.
+import { along, length, metres, route } from "../public/command-route.js";
+
+const read = (path: string) => readFileSync(new URL("../public/" + path, import.meta.url), "utf8");
+const there = (path: string) => assert.ok(existsSync(new URL("../public/" + path, import.meta.url)), path + " is missing");
+const practice = JSON.parse(read("kavach/practice.json")), places = JSON.parse(read("kavach/places.json"));
+const scenes = cities.flatMap((city: any) => shields.map((key: string) => ({ city, key, ...scene(city, key, places, practice.cities) })));
+
+test("every large city opens with one Kavach and can wear all three", () => {
+  assert.ok(cities.length >= 50);
+  assert.equal(new Set(cities.map((c: any) => c.id)).size, cities.length);
+  assert.equal(cityOf("hyderabad").kavach, "jal");
+  assert.equal(cityOf("delhi").kavach, "agni");
+  assert.equal(cityOf("bhuj").kavach, "bhu");
+  assert.equal(cityOf("atlantis"), undefined);
+  const drawn = read("kavach/cities/portraits.svg") + read("cities.svg");
+  for (const c of cities) {
+    assert.ok(shields.includes(c.kavach), c.id);
+    assert.ok(c.center.lat > 8 && c.center.lat < 35 && c.center.lng > 68 && c.center.lng < 97, c.id + " is not in India");
+    assert.ok(c.why && c.why.length < 80, c.id + " needs one short reason");
+    assert.ok(drawn.includes(`id="${c.id}"`), c.id + " has no landmark");
+  }
+  assert.deepEqual(["flood", "fire", "earthquake", "landslide"].map(shieldFor), ["jal", "agni", "bhu", undefined]);
+});
+
+test("every Kavach has its logo, 3D models and icons", () => {
+  for (const key of ["kavach", ...Object.keys(kavachs)]) there(`kavach/marks/${key}.svg`);
+  for (const k of Object.values(kavachs) as any[]) for (const name of [...k.tale, k.ride]) there(`kavach/models/large/${name}.webp`);
+  const models = [...Object.values(kit).map((k: any) => k.model), ...["shelter", "station", "ground", "hospital"].map(placeModel), "closure", "epicentre"];
+  for (const name of models) { there(`kavach/models/${name}.webp`); assert.ok(feet[name], name + " has no foot, so its marker would drift"); }
+  assert.equal(new Set(Object.values(priorities).map((p: any) => p.icon)).size, 3, "every level needs its own icon");
+  const sprites = read("kavach/glyphs.svg") + read("icons.svg"), code = ["command", "command-map", "command-directory", "command-dash"].map((n) => read(n + ".js")).join("");
+  const used = [...code.matchAll(/icon\("(\w+)"/g)].map((m) => m[1]);
+  const named = [...Object.values(layers), ...Object.values(priorities), ...Object.values(sources), ...Object.values(kit), ...Object.values(kavachs).map((k: any) => k.map)].map((x: any) => x.icon);
+  for (const id of new Set([...used, ...named])) assert.ok(sprites.includes(`id="${id}"`), `icon ${id} is missing`);
+});
+
+test("every way a report can come in has its own name and icon", () => {
+  assert.deepEqual(Object.keys(sources).sort(), [...reportInput.shape.channel.options].sort());
+  assert.equal(new Set(Object.values(sources).map((s: any) => s.icon)).size, Object.keys(sources).length);
+  for (const { city, key, reports } of scenes) assert.ok(new Set(reports.map((r: any) => r.report.channel)).size >= 3, city.id + " " + key + " needs reports from several sources");
+});
+
+test("a crew that cannot do the job is never offered", () => {
+  const boat = { kind: "boat", equipment: "boat", capacity: 8 }, engine = { kind: "team", equipment: "ladder", capacity: 8 }, search = { kind: "team", equipment: "ground", capacity: 8 };
+  assert.equal(unfit({ hazard: "fire" }, 5, engine, false), "");
+  assert.equal(unfit({ hazard: "fire" }, 5, search, false), "Needs a ladder");
+  assert.equal(unfit({ hazard: "flood" }, 5, engine, false), "Needs a boat");
+  assert.equal(unfit({ hazard: "earthquake" }, 5, boat, false), "Needs a ground crew");
+  assert.equal(unfit({ hazard: "fire" }, 9, engine, false), "Only 8 places");
+  assert.equal(unfit({ hazard: "fire" }, null, engine, true), "Already out");
+});
+
+test("every city has a made-up scene for every Kavach", () => {
+  assert.match(practice.note, /Fictional/);
+  const names: string[] = [], ids: string[] = [];
+  for (const { city, key, reports, crews, places: spots, closures, quakes } of scenes) {
+    const at = city.id + " " + key, k = kavachs[key];
+    for (const { report, grade } of reports) {
+      assert.equal(report.hazard, k.hazard, at);
+      assert.equal(report.region, city.id);
+      assert.ok(grade >= 0 && grade <= k.map.steps.length, at);
+      assert.ok(!/\{n\}|null|undefined/.test(report.details), at + ": " + report.details);
+      ids.push(report.clientReportId);
+    }
+    const now = reports.filter((r: any) => !r.later);
+    assert.ok(now.length >= 4 && reports.length > now.length, at + " needs reports now and later");
+    assert.ok(now.some((r: any) => !r.report.point), at + ": one report must show how a missing location looks");
+    assert.ok(crews.length >= 2 && crews.every((x: any) => crews.length && x.capacity > 0), at);
+    for (const { report } of reports) assert.ok(crews.some((x: any) => !unfit(report, report.people, x, false)), at + ": nobody can take " + report.details);
+    for (const p of [...reports.map((r: any) => r.report), ...crews, ...spots, ...closures]) if (p.point) assert.ok(metres(p.point, city.center) < 30000, (p.name ?? p.landmark) + " is outside " + city.id);
+    assert.equal(quakes?.length ?? 0, key === "bhu" ? 1 : 0, at);
+    names.push(...crews.map((x: any) => x.name));
+  }
+  assert.equal(new Set(names).size, names.length, "crew names are the sign-in, so they must differ");
+  assert.equal(new Set(ids).size, ids.length);
+});
+
+test("the server and the page make the same scene", async () => {
+  const again = await import("../public/practice.js?again" as string);
+  for (const { city, key, ...made } of scenes) assert.deepEqual(JSON.parse(JSON.stringify(again.scene(city, key, places, practice.cities))), JSON.parse(JSON.stringify(made)));
+});
+
+test("a crew follows the streets, and says so when they do not connect", () => {
+  const at = (x: number, y: number) => [77.2 + x / 97700, 28.6 + y / 110574], p = (x: number, y: number) => ({ lng: at(x, y)[0], lat: at(x, y)[1] });
+  const streets = [[at(0, 0), at(600, 0)], [at(600, -200), at(600, 500)], [at(0, 900), at(300, 900)]];
+  const way = route(streets, p(0, 5), p(600, 500));
+  assert.ok(Math.abs(length(way) - 1100) < 60, "around the corner, not across the block");
+  assert.ok(way.some((q: any) => metres(q, p(600, 0)) < 40));
+  assert.equal(route(streets, p(0, 0), p(0, 900)), null);
+  const half = along(way, length(way) / 2);
+  assert.ok(Math.abs(length(half.rest) - length(way) / 2) < 1);
+});
+
+// ---------- The practice server ----------
+const dir = mkdtempSync(join(tmpdir(), "kavach-")), session = "a".repeat(32);
+let server: import("node:http").Server, base = "";
+before(async () => {
+  server = await new Promise((ready) => { const s = kavach({ file: join(dir, "x.sqlite"), key: join(dir, "x.key") }).listen(0, "127.0.0.1", () => ready(s)); });
+  base = "http://127.0.0.1:" + (server.address() as AddressInfo).port;
+});
+after(() => { server.closeAllConnections(); server.close(); try { rmSync(dir, { recursive: true, force: true }); } catch { /* Windows may still hold the file. */ } });
+async function api(path: string, body?: unknown, headers: Record<string, string> = {}) {
+  const response = await fetch(base + "/api/" + path, { method: body ? "POST" : "GET", body: body ? JSON.stringify(body) : undefined, headers: { "content-type": "application/json", "x-session-id": session, ...headers } });
+  return { status: response.status, data: await response.json() as any };
+}
+
+test("the desk opens without a passphrase, only for this computer and this page", async () => {
+  assert.equal((await api("practice/open", {}, { origin: "https://example.com" })).status, 403);
+  assert.equal((await api("practice/open", {}, { "x-forwarded-for": "203.0.113.9" })).status, 403);
+  assert.equal((await api("practice/open", {}, { "x-session-id": "short" })).status, 400);
+  assert.equal((await api("practice/open")).status, 405);
+  assert.equal((await api("practice/open", { crew: "Nobody" })).status, 404);
+  const foreign = await new Promise((done) => plain(base + "/api/practice/open", { method: "POST", headers: { host: "kavach.example", "content-type": "application/json", "x-session-id": session } }, (r) => { r.resume(); done(r.statusCode); }).end("{}"));
+  assert.equal(foreign, 403, "another host name must not open it");
+  assert.equal((await api("command")).status, 401, "the desk itself still wants a sign-in");
+  assert.equal((await api("practice/open", {})).status, 200);
+});
+
+test("a desk is filled once for each city and Kavach, and never before somebody opens it", async () => {
+  const token = (await api("practice/open", {})).data.token, auth = { authorization: "Bearer " + token }, desk = async () => (await api("command", undefined, auth)).data;
+  const of = (id: string, key: string) => scenes.find((s: any) => s.city.id === id && s.key === key), first = (s: any) => s.reports.filter((r: any) => !r.later).length;
+  assert.equal((await desk()).incidents.length, 0);
+  assert.equal((await api("practice/fill", { city: "atlantis", kavach: "jal" })).status, 400);
+  assert.equal((await api("practice/fill", { city: "surat", kavach: "vayu" })).status, 400);
+  const both = await Promise.all([api("practice/fill", { city: "surat", kavach: "jal" }), api("practice/fill", { city: "surat", kavach: "jal" })]);
+  assert.deepEqual(both.map((r) => r.status), [200, 200]);
+  const flood = of("surat", "jal"), fire = of("surat", "agni");
+  let now = await desk();
+  assert.equal(now.incidents.length, first(flood));
+  assert.deepEqual(now.units.map((u: any) => u.name).sort(), flood.crews.map((c: any) => c.name).sort());
+  assert.equal((await api("practice/fill", { city: "surat", kavach: "agni" })).status, 200);
+  now = await desk();
+  assert.equal(now.incidents.filter((i: any) => i.report.hazard === "flood").length, first(flood), "another Kavach leaves the first one alone");
+  assert.equal(now.incidents.filter((i: any) => i.report.hazard === "fire").length, first(fire));
+  assert.equal((await api("practice/fill", { city: "surat", kavach: "jal", next: true })).data.left, flood.reports.length - first(flood) - 1);
+  assert.equal((await desk()).incidents.length, first(flood) + first(fire) + 1);
+});

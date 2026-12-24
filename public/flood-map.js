@@ -23,11 +23,11 @@ const stamp = (() => {
 const rgb = colors.map((c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)));
 const layer = document.createElement("canvas");
 
-export function shade(surface, cells, mode, shapeOf, project, zoom, width, height) {
+export function shade(surface, cells, mode, shapeOf, project, zoom, width, height, least = 24) {
   // Up close one spot covers the screen, so fewer pixels draw the same soft shape. This runs on every
   // frame of a pan or turn.
   const metre = cells.length ? (512 * 2 ** zoom) / (40075017 * Math.cos((cells[0].lat * Math.PI) / 180)) : 0,
-    spread = Math.max(24, 215 * metre),
+    spread = Math.max(least, 215 * metre),
     scale = Math.min(SCALE, SOFT / spread);
   const w = Math.max(1, Math.round(width * scale)),
     h = Math.max(1, Math.round(height * scale));

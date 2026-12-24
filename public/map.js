@@ -1,6 +1,7 @@
-import { h, icon, model } from "./dom.js";
+import { h, icon, model, s } from "./dom.js";
 import { vessel } from "./vessel.js";
 import { shade } from "./flood-map.js";
+import { dangerLayer } from "./danger-map.js";
 import { urgency, categories } from "./emergency-data.js";
 import { buildings } from "./buildings.js";
 
@@ -76,11 +77,16 @@ export async function createMap(box, on) {
   let map, GL, depth, detailPoint,
     cells = [],
     heatMode = "off",
+    least = 24,
     selecting = false,
     mode = "",
     items = [],
     frame = 0;
   let city = { center: { lat: 17.3765, lng: 78.487 }, radiusKm: 45, name: "Hyderabad" };
+  // Room taken by panels that float over the map. Zero unless a page asks for it.
+  let pads = { left: 0, right: 0, top: 0, bottom: 0 };
+  const across = () => Math.max(120, box.clientWidth - pads.left - pads.right),
+    down = () => Math.max(120, box.clientHeight - pads.top - pads.bottom);
   const sources = await Promise.all(
     ["base", "region", "campus"].map(async (name) => {
       const response = await fetch("/geo/" + name + ".json");
@@ -128,11 +134,43 @@ export async function createMap(box, on) {
     shapes.set(key, shape);
     return shape;
   }
+  // Missions are drawn above the 3D city and below the markers. A way along streets is a solid line from the vehicle
+  // onward. Without one, a dotted arc to the place, so nobody reads it as a road route.
+  let arcs = [], sky;
+  function arch(legs) {
+    arcs = legs;
+    if (!sky && legs.length) map.getCanvas().after((sky = s("svg", { class: "arcs", "aria-hidden": "true" })));
+    sky?.replaceChildren(...legs.flatMap(({ color, points }) => [s("path", { class: "arc-edge" }), s("path", { class: points.length > 2 ? "arc road" : "arc", stroke: color ?? "#1056b9" })]));
+    trace();
+  }
+  function trace() {
+    arcs.forEach(({ points, key }, i) => {
+      const from = marks.get(key)?.at ?? points[0];
+      const a = map.project(xy(from)), b = map.project(xy(points.at(-1)));
+      const lift = Math.hypot(b.x - a.x, b.y - a.y) * 0.3;
+      const d = points.length > 2 ? "M" + [from, ...onward(points, from)].map((p) => { const q = map.project(xy(p)); return q.x.toFixed(1) + " " + q.y.toFixed(1); }).join("L") : `M${a.x} ${a.y}Q${(a.x + b.x) / 2} ${(a.y + b.y) / 2 - lift} ${b.x} ${b.y}`;
+      for (const n of [sky.children[i * 2], sky.children[i * 2 + 1]]) n.setAttribute("d", d);
+    });
+  }
+  /** The corners a vehicle still has ahead of it. */
+  function onward(points, at) {
+    let best = 1, near = Infinity;
+    for (let i = 1; i < points.length; i++) {
+      const [p, q] = [points[i - 1], points[i]], x = (q.lng - p.lng) * 0.93, y = q.lat - p.lat;
+      const k = Math.max(0, Math.min(1, ((at.lng - p.lng) * 0.93 * x + (at.lat - p.lat) * y) / (x * x + y * y || 1)));
+      const off = Math.hypot((p.lng - at.lng) * 0.93 + x * k, p.lat - at.lat + y * k);
+      if (off < near) [near, best] = [off, i];
+    }
+    return points.slice(best);
+  }
+  let living;
   function redraw() {
+    if (arcs.length) trace();
     const w = box.clientWidth,
       hgt = box.clientHeight;
     if (!w || !hgt) return;
-    shade(heat, cells, heatMode, shapeOf, (p) => map.project(xy(p)), map.getZoom(), w, hgt);
+    shade(heat, cells, heatMode, shapeOf, (p) => map.project(xy(p)), map.getZoom(), w, hgt, least);
+    if (living) { living.canvas.style.opacity = heat.style.opacity; living.follow({ width: w, height: hgt, zoom: map.getZoom(), shapeOf, project: (p) => map.project(xy(p)) }); }
   }
   function moved() {
     const c = map.getCenter(),
@@ -165,7 +203,7 @@ export async function createMap(box, on) {
     vector("major", "#fffdf8", 5.4),
   ];
   layers.find((l) => l.id === "rail").paint["line-dasharray"] = [4, 2];
-  const cityZoom = () => Math.max(10.6, Math.min(12.9, Math.log2((Math.min(box.clientWidth, box.clientHeight * 1.35) * 360) / (512 * 0.145))));
+  const cityZoom = () => Math.max(10.6, Math.min(12.9, Math.log2((Math.min(across(), down() * 1.35) * 360) / (512 * 0.145))));
 
   try {
     GL = await import("/vendor/maplibre/maplibre-gl.mjs");
@@ -246,6 +284,9 @@ export async function createMap(box, on) {
   function sizes() {
     const z = map.getZoom();
     box.dataset.near = z >= 15.2 ? "close" : z >= 13.2 ? "mid" : "far";
+    // One smooth scale for markers that stand on their exact point. No steps, so nothing jumps.
+    box.style.setProperty("--near", Math.max(0.66, Math.min(1, 0.66 + (z - 10.8) * 0.13)).toFixed(3));
+    box.style.setProperty("--heat", Math.max(0.35, Math.min(1, 1 - (z - 14.6) * 0.3)).toFixed(3)); // up close the streets matter more
   }
   function focus(p, zoom = 16.9) {
     if (!p) return;
@@ -261,8 +302,8 @@ export async function createMap(box, on) {
       edge = box.closest(".dash") ? 85 : 170; // the dashboard map is short, so it spares less height
     const z = Math.min(
       15.4,
-      Math.log2((Math.max(64, box.clientWidth - 150) * 360) / (512 * (b - a || 0.0001))),
-      Math.log2((Math.max(64, box.clientHeight - edge) * 340) / (512 * (e - d || 0.0001))),
+      Math.log2((Math.max(64, across() - 150) * 360) / (512 * (b - a || 0.0001))),
+      Math.log2((Math.max(64, down() - edge) * 340) / (512 * (e - d || 0.0001))),
     );
     focus({ lng: (a + b) / 2, lat: (d + e) / 2 }, Math.max(3, z));
   }
@@ -278,7 +319,7 @@ export async function createMap(box, on) {
     }
   }
   let seen;
-  function mark(key, signature, p, build, cls = "") {
+  function mark(key, signature, p, build, cls = "", exact = false) {
     seen.add(key);
     let m = marks.get(key);
     if (m && m.signature !== signature) {
@@ -293,7 +334,7 @@ export async function createMap(box, on) {
         pick(p);
       });
       if (GL) {
-        const pin = new GL.Marker({ element: el }).setLngLat(xy(p)).addTo(map);
+        const pin = new GL.Marker({ element: el, subpixelPositioning: exact }).setLngLat(xy(p)).addTo(map);
         m = { el, at: p, signature, move: (q) => pin.setLngLat(xy(q)), remove: () => pin.remove() };
       } else {
         const remove = map.pin(p, el);
@@ -315,7 +356,8 @@ export async function createMap(box, on) {
     const turn = Math.round((angle - (GL ? map.getBearing() : 0)) / 15) * 15;
     if (m.turn === turn) return;
     m.turn = turn;
-    m.el.querySelector("canvas")?.replaceWith(vessel(turn, 81));
+    if (m.turned) m.turned(m.el, turn);
+    else m.el.querySelector("canvas")?.replaceWith(vessel(turn, 81));
   }
   /** Follows the streets the crew was last seen heading down, then arrives at its new fix. */
   function glide(m, to, way) {
@@ -356,6 +398,46 @@ export async function createMap(box, on) {
       if (t >= 1) m.glide = null;
       else if (!frame) frame = requestAnimationFrame(sail);
     }
+    if (arcs.length) trace();
+  }
+
+  function sweep() {
+    for (const [key, m] of marks)
+      if (!seen.has(key)) {
+        m.remove();
+        marks.delete(key);
+      }
+  }
+  /** Markers for a desk that draws its own. Each entry brings key, signature, point and build(), which returns an
+      element without a size: whatever sits at its corner sits on the point, at any zoom.
+      Entries with `glide` travel between fixes, along `way` if they have one. Entries with `fit` count when framing the map. */
+  function pins(list, legs = []) {
+    seen = new Set();
+    items = list.filter((p) => p.fit).map((p) => p.point);
+    detailPoint = (list.find((p) => p.chosen) ?? list.find((p) => p.fit))?.point;
+    for (const p of list) {
+      const was = marks.get(p.key);
+      const m = mark(p.key, p.signature, p.glide ? was?.at ?? p.point : p.point, p.build, p.cls, true);
+      m.el.style.zIndex = Math.round((90 - p.point.lat) * 10000); // what is nearer to the viewer stands in front
+      if (was && was !== m) Object.assign(m, { at: was.at, angle: was.angle, glide: was.glide });
+      if (!p.glide) continue;
+      m.turned = p.turned;
+      if (was && was !== m && was.turn !== undefined) p.turned?.(m.el, (m.turn = was.turn));
+      if (p.way) m.way = p.way;
+      if (!m.glide || metres(m.glide.path.at(-1), p.point) > 1) glide(m, p.point);
+    }
+    sweep();
+    if (GL) arch(legs);
+    else map.routes(legs);
+  }
+  /** Every street line the map has loaded, for finding a way along them. */
+  function streets() {
+    const parts = sources.flatMap((g) => g.features).filter((f) => ["minor", "medium", "major"].includes(f.properties.kind)).flatMap((f) => f.geometry.coordinates);
+    if (!GL || !map.getSource("world")) return parts;
+    const road = new Set(["primary", "secondary", "tertiary", "trunk", "minor", "service", "residential"]);
+    for (const f of map.querySourceFeatures("world", { sourceLayer: "transportation" }))
+      if (road.has(f.properties.class)) parts.push(...(f.geometry.type === "LineString" ? [f.geometry.coordinates] : f.geometry.coordinates));
+    return parts;
   }
 
   function update(data, point, selected, info) {
@@ -424,11 +506,7 @@ export async function createMap(box, on) {
     }
     for (const f of info?.showFloods ? info.floods : [])
       mark("past:" + f.id, f.id + selected, f, () => h("button", { type: "button", class: "pastpin" + (selected === f.id ? " chosen" : ""), title: f.name, "aria-label": "Flood of " + f.date.slice(0, 4) + " at " + f.name, onclick: () => !selecting && on.select("flood", f.id) }, model("flood", 38), h("span", {}, f.date.slice(0, 4))), "past");
-    for (const [key, m] of marks)
-      if (!seen.has(key)) {
-        m.remove();
-        marks.delete(key);
-      }
+    sweep();
     if (GL) {
       map.getSource("legs").setData(collection(legs.map(({ points, kind }) => ({ type: "Feature", properties: { kind }, geometry: { type: "LineString", coordinates: points.map(xy) } }))));
       map.getSource("past").setData(collection((info?.showFloods ? info.floods : []).map((f) => ({ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [circle(f, f.radius)] } }))));
@@ -436,7 +514,17 @@ export async function createMap(box, on) {
   }
   return {
     update,
+    pins,
+    streets,
+    pad(next) {
+      pads = { ...pads, ...next };
+      if (GL) map.setPadding(pads);
+    },
     highlight,
+    /** Runs whenever the map has come to rest. */
+    settled(run) {
+      if (GL) map.on("moveend", run);
+    },
     focus,
     fit,
     setCity(next) {
@@ -459,10 +547,19 @@ export async function createMap(box, on) {
       const { lat, lng } = map.getCenter();
       return { lat, lng };
     },
-    heat(next, value) {
+    heat(next, value, smallest = 24) {
+      least = smallest; // pixels: how far a spot reaches when the whole city is in view
       cells = next;
       heatMode = value;
       redraw();
+    },
+    /** The Kavach room's moving heat. False when this browser cannot draw it. */
+    danger(next, kind, quakes) {
+      living ??= dangerLayer(heat) ?? false;
+      if (!living) return false;
+      redraw();
+      living.show(next, kind, quakes);
+      return true;
     },
   };
 }
@@ -551,7 +648,7 @@ function flatMap(box, geo, origin, zoom, pick, changed) {
         if (f.kind === kind) line(f.points, color, Math.max(0.6, width * k ** 0.65), width === 0);
     for (const r of paths) {
       ctx.setLineDash(r.track ? [] : [5, 5]);
-      line(r.points.map(xy), r.track ? "#007d83" : "#1056b9", 3);
+      line(r.points.map(xy), r.color ?? (r.track ? "#007d83" : "#1056b9"), 3);
     }
     markers.forEach((p, el) => place(p, el));
     changed();

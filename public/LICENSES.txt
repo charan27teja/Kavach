@@ -224,3 +224,16 @@ SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
 CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+Kavach control room artwork (public/kavach)
+The 3D markers (models), the AgniKavach, BhuKavach and Kavach logos (marks), the street and ground scenes and
+22 of the city landmarks (cities) were made for this project on 23 December 2026 with OpenAI Codex. The 3D markers
+are AI-generated images. The other city landmarks were drawn for this project. No photographs, stock art or
+third-party logos were used. The shield outline and the JalKavach logo come from the project's own earlier work.
+Icons (glyphs.svg) are Phosphor Icons, MIT, Copyright (c) 2023 Phosphor Icons, except "help", "hazard", "hourglass",
+"alarm", "mobile", "plane", "radio", "crack", "boat", "engine",
+"truck", "ambulance" and "digger", which were drawn for this project.
+Names and positions of streets, neighbourhoods, open grounds, halls, hospitals and fire stations in places.json and
+practice.json come from OpenStreetMap, (c) OpenStreetMap contributors, ODbL 1.0. Free places, reports, crews,
+earthquakes and closed roads are made up.

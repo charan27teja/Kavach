@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <title>Kavach control room</title>
+  <link rel="icon" href="/kavach/marks/kavach.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/vendor/maplibre/maplibre-gl.css">
+  <link rel="stylesheet" href="/city.css">
+  <link rel="stylesheet" href="/command.css">
+  <script type="module" src="/command.js"></script>
+</head>
+<body data-role="admin" data-schools="off" data-kavach="jal" data-view="loading">
+  <div id="loader" role="status" data-kavach="jal"></div>
+  <header id="top">
+    <span id="workspace">Control room</span>
+    <span id="link" role="status" hidden></span>
+    <div class="end">
+      <button type="button" id="again" class="plain"></button>
+      <button type="button" id="citiesButton" class="soft"></button>
+    </div>
+  </header>
+  <section id="directory" aria-label="Choose your city"></section>
+  <div id="stage">
+  <button type="button" id="handle" aria-controls="drawer" aria-expanded="false"></button>
+  <aside id="drawer"><nav id="nav" aria-label="Control room"></nav><div id="others" aria-label="Other open desks"></div></aside>
+  <main id="desk">
+    <section id="panel" aria-label="Rescue desk"></section>
+    <div id="atlas">
+      <div id="map" aria-label="Map"></div>
+      <details id="region"></details>
+      <details id="layers"></details>
+      <div id="brief" aria-label="Totals"></div>
+      <div id="legend"></div>
+      <div id="mapTools" role="group" aria-label="Map controls"></div>
+      <div id="picking" role="status" hidden></div>
+      <details class="credits">
+        <summary aria-label="Map information" title="Map information">i</summary>
+        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors, OpenMapTiles, OpenFreeMap</a>
+        <a href="/LICENSES.txt" target="_blank" rel="noopener">Overture, Google Open Buildings, Microsoft, ESA WorldCover, Copernicus</a>
+        <span>Practice only. In a real emergency in India, call 112.</span>
+      </details>
+    </div>
+  </main>
+  </div>
+  <dialog id="modal" aria-labelledby="ask"></dialog>
+  <div id="toast" role="status" hidden></div>
+  <noscript>Turn on JavaScript to open the control room. In India, call 112 in an emergency.</noscript>
+</body>
+</html>

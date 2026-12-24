@@ -1,0 +1,1010 @@
+{
+ "note": "Fictional practice data. Reports, crews, capacities and the earthquake are made up. Hyderabad relief sites come from data/hyderabad.json. Grounds, parks and fire stations in New Delhi and Bhuj are places on OpenStreetMap, not official shelters.",
+ "cities": {
+  "hyderabad": {
+   "reports": [
+    {
+     "grade": 4,
+     "facts": [
+      [
+       "Where they are",
+       "First floor"
+      ],
+      [
+       "Boat can reach",
+       "Yes"
+      ]
+     ],
+     "report": {
+      "clientReportId": "5b1f0c3e-7d42-4a6b-9c10-0a1000000001",
+      "region": "hyderabad",
+      "hazard": "flood",
+      "channel": "app",
+      "details": "Ground floor is fully under water. 9 of us are on the first floor with my mother who cannot walk. Please send a boat.",
+      "people": 9,
+      "priority": "critical",
+      "landmark": "Hafiz Baba Nagar C Block",
+      "point": {
+       "lat": 17.3259,
+       "lng": 78.4921
+      }
+     }
+    },
+    {
+     "grade": 3,
+     "facts": [
+      [
+       "Where they are",
+       "Roof"
+      ],
+      [
+       "Boat can reach",
+       "Yes"
+      ]
+     ],
+     "report": {
+      "clientReportId": "5b1f0c3e-7d42-4a6b-9c10-0a1000000002",
+      "region": "hyderabad",
+      "hazard": "flood",
+      "channel": "voice",
+      "details": "Paani 15 minute mein ghar ke andar aa gaya. Hum 6 log chhat par hain, do bachche bhi hain. Boat bhejo.",
+      "people": 6,
+      "priority": "urgent",
+      "landmark": "Moosa Nagar school lane",
+      "point": {
+       "lat": 17.3796,
+       "lng": 78.4945
+      }
+     }
+    },
+    {
+     "grade": 3,
+     "facts": [
+      [
+       "Where they are",
+       "Roof"
+      ]
+     ],
+     "report": {
+      "clientReportId": "5b1f0c3e-7d42-4a6b-9c10-0a1000000003",
+      "region": "hyderabad",
+      "hazard": "flood",
+      "channel": "telegram",
+      "details": "I can see a family of 6 on a roof behind the Moosa Nagar school, two small children with them. Water is waist high.",
+      "people": 6,
+      "priority": "urgent",
+      "landmark": "Moosa Nagar school lane",
+      "point": {
+       "lat": 17.3798,
+       "lng": 78.4949
+      }
+     }
+    },
+    {
+     "grade": 4,
+     "facts": [
+      [
+       "Where they are",
+       "First floor"
+      ],
+      [
+       "Boat can reach",
+       "Narrow lane"
+      ]
+     ],
+     "blocked": true,
+     "report": {
+      "clientReportId": "5b1f0c3e-7d42-4a6b-9c10-0a1000000004",
+      "region": "hyderabad",
+      "hazard": "flood",
+      "channel": "app",
+      "details": "नदीम कॉलोनी में पानी सीने तक आ गया है। हम आठ लोग पहली मंज़िल पर फँसे हैं।",
+      "people": 8,
+      "priority": "urgent",
+      "landmark": "Nadeem Colony lane 3",
+      "point": {
+       "lat": 17.3975,
+       "lng": 78.4101
+      }
+     }
+    },
+    {
+     "grade": 3,
+     "facts": [
+      [
+       "Where they are",
+       "Roof"
+      ],
+      [
+       "Boat can reach",
+       "Yes"
+      ]
+     ],
+     "report": {
+      "clientReportId": "5b1f0c3e-7d42-4a6b-9c10-0a1000000005",
+      "region": "hyderabad",
+      "hazard": "flood",
+      "channel": "voice",
+      "details": "మూసారాంబాగ్ బ్రిడ్జి దగ్గర ఇంట్లోకి నీళ్లు వచ్చేశాయి. మేము ఐదుగురం మిద్దె మీద ఉన్నాం.",
+      "people": 5,
+      "priority": "urgent",
+      "landmark": "Ambedkar Nagar near the bridge",
+      "point": {
+       "lat": 17.3806,
+       "lng": 78.5169
+      }
+     }
+    },
+    {
+     "grade": 2,
+     "facts": [
+      [
+       "Where they are",
+       "Bus platform"
+      ]
+     ],
+     "report": {
+      "clientReportId": "5b1f0c3e-7d42-4a6b-9c10-0a1000000006",
+      "region": "hyderabad",
+      "hazard": "flood",
+      "channel": "sms",
+      "details": "Around 11 passengers are stuck on the platform at MGBS. Water is knee deep and the buses have stopped.",
+      "people": 11,
+      "priority": "standard",
+      "landmark": "MGBS platform 40",
+      "point": {
+       "lat": 17.3789,
+       "lng": 78.4846
+      }
+     }
+    },
+    {
+     "grade": 0,
+     "facts": [],
+     "report": {
+      "clientReportId": "5b1f0c3e-7d42-4a6b-9c10-0a1000000007",
+      "region": "hyderabad",
+      "hazard": "flood",
+      "channel": "sms",
+      "details": "Help. My grandmother cannot walk and water is at our door. 8 of us are stuck.",
+      "people": 8,
+      "priority": "urgent"
+     }
+    },
+    {
+     "later": true,
+     "grade": 4,
+     "facts": [
+      [
+       "Where they are",
+       "Not known"
+      ]
+     ],
+     "report": {
+      "clientReportId": "5b1f0c3e-7d42-4a6b-9c10-0a1000000008",
+      "region": "hyderabad",
+      "hazard": "flood",
+      "channel": "telegram",
+      "details": "Al Jubail Colony mein pani bahut upar hai, 7 log phase hain, ek aurat pregnant hai. Jaldi aaiye.",
+      "people": 7,
+      "priority": "critical",
+      "landmark": "Al Jubail Colony, road 2",
+      "point": {
+       "lat": 17.327,
+       "lng": 78.4718
+      }
+     }
+    },
+    {
+     "later": true,
+     "grade": 3,
+     "facts": [
+      [
+       "Where they are",
+       "Terrace"
+      ],
+      [
+       "Boat can reach",
+       "Yes"
+      ]
+     ],
+     "report": {
+      "clientReportId": "5b1f0c3e-7d42-4a6b-9c10-0a1000000009",
+      "region": "hyderabad",
+      "hazard": "flood",
+      "channel": "app",
+      "details": "11 people including old parents are waiting on our terrace in Shankar Nagar. Water is up to the waist and still rising.",
+      "people": 11,
+      "priority": "urgent",
+      "landmark": "Shankar Nagar main lane",
+      "point": {
+       "lat": 17.3829,
+       "lng": 78.4993
+      }
+     }
+    },
+    {
+     "later": true,
+     "grade": 2,
+     "facts": [
+      [
+       "Where they are",
+       "Ground floor"
+      ]
+     ],
+     "report": {
+      "clientReportId": "5b1f0c3e-7d42-4a6b-9c10-0a100000000a",
+      "region": "hyderabad",
+      "hazard": "flood",
+      "channel": "voice",
+      "details": "Krishna Nagar lo neellu intloki vachayi. Maa amma ki dialysis undi, 4 mandi unnamu. Tvaraga randi.",
+      "people": 4,
+      "priority": "standard",
+      "landmark": "Krishna Nagar, Golnaka",
+      "point": {
+       "lat": 17.3867,
+       "lng": 78.5067
+      }
+     }
+    }
+   ],
+   "crews": [
+    {
+     "name": "Boat 1",
+     "kind": "boat",
+     "equipment": "boat",
+     "capacity": 8,
+     "point": {
+      "lat": 17.3838,
+      "lng": 78.4903
+     }
+    },
+    {
+     "name": "Boat 3",
+     "kind": "boat",
+     "equipment": "boat",
+     "capacity": 10,
+     "point": {
+      "lat": 17.3874,
+      "lng": 78.5118
+     }
+    },
+    {
+     "name": "Boat 5",
+     "kind": "boat",
+     "equipment": "boat",
+     "capacity": 12,
+     "point": {
+      "lat": 17.3229,
+      "lng": 78.4852
+     }
+    },
+    {
+     "name": "Boat 6",
+     "kind": "boat",
+     "equipment": "boat",
+     "capacity": 8,
+     "point": {
+      "lat": 17.4012,
+      "lng": 78.4149
+     }
+    }
+   ],
+   "places": [
+    {
+     "id": "h1",
+     "kind": "shelter",
+     "name": "Moosanagar Community Hall No. 2",
+     "capacity": 150,
+     "taken": 64,
+     "point": {
+      "lat": 17.378647,
+      "lng": 78.492912
+     }
+    },
+    {
+     "id": "h2",
+     "kind": "shelter",
+     "name": "Lanka Government High School",
+     "capacity": 260,
+     "taken": 112,
+     "point": {
+      "lat": 17.387207,
+      "lng": 78.506909
+     }
+    },
+    {
+     "id": "h3",
+     "kind": "shelter",
+     "name": "Krishna Nagar Community Hall",
+     "capacity": 60,
+     "taken": 51,
+     "point": {
+      "lat": 17.387649,
+      "lng": 78.503824
+     }
+    },
+    {
+     "id": "h4",
+     "kind": "shelter",
+     "name": "Gode-ki-Khabar Community Hall",
+     "capacity": 90,
+     "taken": 18,
+     "point": {
+      "lat": 17.377809,
+      "lng": 78.46413
+     }
+    }
+   ],
+   "closures": [
+    {
+     "id": "hyderabad-closed-0",
+     "name": "Chaderghat causeway",
+     "why": "Under water",
+     "point": {
+      "lat": 17.3809,
+      "lng": 78.4931
+     }
+    },
+    {
+     "id": "hyderabad-closed-1",
+     "name": "Moosarambagh bridge",
+     "why": "Under water",
+     "point": {
+      "lat": 17.3795,
+      "lng": 78.5163
+     }
+    }
+   ],
+   "quakes": [],
+   "kavach": "jal"
+  },
+  "delhi": {
+   "reports": [
+    {
+     "grade": 4,
+     "facts": [
+      [
+       "Floor",
+       "4th"
+      ],
+      [
+       "Way out",
+       "Stairs on fire"
+      ]
+     ],
+     "report": {
+      "clientReportId": "5b1f0c3e-7d42-4a6b-9c10-0a100000000b",
+      "region": "delhi",
+      "hazard": "fire",
+      "channel": "voice",
+      "details": "चौथी मंज़िल पर धुआँ भर गया है। हम नौ लोग अंदर हैं और सीढ़ी पर आग है।",
+      "people": 9,
+      "priority": "critical",
+      "landmark": "Bag workshop, Lane 6",
+      "point": {
+       "lat": 28.6566,
+       "lng": 77.2113
+      }
+     }
+    },
+    {
+     "grade": 4,
+     "facts": [
+      [
+       "Floor",
+       "4th"
+      ]
+     ],
+     "report": {
+      "clientReportId": "5b1f0c3e-7d42-4a6b-9c10-0a100000000c",
+      "region": "delhi",
+      "hazard": "fire",
+      "channel": "telegram",
+      "details": "There is a fire in the bag workshop in Lane 6. I can see eight or nine people at the fourth floor windows.",
+      "people": 9,
+      "priority": "critical",
+      "landmark": "Bag workshop, Lane 6",
+      "point": {
+       "lat": 28.6567,
+       "lng": 77.2115
+      }
+     }
+    },
+    {
+     "grade": 3,
+     "facts": [
+      [
+       "Floor",
+       "2nd"
+      ],
+      [
+       "Way out",
+       "Back stairs"
+      ]
+     ],
+     "blocked": true,
+     "report": {
+      "clientReportId": "5b1f0c3e-7d42-4a6b-9c10-0a100000000d",
+      "region": "delhi",
+      "hazard": "fire",
+      "channel": "app",
+      "details": "Paper store mein aag lagi hai. Hum char log doosri manzil par hain, peeche wali seedhi khuli hai.",
+      "people": 4,
+      "priority": "urgent",
+      "landmark": "Paper store, Mill Road",
+      "point": {
+       "lat": 28.6531,
+       "lng": 77.2189
+      }
+     }
+    },
+    {
+     "grade": 2,
+     "facts": [
+      [
+       "Floor",
+       "Basement"
+      ],
+      [
+       "Way out",
+       "Smoke on stairs"
+      ]
+     ],
+     "report": {
+      "clientReportId": "5b1f0c3e-7d42-4a6b-9c10-0a100000000e",
+      "region": "delhi",
+      "hazard": "fire",
+      "channel": "app",
+      "details": "Smoke is coming up from the basement shop. Three of us are still down here.",
+      "people": 3,
+      "priority": "urgent",
+      "landmark": "Cinema Road basement",
+      "point": {
+       "lat": 28.6474,
+       "lng": 77.2069
+      }
+     }
+    },
+    {
+     "grade": 1,
+     "facts": [
+      [
+       "Floor",
+       "Street"
+      ]
+     ],
+     "report": {
+      "clientReportId": "5b1f0c3e-7d42-4a6b-9c10-0a100000000f",
+      "region": "delhi",
+      "hazard": "fire",
+      "channel": "sms",
+      "details": "Sparks and smoke from the electricity meters at the entrance of Lane 9. Nobody is hurt.",
+      "people": null,
+      "priority": "standard",
+      "landmark": "Lane 9 meter box",
+      "point": {
+       "lat": 28.6498,
+       "lng": 77.2262
+      }
+     }
+    },
+    {
+     "grade": 0,
+     "facts": [],
+     "report": {
+      "clientReportId": "5b1f0c3e-7d42-4a6b-9c10-0a1000000010",
+      "region": "delhi",
+      "hazard": "fire",
+      "channel": "sms",
+      "details": "Hum paanch log kamre mein band hain, dhuan bahut hai. Jaldi aaiye.",
+      "people": 5,
+      "priority": "urgent"
+     }
+    },
+    {
+     "later": true,
+     "grade": 3,
+     "facts": [
+      [
+       "Floor",
+       "3rd"
+      ],
+      [
+       "Way out",
+       "Not known"
+      ]
+     ],
+     "report": {
+      "clientReportId": "5b1f0c3e-7d42-4a6b-9c10-0a1000000011",
+      "region": "delhi",
+      "hazard": "fire",
+      "channel": "voice",
+      "details": "The hostel kitchen is burning. Twelve students are on the third floor of Block B.",
+      "people": 12,
+      "priority": "critical",
+      "landmark": "Hostel, Block B",
+      "point": {
+       "lat": 28.6601,
+       "lng": 77.2221
+      }
+     }
+    },
+    {
+     "later": true,
+     "grade": 2,
+     "facts": [
+      [
+       "Floor",
+       "1st"
+      ],
+      [
+       "Way out",
+       "Front door"
+      ]
+     ],
+     "report": {
+      "clientReportId": "5b1f0c3e-7d42-4a6b-9c10-0a1000000012",
+      "region": "delhi",
+      "hazard": "fire",
+      "channel": "app",
+      "details": "Tailor shop ke upar aag lagi hai. Do log pehli manzil par hain.",
+      "people": 2,
+      "priority": "urgent",
+      "landmark": "Tailor shop, Lane 14",
+      "point": {
+       "lat": 28.6512,
+       "lng": 77.2047
+      }
+     }
+    }
+   ],
+   "crews": [
+    {
+     "name": "Engine 2",
+     "kind": "team",
+     "equipment": "ladder",
+     "capacity": 10,
+     "point": {
+      "lat": 28.64708,
+      "lng": 77.18121
+     }
+    },
+    {
+     "name": "Engine 4",
+     "kind": "team",
+     "equipment": "ladder",
+     "capacity": 8,
+     "point": {
+      "lat": 28.65948,
+      "lng": 77.2161
+     }
+    },
+    {
+     "name": "Engine 7",
+     "kind": "team",
+     "equipment": "ladder",
+     "capacity": 12,
+     "point": {
+      "lat": 28.63201,
+      "lng": 77.22336
+     }
+    },
+    {
+     "name": "Engine 9",
+     "kind": "team",
+     "equipment": "ladder",
+     "capacity": 6,
+     "point": {
+      "lat": 28.65182,
+      "lng": 77.23368
+     }
+    }
+   ],
+   "places": [
+    {
+     "id": "ds1",
+     "kind": "station",
+     "name": "Fire station, west",
+     "point": {
+      "lat": 28.64708,
+      "lng": 77.18121
+     }
+    },
+    {
+     "id": "ds2",
+     "kind": "station",
+     "name": "Fire station, north",
+     "point": {
+      "lat": 28.65948,
+      "lng": 77.2161
+     }
+    },
+    {
+     "id": "ds3",
+     "kind": "station",
+     "name": "Barakhamba Road Fire Station",
+     "point": {
+      "lat": 28.63201,
+      "lng": 77.22336
+     }
+    },
+    {
+     "id": "ds4",
+     "kind": "station",
+     "name": "Fire station, east",
+     "point": {
+      "lat": 28.65182,
+      "lng": 77.23368
+     }
+    },
+    {
+     "id": "dg1",
+     "kind": "ground",
+     "name": "Ajmal Khan Park",
+     "capacity": 600,
+     "taken": 0,
+     "point": {
+      "lat": 28.65346,
+      "lng": 77.19703
+     }
+    },
+    {
+     "id": "dg2",
+     "kind": "ground",
+     "name": "Karnail Singh Stadium",
+     "capacity": 900,
+     "taken": 40,
+     "point": {
+      "lat": 28.63814,
+      "lng": 77.21632
+     }
+    },
+    {
+     "id": "dg3",
+     "kind": "ground",
+     "name": "Company Bagh",
+     "capacity": 400,
+     "taken": 0,
+     "point": {
+      "lat": 28.6588,
+      "lng": 77.22763
+     }
+    }
+   ],
+   "closures": [
+    {
+     "id": "delhi-closed-0",
+     "name": "Lane 6 mouth",
+     "why": "Too narrow for an engine",
+     "point": {
+      "lat": 28.6558,
+      "lng": 77.2121
+     }
+    },
+    {
+     "id": "delhi-closed-1",
+     "name": "Mill Road",
+     "why": "Crowd and parked carts",
+     "point": {
+      "lat": 28.6538,
+      "lng": 77.2178
+     }
+    }
+   ],
+   "quakes": [],
+   "kavach": "agni"
+  },
+  "bhuj": {
+   "reports": [
+    {
+     "grade": 4,
+     "facts": [
+      [
+       "Missing",
+       "Up to 7"
+      ],
+      [
+       "Road",
+       "Rubble, on foot"
+      ]
+     ],
+     "report": {
+      "clientReportId": "5b1f0c3e-7d42-4a6b-9c10-0a1000000013",
+      "region": "bhuj",
+      "hazard": "earthquake",
+      "channel": "voice",
+      "details": "દુકાનની છત પડી ગઈ છે. સાત જણ અંદર છે, અવાજ સંભળાય છે.",
+      "people": 7,
+      "priority": "critical",
+      "landmark": "Old Market arcade",
+      "point": {
+       "lat": 23.2534,
+       "lng": 69.6695
+      }
+     }
+    },
+    {
+     "grade": 4,
+     "facts": [
+      [
+       "Missing",
+       "Up to 7"
+      ]
+     ],
+     "report": {
+      "clientReportId": "5b1f0c3e-7d42-4a6b-9c10-0a1000000014",
+      "region": "bhuj",
+      "hazard": "earthquake",
+      "channel": "app",
+      "details": "The arcade roof in the old market has come down. We can hear people knocking, maybe seven.",
+      "people": 7,
+      "priority": "critical",
+      "landmark": "Old Market arcade",
+      "point": {
+       "lat": 23.2535,
+       "lng": 69.6697
+      }
+     }
+    },
+    {
+     "grade": 3,
+     "facts": [
+      [
+       "Missing",
+       "3"
+      ],
+      [
+       "Road",
+       "Open"
+      ]
+     ],
+     "report": {
+      "clientReportId": "5b1f0c3e-7d42-4a6b-9c10-0a1000000015",
+      "region": "bhuj",
+      "hazard": "earthquake",
+      "channel": "telegram",
+      "details": "One side of the house has fallen. My parents and my sister are behind the wall.",
+      "people": 3,
+      "priority": "urgent",
+      "landmark": "School Lane, house 14",
+      "point": {
+       "lat": 23.2452,
+       "lng": 69.6683
+      }
+     }
+    },
+    {
+     "grade": 2,
+     "facts": [
+      [
+       "Missing",
+       "None"
+      ],
+      [
+       "Road",
+       "Open"
+      ]
+     ],
+     "report": {
+      "clientReportId": "5b1f0c3e-7d42-4a6b-9c10-0a1000000016",
+      "region": "bhuj",
+      "hazard": "earthquake",
+      "channel": "app",
+      "details": "Every wall is cracked and the stairs moved. Five of us are waiting on the second floor.",
+      "people": 5,
+      "priority": "urgent",
+      "landmark": "Lakeside flats",
+      "point": {
+       "lat": 23.2504,
+       "lng": 69.6575
+      }
+     }
+    },
+    {
+     "grade": 2,
+     "facts": [
+      [
+       "Road",
+       "Blocked"
+      ]
+     ],
+     "report": {
+      "clientReportId": "5b1f0c3e-7d42-4a6b-9c10-0a1000000017",
+      "region": "bhuj",
+      "hazard": "earthquake",
+      "channel": "field",
+      "details": "A boundary wall is lying across Station Road. No vehicle can pass.",
+      "people": null,
+      "priority": "standard",
+      "landmark": "Station Road",
+      "point": {
+       "lat": 23.2561,
+       "lng": 69.6748
+      }
+     }
+    },
+    {
+     "grade": 0,
+     "facts": [],
+     "report": {
+      "clientReportId": "5b1f0c3e-7d42-4a6b-9c10-0a1000000018",
+      "region": "bhuj",
+      "hazard": "earthquake",
+      "channel": "sms",
+      "details": "Ghar padi gayu chhe. Ame char jan andar chhiye. Madad karo.",
+      "people": 4,
+      "priority": "critical"
+     }
+    },
+    {
+     "later": true,
+     "grade": 3,
+     "facts": [
+      [
+       "Missing",
+       "6"
+      ],
+      [
+       "Road",
+       "Rubble, on foot"
+      ]
+     ],
+     "blocked": true,
+     "report": {
+      "clientReportId": "5b1f0c3e-7d42-4a6b-9c10-0a1000000019",
+      "region": "bhuj",
+      "hazard": "earthquake",
+      "channel": "voice",
+      "details": "Two houses in the potters' lane collapsed. Six people are not answering.",
+      "people": 6,
+      "priority": "critical",
+      "landmark": "Potters' lane",
+      "point": {
+       "lat": 23.2583,
+       "lng": 69.6671
+      }
+     }
+    },
+    {
+     "later": true,
+     "grade": 1,
+     "facts": [
+      [
+       "Missing",
+       "None"
+      ],
+      [
+       "Road",
+       "Open"
+      ]
+     ],
+     "report": {
+      "clientReportId": "5b1f0c3e-7d42-4a6b-9c10-0a100000001a",
+      "region": "bhuj",
+      "hazard": "earthquake",
+      "channel": "app",
+      "details": "Small cracks in our house. Two of us want to know if it is safe to go back in.",
+      "people": 2,
+      "priority": "standard",
+      "landmark": "Hillside colony",
+      "point": {
+       "lat": 23.2418,
+       "lng": 69.6718
+      }
+     }
+    }
+   ],
+   "crews": [
+    {
+     "name": "Search 1",
+     "kind": "team",
+     "equipment": "ground",
+     "capacity": 8,
+     "point": {
+      "lat": 23.24594,
+      "lng": 69.67126
+     }
+    },
+    {
+     "name": "Search 3",
+     "kind": "team",
+     "equipment": "ground",
+     "capacity": 6,
+     "point": {
+      "lat": 23.25009,
+      "lng": 69.67076
+     }
+    },
+    {
+     "name": "Search 6",
+     "kind": "team",
+     "equipment": "ground",
+     "capacity": 10,
+     "point": {
+      "lat": 23.24099,
+      "lng": 69.66723
+     }
+    },
+    {
+     "name": "Search 8",
+     "kind": "team",
+     "equipment": "ground",
+     "capacity": 6,
+     "point": {
+      "lat": 23.24981,
+      "lng": 69.65969
+     }
+    }
+   ],
+   "places": [
+    {
+     "id": "bg1",
+     "kind": "ground",
+     "name": "Jubilee Ground",
+     "capacity": 1500,
+     "taken": 220,
+     "point": {
+      "lat": 23.24099,
+      "lng": 69.66723
+     }
+    },
+    {
+     "id": "bg2",
+     "kind": "ground",
+     "name": "Khengarji Park",
+     "capacity": 500,
+     "taken": 140,
+     "point": {
+      "lat": 23.24981,
+      "lng": 69.65969
+     }
+    },
+    {
+     "id": "bg3",
+     "kind": "ground",
+     "name": "V D High School Ground",
+     "capacity": 800,
+     "taken": 95,
+     "point": {
+      "lat": 23.24594,
+      "lng": 69.67126
+     }
+    }
+   ],
+   "closures": [
+    {
+     "id": "bhuj-closed-0",
+     "name": "Station Road",
+     "why": "Wall across the road",
+     "point": {
+      "lat": 23.2557,
+      "lng": 69.6741
+     }
+    },
+    {
+     "id": "bhuj-closed-1",
+     "name": "Old market lane",
+     "why": "Rubble",
+     "point": {
+      "lat": 23.2529,
+      "lng": 69.6702
+     }
+    }
+   ],
+   "quakes": [
+    {
+     "id": "bq1",
+     "name": "Practice earthquake",
+     "magnitude": 6.1,
+     "depthKm": 16,
+     "point": {
+      "lat": 23.2702,
+      "lng": 69.7011
+     }
+    }
+   ],
+   "kavach": "bhu"
+  }
+ }
+}
