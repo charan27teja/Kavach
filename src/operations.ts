@@ -1,5 +1,8 @@
 import express from "express";
 import { exerciseApi } from "./exercise-api.ts";
+import { commandApi } from "./command-api.ts";
+import { commandDatabase, decisionActor, SqliteIncidents } from "./shared/sqlite-incidents.ts";
+import { region } from "./shared/contracts.ts";
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import type { Share } from "./shared.ts";
@@ -90,6 +93,8 @@ export type Case = Omit<z.infer<typeof report>, "via" | "city"> & {
 };
 type Stop = { caseId: string; seats: number; departed?: boolean; via?: Point[] };
 type Unit = Omit<z.infer<typeof unit>, "password"> & {
+  region?: string;
+  equipment?: "ladder" | "ground" | "boat";
   id: string;
   auth: string;
   point: Point;
@@ -148,13 +153,19 @@ function check(ok: unknown, message: string, status = 409): asserts ok {
 }
 
 // Single server, serialized synchronous mutations. Persist before making any write visible.
-export function operations(options: { file: string; exercise?: boolean; adminKey?: string; localSetup?: boolean; ai?: AiGateway | null; reader?: AiGateway | null; voice?: { key: string; get?: typeof fetch } | null; random?: () => number; showcase?: { phoneOrigin: string | null }; remoteAdmin?: boolean; shared?: Share }) {
+export function operations(options: { file: string; exercise?: boolean; commandFile?: string; adminKey?: string; localSetup?: boolean; ai?: AiGateway | null; reader?: AiGateway | null; voice?: { key: string; get?: typeof fetch } | null; random?: () => number; showcase?: { phoneOrigin: string | null }; remoteAdmin?: boolean; shared?: Share }) {
+  if (options.commandFile && (!options.exercise || options.shared || options.adminKey || options.remoteAdmin || options.voice || options.ai || options.reader))
+    throw Error("Command storage is for isolated exercises only.");
   if (options.exercise && (options.file !== ":memory:" || options.showcase))
     throw Error("Exercise routes require a separate in-memory desk.");
   const showcase = options.showcase;
   if (showcase && (options.file !== ":memory:" || options.adminKey || options.localSetup))
     throw Error("The showcase requires a separate memory database without production credentials.");
-  const db = new DatabaseSync(options.file);
+  const db = options.commandFile ? commandDatabase(options.commandFile) : new DatabaseSync(options.file);
+  if (!options.commandFile && db.prepare("PRAGMA application_id").get()?.application_id === 0x4b564348) {
+    db.close();
+    throw Error("Exercise data cannot be used for operations.");
+  }
   db.exec("CREATE TABLE IF NOT EXISTS rescue (id INTEGER PRIMARY KEY, snapshot TEXT NOT NULL)");
   const row = db.prepare("SELECT snapshot FROM rescue WHERE id=1").get();
   let state: State = row
@@ -236,6 +247,10 @@ export function operations(options: { file: string; exercise?: boolean; adminKey
     express.static(fileURLToPath(new URL("../node_modules/maplibre-gl/dist/", import.meta.url))),
   );
   const shell = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  if (options.commandFile) {
+    app.get(["/", "/admin", "/command"], (_req,res) =>
+      res.sendFile(fileURLToPath(new URL("../public/command.html", import.meta.url))));
+  }
   for (const [role, title] of [
     ["resident", "Flood assistance"],
     ["operator", "Crew operations"],
@@ -331,7 +346,17 @@ export function operations(options: { file: string; exercise?: boolean; adminKey
   });
 
   if (options.exercise) {
-    api.use("/v1", exerciseApi(home.id, id => state.units.some(u => u.city === home.id && u.id === id)));
+    const crew = (id: string) => state.units.find(u => u.city === home.id && u.id === id);
+    const store = options.commandFile ? new SqliteIncidents(db,crew) : undefined;
+    if (store) {
+      api.use((req,res,next) => {
+        if (!/^\/(access|login|logout|desk|units|command|v1)(\/|$)/.test(req.path))
+          return res.status(404).json({error:"Unavailable in the command exercise."});
+        decisionActor.run(res.locals.staff ? res.locals.token : res.locals.owner, next);
+      });
+      api.use("/command", commandApi(store,home.id,()=>state));
+    }
+    api.use("/v1", exerciseApi(home.id, id => !!crew(id), store));
   }
   function staff(res: express.Response, admin = false): Role {
     const role = res.locals.staff as Role | undefined;
@@ -835,7 +860,9 @@ export function operations(options: { file: string; exercise?: boolean; adminKey
   api.post("/units", (req, res) => {
     const { city } = staff(res, true);
     check(!showcase, "Use the dedicated phone crew for this simulation.", 403);
-    const b = unit.parse(req.body);
+    const b = options.commandFile ? unit.extend({
+      region, equipment:z.enum(["ladder","boat","ground"])
+    }).refine(x => (x.kind === "boat") === (x.equipment === "boat")).parse(req.body) : unit.parse(req.body);
     change("Administrator", city, (d) => {
       check(
         !d.units.some((u) => u.name.toLowerCase() === b.name.toLowerCase()),

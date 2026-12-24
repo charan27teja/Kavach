@@ -7,6 +7,7 @@
     "node": ">=24"
   },
   "scripts": {
+    "command": "node src/command.ts",
     "exercise": "node src/exercise.ts",
     "test:contracts": "node --test tests/exercise.test.ts",
     "preview": "npm start",
