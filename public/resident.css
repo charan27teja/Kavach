@@ -1,4 +1,6 @@
 /* Resident panel follows the JalKavach map and assistance layout. */
+#connection {font-size:13px;line-height:1.45;font-weight:620;color:#096550;background:#e9f8f2;border-radius:10px;padding:9px 12px}
+#connection.attention {color:#80440c;background:#fff2d8}
 #top .end {align-items:center}
 #top a {text-decoration:none}
 .emergency {display:flex;align-items:center;gap:8px;color:#ae3219;font-weight:720;padding:0 15px;min-height:42px;border-radius:12px;background:#fff3ed;white-space:nowrap}

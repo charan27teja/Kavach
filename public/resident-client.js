@@ -6,7 +6,7 @@ const headers = { "x-session-id": session, "content-type": "application/json" };
 export async function request(path, body) {
   const response = await fetch("/api/" + path, {
     headers, method: body ? "POST" : "GET", body: body && JSON.stringify(body),
-    signal: AbortSignal.timeout(15000),
+    signal: AbortSignal.timeout(15000), cache: "no-store",
   });
   if (response.ok) return response.json();
   const data = await response.json().catch(() => ({}));
@@ -36,17 +36,26 @@ function saved(mode, operation) {
 }
 export const pending = async () => (await saved("readonly", store => store.getAll())).filter(row => row.session === session);
 export const discard = id => saved("readwrite", store => store.delete(id));
-export async function deliver(payload) {
+export async function deliver(payload, replay = false) {
   const id = payload.report.clientReportId;
-  let stored = true;
-  try { await saved("readwrite", store => store.put({ id, session, payload })); }
-  catch { stored = false; }
+  let stored = replay;
+  if (!replay) {
+    try {
+      await saved("readwrite", store => store.put({ id, session, payload }));
+      stored = true;
+    } catch { /* Still try direct delivery. */ }
+  }
+  if (!navigator.onLine && stored) return null;
   let receipt;
   try {
     receipt = await request("v1/resident/reports", payload);
     if (receipt.report?.clientReportId !== id) throw Error();
   } catch (error) {
     if (error.status >= 400 && error.status < 500 && ![408, 429].includes(error.status)) {
+      if (replay) {
+        await saved("readwrite", store => store.put({ id, session, payload, failed: error.message }));
+        return false;
+      }
       if (stored) await discard(id);
       throw error;
     }
