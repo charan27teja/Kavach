@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" fill="none">
+  <defs>
+    <linearGradient id="avenue" x2="0" y2="1">
+      <stop stop-color="#5b6470"/>
+      <stop offset="1" stop-color="#474f5b"/>
+    </linearGradient>
+    <g id="ashoka">
+      <path fill="#3f5f44" d="M-2 0v-22q-15-2-8-25 0-16 10-41 9 20 10 40 8 24-8 26V0Z"/>
+      <path fill="#5d7a52" d="M0-88q4 27-3 43l4-3q-2 14-9 21-9-8-2-24l-3 2q2-16 13-39Z"/>
+    </g>
+    <g id="neem">
+      <path fill="#354f3f" d="M-5 0q4-19 1-35l-26-22 15 6 13 9 3-28 4 30 29-19L6-33Q4-13 9 0Z"/>
+      <path fill="#3f5f44" d="M-49-57q-11-15 6-25 4-16 23-16 18-22 39-6 21-4 28 17 25 8 14 27-6 11-22 9-10 14-30 4-14 7-27-3-23 10-31-7Z"/>
+      <path fill="#5d7a52" d="M-49-57q-14-16 5-27 6-16 24-14 16-23 39-6 20-4 27 16-21-9-31 4-19-6-26 10-15-5-23 8-10-1-15 9Z"/>
+      <path fill="#829960" d="M-44-84q5-16 24-14 17-24 39-6-14-2-21 9-13-3-20 7-12-4-22 4Z"/>
+    </g>
+    <g id="lamp">
+      <path fill="#374b4b" d="M-6 0v-4h2v-10l2-3 1-45-4-5h10l-4 5 1 45 2 3v10h2v4Z"/>
+      <path fill="#fff1c9" d="M-4-67q-7-7-2-13H6q5 6-2 13Z"/>
+      <path fill="#374b4b" d="M-9-79v-2l7-4 2-5 2 5 7 4v2ZM-6-69H6v3H-6Z"/>
+      <path fill="#92a08c" d="M-2-15h2v10h-2zM-1-61h1v40h-1z"/>
+    </g>
+  </defs>
+
+  <circle cx="401" cy="129" r="100" fill="#ffcc83"/>
+  <circle cx="401" cy="129" r="91" fill="#ffbb68"/>
+  <path stroke="#fff" stroke-linecap="round" stroke-width="5" d="M407 77h123m-44-11h41M99 82h121m-62-13h40M26 126h82m374 3h46"/>
+  <path fill="#fff" d="M60 93q7-14 24-10 21-43 53-6 15-3 26 16zm381-5q12-12 30-9 18-23 40-3 19-4 28 12zM16 139q13-16 32-11 20-18 43 11Z"/>
+  <path stroke="#865e54" stroke-width="3.4" stroke-linecap="round" d="M166 112q10-3 15 5 6-9 15-8m5 23q6-2 12 5 3-9 12-9M494 34q10-2 14 6 6-11 18-9M545 56q6-1 11 5 3-8 13-7"/>
+
+  <!-- Hazy rooflines -->
+  <path fill="#f3d3bd" d="M0 153h50v19h25v-14h26v22h47v-14h31v18h18v-25h31v12h13v-22h30v25h27v-8h43v7h28v-24h35v29h26v-19h37v16h19v-23h34v17h26v-10h39v-15h24v24h31v54H0Z"/>
+  <path fill="#dac3b4" d="M36 198v-36h18v-9h19v45zm145 5v-26h26v-10h9v-13h21v49zm245-5v-52l24-7v59zm74 4v-35h28v35zm83-6v-44h30v44Z"/>
+  <path fill="#e3b196" d="M0 176h31v9h28v-12h26v19h38v-8h52v14h24v-18h31v-6h25v19h116v-13h46v-10h23v17h17v-26h31v32h15v-15h30v10h33v-27h28v14h22v-19h24v65H0Z"/>
+
+  <!-- Garden and the sandstone forecourt -->
+  <path fill="#83966a" d="M0 221v-13q22-24 41-4 20-21 40 0 14-12 30 2 16-10 26 2 25-13 44-1 16-19 36-4 19-14 31 5h136q20-17 44-4 25-23 45 3 17-12 30-1 18-22 42-7 25-15 41 3 24-23 54-6v25Z"/>
+  <path fill="#9db27a" d="M0 216h640v65H0Z"/>
+  <path fill="#c6ce8e" d="M0 217h640v4H0zm34 11h140l-66 5H0zm606 4H467l33-5h140Z"/>
+  <path fill="#e4c298" d="M219 219h202l49 24H170Z"/>
+  <path fill="#f1d6b0" d="M202 228h236l23 11H179Z"/>
+  <use href="#neem" transform="translate(14 220) scale(.8 .92)"/>
+  <use href="#neem" transform="translate(624 224) scale(.78 1)"/>
+  <use href="#ashoka" transform="translate(53 230) scale(.92 1.15)"/>
+  <use href="#ashoka" transform="translate(68 230) scale(.66 .79)"/>
+  <use href="#ashoka" transform="translate(579 231) scale(.72 .87)"/>
+  <use href="#ashoka" transform="translate(596 226) scale(.98 1.18)"/>
+  <path fill="#5d7a52" d="M0 202q18-17 38 7 17-17 32 6 19-10 32 7 24-13 43 6H0zm640-2q-21-16-40 8-16-11-31 8-17-8-28 6-23-14-46 6h145Z"/>
+  <path fill="#3f5f44" d="M0 214q21-20 43 6 17-12 32 7 23-7 44 7L0 244zm640 0q-24-15-42 7-21-11-37 7-14-9-36 6l115 10Z"/>
+  <path fill="#758c5a" d="M0 244l119-10 34 3L0 253zm640 0-115-10-35 3 150 16Z"/>
+  <use href="#lamp" transform="translate(189 231) scale(.68)"/>
+  <use href="#lamp" transform="translate(451 231) scale(.68)"/>
+
+  <!-- Sweeping kerbs and the cross-town avenue -->
+  <path fill="url(#avenue)" d="M0 269q126-11 170-29h300q44 18 170 29v131H0Z"/>
+  <path fill="#758c5a" d="M80 245h12l34 3H88zm433-2h12l49 5h-50Z"/>
+  <use href="#lamp" transform="translate(86 245) scale(1.08)"/>
+  <use href="#lamp" transform="translate(519 243) scale(1.08)"/>
+  <path fill="#bcae9d" d="M0 267q125-11 170-27h300q45 16 170 27v9q-142-16-174-29H174Q142 260 0 276Z"/>
+  <path fill="#f1e6da" d="M0 262q126-10 166-24h308q40 14 166 24v6q-132-13-170-26H170Q132 255 0 268Z"/>
+  <path fill="#404956" d="M0 276q140-15 174-29h292q34 14 174 29v6q-142-18-175-32H175Q142 264 0 282Z"/>
+  <path fill="#d4d5ce" d="M0 302h57l-6 4H0zm132 0h89l-2 4h-93zm153 0h84l1 4h-86zm148 0h88l5 4h-90zm162 0h45v4h-39Z"/>
+  <path fill="#f1e6da" d="M16 367h138l-9 7H2zm238 0h132l2 7H252zm232 0h138l14 7H495Z"/>
+</svg>

@@ -22,7 +22,7 @@ export function pendingSOS(items: Iterable<Incident>, now: number, policy: Escal
   const rows: SOS[] = [];
   for (const item of items) {
     const { priority, hazard, region } = item.report;
-    if (item.status !== "delivered" || priority === "standard") continue;
+    if (item.resident?.withdrawnAt || item.status !== "delivered" || priority === "standard") continue;
     const waited = now - Date.parse(item.receivedAt);
     const target = waited >= policy.commandMs ? "command" : waited >= policy.backupMs ? "backup" : "duty";
     rows.push({ incidentId: item.id, revision: item.revision, receivedAt: item.receivedAt, target, priority, region, hazard });

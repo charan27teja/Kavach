@@ -43,7 +43,9 @@ export function exerciseApi(desk: string, unitExists: (id: string) => boolean,
     const { region, hazard } = filters.parse(req.query);
     const matches = (r: { region: string; hazard: string }) =>
       (!region || r.region === region) && (!hazard || r.hazard === hazard);
-    const items = Array.from(store.list(), entry => entry.incident).filter(i => matches(i.report));
+    const witnesses = new Set(store.links?.().map(link => link.witness));
+    const items = Array.from(store.list(), entry => entry.incident)
+      .filter(i => !witnesses.has(i.id) && matches(i.report));
     res.json({ exercise: true, sos: pendingSOS(items, clock(), policy), alerts: alerts.list().filter(matches) });
   });
   router.post("/reports", (req, res) => {

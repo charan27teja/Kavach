@@ -43,7 +43,7 @@ export interface IncidentEvent {
   status: IncidentStatus;
   at: string;
   actor: "resident" | "admin" | "operator";
-  action: "submit" | UpdateInput["command"]["action"];
+  action: "submit" | "locate" | "remind" | "withdraw" | "link" | UpdateInput["command"]["action"];
   unitId: string | null;
   // Random per-login reference, removed from resident and crew responses.
   decisionBy?: string;
@@ -51,6 +51,11 @@ export interface IncidentEvent {
   accessBlocked: boolean;
 }
 export interface Incident {
+  /** Optional practice-only follow-up. The originally submitted report is immutable. */
+  resident?: {
+    grade: number; phone?: string; recording?: boolean; addedPoint?: Point;
+    remindedAt?: string; withdrawnAt?: string;
+  };
   id: string;
   exercise: true;
   report: ReportInput;

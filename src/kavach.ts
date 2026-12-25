@@ -1,0 +1,101 @@
+// The Kavach practice desk. It opens without a passphrase, but only in a browser on this computer,
+// and only over the separate exercise database. Nothing here can reach a real rescue desk.
+import express from "express";
+import { createHmac, randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { z } from "zod";
+import { operations } from "./operations.ts";
+import { region, reportInput } from "./shared/contracts.ts";
+// The page and the server make the same practice scene from the same file, so it is never sent between them.
+// @ts-expect-error Browser code has no type file.
+import { cityOf } from "../public/command-cities.js";
+// @ts-expect-error Browser code has no type file.
+import { shields } from "../public/hazards.js";
+// @ts-expect-error Browser code has no type file.
+import { scene } from "../public/practice.js";
+
+const crew = z.object({ name: z.string(), kind: z.enum(["boat", "team"]), equipment: z.enum(["boat", "ladder", "ground"]), capacity: z.int(), point: z.object({ lat: z.number(), lng: z.number() }) });
+const practice = z.object({ crews: crew.array(), reports: z.object({ later: z.boolean().optional(), report: reportInput }).array() });
+const file = (name: string) => JSON.parse(readFileSync(new URL("../public/kavach/" + name, import.meta.url), "utf8"));
+const places = file("places.json"), written = file("practice.json").cities;
+
+const ask = z.strictObject({ crew: z.string().max(100).optional() });
+const fill = z.strictObject({ city: region.refine((id) => cityOf(id), "There is no desk for this city."), kavach: z.enum(shields as [string, ...string[]]), next: z.boolean().optional() });
+
+export function kavach(options: { file: string; key: string }) {
+  mkdirSync(dirname(options.file), { recursive: true });
+  if (!existsSync(options.key)) writeFileSync(options.key, randomBytes(32).toString("hex"), { mode: 0o600 });
+  const key = readFileSync(options.key, "utf8").trim();
+  const secret = (use: string) => createHmac("sha256", key).update(use).digest("hex");
+  const desk = operations({ file: ":memory:", exercise: true, localSetup: true, commandFile: options.file });
+  const app = express();
+  app.locals = desk.locals;
+  let officer = "";
+
+  // Calls the desk the way a browser does, so its own checks still decide.
+  async function call(req: express.Request, path: string, body?: unknown, token = "", session = secret("desk")) {
+    const response = await fetch("http://127.0.0.1:" + req.socket.localPort + "/api/" + path, {
+      method: body ? "POST" : "GET", body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(9000),
+      headers: { "content-type": "application/json", "x-session-id": session, ...(token ? { authorization: "Bearer " + token } : {}) },
+    });
+    const data = await response.json() as any;
+    if (!response.ok) throw Object.assign(Error(data.error ?? "The practice desk did not answer."), { status: response.status });
+    return data;
+  }
+  async function officerToken(req: express.Request) {
+    if (officer && await call(req, "command", undefined, officer).then(() => true, () => false)) return officer;
+    const { setup } = await call(req, "access");
+    return officer = (await call(req, "login", { role: "admin", password: secret("officer"), ...(setup ? { setup } : {}) })).token as string;
+  }
+
+  const local = ["127.0.0.1", "::1", "::ffff:127.0.0.1"];
+  app.use("/api/practice", express.json({ limit: "2kb" }), (req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    const origin = req.get("origin");
+    const here = local.includes(req.socket.remoteAddress ?? "") && ["localhost", "127.0.0.1"].includes(req.hostname) && !req.get("x-forwarded-for");
+    if (!here || (origin && origin !== "http://" + req.get("host"))) return res.status(403).json({ error: "The practice desk opens only on this computer." });
+    if (!/^[a-f0-9]{32,64}$/.test(req.get("x-session-id") ?? "")) return res.status(400).json({ error: "Open a new browser session." });
+    if (req.method !== "POST" || !req.is("application/json")) return res.status(405).json({ error: "Use a JSON request." });
+    next();
+  });
+  /** Signs this browser in as the officer, or as one of the made-up crews. */
+  app.post("/api/practice/open", async (req, res) => {
+    const { crew: name } = ask.parse(req.body);
+    if (!name) return void res.json({ token: await officerToken(req) });
+    const desk = await call(req, "command", undefined, await officerToken(req));
+    if (!desk.units.some((u: any) => u.name === name)) return void res.status(404).json({ error: "That is not a practice crew." });
+    res.json(await call(req, "login", { role: "operator", name, password: secret("crew:" + name) }));
+  });
+  /** Puts the made-up crews and first reports of one city and Kavach on the desk, or lets its next report come in. */
+  let line = Promise.resolve();
+  app.post("/api/practice/fill", async (req, res) => {
+    // One at a time, so two open windows never put the same crew on the desk twice.
+    const before = line;
+    let done = () => {};
+    line = new Promise((free) => (done = free));
+    await before;
+    try { await put(req, res); } finally { done(); }
+  });
+  async function put(req: express.Request, res: express.Response) {
+    const { city, kavach: key, next } = fill.parse(req.body), token = await officerToken(req), { crews, reports } = practice.parse(scene(cityOf(city), key, places, written));
+    const state = await call(req, "command", undefined, token);
+    const names = new Set(state.units.map((u: any) => u.name)), known = new Set(state.incidents.map((i: any) => i.report.clientReportId));
+    const waiting = () => reports.filter((r) => !known.has(r.report.clientReportId));
+    if (!next) for (const c of crews) if (!names.has(c.name)) await call(req, "units", { ...c, region: city, password: secret("crew:" + c.name) }, token);
+    for (const { report } of next ? waiting().slice(0, 1) : waiting().filter((r) => !r.later)) { await call(req, "v1/reports", report, token, secret("resident")); known.add(report.clientReportId); }
+    res.json({ left: waiting().length });
+  }
+  app.use("/api/practice", ((error, _req, res, _next) => {
+    res.status(error instanceof z.ZodError ? 400 : error.status ?? 500).json({ error: error instanceof z.ZodError ? "Check the request." : error.message });
+  }) as express.ErrorRequestHandler);
+  app.use(desk);
+  return app;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const port = Number(process.env.PORT ?? 3215);
+  kavach({ file: "var/kavach-exercise.sqlite", key: "var/kavach-exercise.key" })
+    .listen(port, "127.0.0.1", () => console.log("Kavach practice desk: http://127.0.0.1:" + port + "/admin"));
+}

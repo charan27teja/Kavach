@@ -12,6 +12,8 @@ The [flood app guide](JALKAVACH.md) covers the original app, configuration and d
 
 ## Start developing
 
+See the [Hyderabad 3D map guide](docs/hyderabad-map.md) for the ten-area comparison, coverage, height estimates and instructions for the local demo.
+
 Use Node.js 24.22+ and npm from the repository root.
 
 ```sh

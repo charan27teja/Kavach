@@ -3,6 +3,10 @@ import express from "express";
 import { SqliteIncidentStore } from "./shared/sqlite-incident-store.ts";
 import type { AlertFeed, Escalation } from "./shared/alerts.ts";
 import { exerciseApi } from "./exercise-api.ts";
+import { commandApi } from "./command-api.ts";
+import { residentApi } from "./resident-api.ts";
+import { commandDatabase, decisionActor, SqliteIncidents } from "./shared/sqlite-incidents.ts";
+import { region } from "./shared/contracts.ts";
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import type { Share } from "./shared.ts";
@@ -95,6 +99,8 @@ export type Case = Omit<z.infer<typeof report>, "via" | "city"> & {
 };
 type Stop = { caseId: string; seats: number; departed?: boolean; via?: Point[] };
 type Unit = Omit<z.infer<typeof unit>, "password"> & {
+  region?: string;
+  equipment?: "ladder" | "ground" | "boat";
   id: string;
   auth: string;
   point: Point;
@@ -153,13 +159,19 @@ function check(ok: unknown, message: string, status = 409): asserts ok {
 }
 
 // Single server, serialized synchronous mutations. Persist before making any write visible.
-export function operations(options: { file: string; exercise?: boolean; environment?: (region: string) => object | null; alerts?: AlertFeed; escalation?: Escalation; adminKey?: string; localSetup?: boolean; ai?: AiGateway | null; reader?: AiGateway | null; voice?: { key: string; get?: typeof fetch } | null; random?: () => number; showcase?: { phoneOrigin: string | null }; remoteAdmin?: boolean; shared?: Share }) {
+export function operations(options: { file: string; exercise?: boolean; commandFile?: string; environment?: (region: string) => object | null; alerts?: AlertFeed; escalation?: Escalation; adminKey?: string; localSetup?: boolean; ai?: AiGateway | null; reader?: AiGateway | null; voice?: { key: string; get?: typeof fetch } | null; random?: () => number; showcase?: { phoneOrigin: string | null }; remoteAdmin?: boolean; shared?: Share }) {
+  if (options.commandFile && (!options.exercise || options.shared || options.adminKey || options.remoteAdmin || options.voice || options.ai || options.reader))
+    throw Error("Command storage is for isolated exercises only.");
   if (options.exercise && (options.file !== ":memory:" || options.showcase || options.shared))
     throw Error("Exercise routes require a separate in-memory desk.");
   const showcase = options.showcase;
   if (showcase && (options.file !== ":memory:" || options.adminKey || options.localSetup))
     throw Error("The showcase requires a separate memory database without production credentials.");
-  const db = new DatabaseSync(options.file);
+  const db = options.commandFile ? commandDatabase(options.commandFile) : new DatabaseSync(options.file);
+  if (!options.commandFile && db.prepare("PRAGMA application_id").get()?.application_id === 0x4b564348) {
+    db.close();
+    throw Error("Exercise data cannot be used for operations.");
+  }
   db.exec("CREATE TABLE IF NOT EXISTS rescue (id INTEGER PRIMARY KEY, snapshot TEXT NOT NULL)");
   const row = db.prepare("SELECT snapshot FROM rescue WHERE id=1").get();
   let state: State = row
@@ -243,6 +255,12 @@ export function operations(options: { file: string; exercise?: boolean; environm
   if (options.exercise) app.get("/exercise", (_req, res) =>
     res.sendFile(fileURLToPath(new URL("../public/exercise.html", import.meta.url))));
   const shell = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  if (options.commandFile) {
+    app.get(["/resident", "/resident/"], (_req,res) =>
+      res.sendFile(fileURLToPath(new URL("../public/resident.html", import.meta.url))));
+    app.get(["/", "/admin", "/command"], (_req,res) =>
+      res.sendFile(fileURLToPath(new URL("../public/command.html", import.meta.url))));
+  }
   for (const [role, title] of [
     ["resident", "Disaster assistance"],
     ["operator", "Crew operations"],
@@ -265,6 +283,7 @@ export function operations(options: { file: string; exercise?: boolean; environm
   app.use(express.static(fileURLToPath(new URL("../public/", import.meta.url)), { dotfiles: "deny" }));
   const api = express.Router();
   app.use("/api", api);
+  if (options.commandFile) api.post("/v1/resident/reports", express.json({ limit: "3mb" }));
   api.use(express.json({ limit: "12kb" }));
   // Hosts that run several copies at once (Vercel) share one snapshot: each request starts from
   // the newest one and saves its changes before answering, so sign-ins and the scenario match.
@@ -337,8 +356,19 @@ export function operations(options: { file: string; exercise?: boolean; environm
     next();
   });
 
-  const incidents = options.exercise ? new SqliteIncidentStore(db) : null;
-  if (incidents) {
+  const incidents = options.exercise && !options.commandFile ? new SqliteIncidentStore(db) : null;
+  if (options.exercise) {
+    const crew = (id: string) => state.units.find(u => u.city === home.id && u.id === id);
+    const store = options.commandFile ? new SqliteIncidents(db,crew) : undefined;
+    if (store) {
+      api.use((req,res,next) => {
+        if (!/^\/(access|login|logout|desk|units|command|v1)(\/|$)/.test(req.path))
+          return res.status(404).json({error:"Unavailable in the command exercise."});
+        decisionActor.run(res.locals.staff ? res.locals.token : res.locals.owner, next);
+      });
+      api.use("/command", commandApi(store,home.id,()=>state));
+      api.use("/v1/resident", residentApi(store,home.id));
+    }
     if (options.environment) {
       const snapshot = options.environment;
       api.get("/v1/environment/:region", (req, res) => {
@@ -347,9 +377,10 @@ export function operations(options: { file: string; exercise?: boolean; environm
         res.json(result);
       });
     }
-    api.use("/v1", exerciseApi(home.id, id => state.units.some(u =>
-      u.city === home.id && u.id === id && !u.paused && !u.stops.length && !u.aboard.length && !u.demo),
-      incidents, options.alerts, options.escalation));
+    api.use("/v1", exerciseApi(home.id, id => {
+      const u = crew(id);
+      return !!u && !u.paused && !u.stops.length && !u.aboard.length && !u.demo;
+    }, store ?? incidents ?? undefined, options.alerts, options.escalation));
   }
   function staff(res: express.Response, admin = false): Role {
     const role = res.locals.staff as Role | undefined;
@@ -855,7 +886,9 @@ export function operations(options: { file: string; exercise?: boolean; environm
   api.post("/units", (req, res) => {
     const { city } = staff(res, true);
     check(!showcase, "Use the dedicated phone crew for this simulation.", 403);
-    const b = unit.parse(req.body);
+    const b = options.commandFile ? unit.extend({
+      region, equipment:z.enum(["ladder","boat","ground"])
+    }).refine(x => (x.kind === "boat") === (x.equipment === "boat")).parse(req.body) : unit.parse(req.body);
     change("Administrator", city, (d) => {
       check(
         !d.units.some((u) => u.name.toLowerCase() === b.name.toLowerCase()),
