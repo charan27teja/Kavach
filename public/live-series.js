@@ -1,10 +1,4 @@
 // Only provider samples enter this view. Missing values must survive as gaps.
-export const hazards = {
-  jal: { name: "Floods", color: "#1164be", path: "M3 7q3-3 6 0t6 0t6 0 M3 12q3-3 6 0t6 0t6 0 M3 17q3-3 6 0t6 0t6 0" },
-  bhu: { name: "Earthquakes", color: "#b14d19", path: "M2 12h5l2-5 3 13 3-17 2 9h5" },
-  cyclone: { name: "Cyclones", color: "#7051ba", path: "M18 2C4 2 3 18 12 18a6 6 0 1 0 0-12c9 0 8 16-6 16 M12 10a2 2 0 1 0 .01 0" },
-  landslide: { name: "Landslides", color: "#087768", path: "M2 19 10 5l5 8 2-4 5 10H2 M7 11l3 1 2-3" },
-};
 const hour = 3600000;
 export const metric = (v, unit) => Number.isFinite(v) ? v + " " + unit : "—";
 const point = grid => grid && ({ lat: grid.latitude, lng: grid.longitude });
@@ -40,11 +34,51 @@ export function series(snapshot) {
       value: metric(rain?.windKmh, "km/h"), label: "Current model wind", point: point(rain?.grid),
       times: rain?.times, values: rain?.windSeries, range: "Next 24 hours", points: storms?.points,
       map: "Wind grid · GDACS locations", note: "Local wind is a weather forecast. GDACS reports cyclones affecting India separately.",
-      bulletin: storms ? (storms.names.length ? storms.names.join(", ") : "No current India entries") : "India bulletin unavailable",
+      bulletinAt: storms?.at, bulletin: storms ? (storms.names.length ? storms.names.join(", ") : "No current India entries") : "India bulletin unavailable",
     },
     landslide: {
       ...rainfall, map: "Precipitation grid", note: "Rainfall is context only. No live ground movement or slope sensors are connected.",
       archive: snapshot?.landslideHistory,
     },
+  };
+}
+
+// Cancel both the timer and pending read on mode or city changes. Some clients
+// can finish parsing a response after abort, so also check the request identity.
+export function feedReader(read, render, hidden) {
+  let city, request, timer, feeds = series();
+  function stop() {
+    clearTimeout(timer);
+    request?.abort();
+    request = city = null;
+    feeds = series();
+  }
+  async function refresh() {
+    if (!city || hidden() || request) return;
+    clearTimeout(timer);
+    const current = request = new AbortController();
+    let snapshot;
+    try {
+      snapshot = await read(city.id, current.signal);
+    } catch { snapshot = null; }
+    if (request !== current) return;
+    request = null;
+    const next = series(snapshot);
+    const pending = Object.values(next).some(row => row.feed.status === "loading");
+    timer = setTimeout(refresh, pending ? 3000 : 60000);
+    if (JSON.stringify(next) !== JSON.stringify(feeds)) {
+      feeds = next;
+      render();
+    }
+  }
+  return {
+    get feeds() { return feeds; },
+    start(next) {
+      if (city === next) return;
+      stop();
+      city = next;
+      return refresh();
+    },
+    refresh, stop,
   };
 }

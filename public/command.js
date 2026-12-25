@@ -1,6 +1,7 @@
 import { h, mount, s } from "./dom.js";
 import { exerciseClient } from "./exercise-client.js";
 import { brand, calm, ease, face, gauge, icon, picture, ping, relist, wear } from "./command-art.js";
+import { commandMonitor } from "./command-monitor.js";
 import { watchPanel } from "./watch.js";
 import { kavachs as original, kit, layers, placeModel, priorities, sources, unfit } from "./hazards.js";
 import { cityOf } from "./command-cities.js";
@@ -32,6 +33,8 @@ const levels = Object.keys(priorities), LOST = 5 * 60000;
 const progress = { delivered: "To review", acknowledged: "Needs a crew", assigned: "Crew asked", accepted: "Crew coming", in_progress: "Crew on the way", rescued: "Everyone safe" };
 const tabs = { dashboard: ["Dashboard", "layers"], emergencies: ["Emergencies", "alarm"], messages: ["Messages", "sms"], fleet: ["Fleet", null], relief: ["Relief", "house"], activity: ["Activity", "log"] };
 
+let simulation = false, switching = false, modeEpoch = 0;
+const emptyDesk = () => ({ incidents: [], links: [], units: [] });
 let token = "", data, map, places = {}, written = {}, facts = new Map(), shield = "jal", kavach = kavachs.jal, city = null, tab = "dashboard", swapping = false;
 const wears = () => "jal";
 let selected = "", sending = null, scope = "open", level = "", ring = "", via = "", only = "", term = "", on = new Set(), page = null;
@@ -40,10 +43,24 @@ const declined = new Set(JSON.parse(sessionStorage.kavachDeclined || "[]")), lan
 
 // ---------- The desk's own connection ----------
 const session = sessionStorage.kavachSession ||= crypto.randomUUID().replaceAll("-", "");
+const monitor = commandMonitor({
+  render, getMap: () => map,
+  async read(id, signal) {
+    const response = await fetch("/api/v1/environment/" + id, {
+      headers: { "x-session-id": session }, cache: "no-store",
+      signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+    });
+    if (!response.ok) throw Error("Environmental data unavailable.");
+    return response.json();
+  },
+});
 async function request(path, body, again = true) {
+  if (!simulation && !switching) throw Error("Practice is off.");
+  const epoch = modeEpoch;
   const headers = { "x-session-id": session, "content-type": "application/json", ...(token ? { authorization: "Bearer " + token } : {}) };
   const response = await fetch("/api/" + path, { method: body ? "POST" : "GET", headers, signal: AbortSignal.timeout(12000), body: body ? JSON.stringify(body) : undefined });
   const result = await response.json();
+  if (epoch !== modeEpoch) throw Error("The desk changed mode.");
   if (response.ok) return result;
   if (response.status === 401 && again) { token = (await request("practice/open", {}, false)).token; return request(path, body, false); }
   throw Error(response.status === 409 && /stale/i.test(result.error) ? "This report changed a moment ago. Check it, then try again." : result.error || "That did not work. Try again.");
@@ -61,7 +78,7 @@ function say(text, bad = false, open) {
 }
 /** Runs one change, then shows the newest state whatever happened. */
 async function act(run, done) {
-  if (busy) return false;
+  if (!simulation || switching || busy) return false;
   if (offline) return say("Offline. Changes wait until the desk is back.", true), false;
   busy = true;
   try { await run(); if (done) say(done); return true; }
@@ -69,6 +86,7 @@ async function act(run, done) {
   finally { busy = false; await sync(); }
 }
 async function sync() {
+  if (!simulation || switching) return;
   const n = ++sequence;
   try {
     const next = await request("command");
@@ -410,7 +428,7 @@ function render() {
     return h("button", { type: "button", "aria-current": tab === id ? "page" : null, "aria-label": name + (urgent ? ", " + urgent + " without a crew" : ""), title: name, onclick: () => { const same = tab === id && !selected; if (tab !== id) { level = ring = via = term = ""; scope = "open"; } tab = id; selected = ""; sending = null; aim(false); setWide(false); render(); menu(false); if (!same) requestAnimationFrame(frame); } }, icon(sign ?? kit[kavach.crew].icon, 21), h("span", {}, name), urgent ? h("b", { title: "Reports without a crew" }, String(urgent)) : null); }));
   if (page?.key !== key) {
     const next = +key[0], forward = next === depth ? 0 : next > depth ? 1 : -1;
-    page = { key, ...(selected ? (sending ? sendPage() : casePage(selected)) : pages[tab]()) };
+    page = { key, ...(!simulation ? monitor.page(tab, tabs[tab][0]) : selected ? (sending ? sendPage() : casePage(selected)) : pages[tab]()) };
     box.replaceChildren(page.node);
     $("desk").scrollTop = 0;
     depth = next;
@@ -423,6 +441,11 @@ function render() {
   $("link").hidden = !offline;
   mount($("others"), JSON.stringify(desks.map((d) => [d.city.id, d.key, d.n, d.urgent])), () => desks.length ? [h("h2", {}, "Also open"), ...desks.slice(0, 4).map((d) => h("button", { type: "button", "data-kavach": d.key, onclick: () => (d.city === city ? swap(d.key) : void travel(d.city.id, d.key)) },
     h("img", { src: face(original[d.key] ? d.key : "bhu"), alt: "" }), h("span", {}, h("strong", {}, d.city.name), h("small", {}, kavachs[d.key].danger)), h("b", { class: d.urgent ? "hot" : "", title: "Open reports" }, String(d.n))))] : []);
+  if (!simulation) {
+    watches.update(city, shield, {}, monitor.feeds);
+    monitor.draw();
+    return;
+  }
   watches.update(city, shield, Object.fromEntries(shields.map(k => [k, data.incidents.filter(i =>
     i.report.region === city.id && i.report.hazard === kavachs[k].hazard && open(i) && !linked(i.id))
     .map(i => ({name: place(i), point: point(i), priority: i.report.priority}))])));
@@ -460,7 +483,7 @@ const another = (key = shield) => act(() => request("practice/fill", { city: cit
 
 // ---------- Map ----------
 function draw() {
-  if (!data || !city) return;
+  if (!data || !city || !simulation) return;
   if (tab === "dashboard") page?.live?.({ shield, kavach, crews: crews().map((u) => ({ u, name: short(u), job: task(u) })), cases: cases().filter(open), grade: (i) => known4(i).grade, places: scenes().places, trip: trip.get, there, lost: isLost, place, inspect, visit });
   if (!map || swapping) return;
   const scene = scenes(), shown = (key) => on.has(key), kinds = Object.entries(layers).filter(([k, l]) => l.kind && shown(k)).map(([, l]) => l.kind);
@@ -500,6 +523,7 @@ function tidy() {
 }
 function frame() {
   if (!map || !data) return;
+  if (!simulation) return monitor.frame();
   map.pad({ top: 62, bottom: 66 }); // markers stand up from their point, names hang below it
   const spots = [...cases().filter(open).map(point), ...crews().map((u) => task(u)?.lastPosition?.point ?? u.point)].filter(Boolean);
   if (spots.length < 2) return map.home();
@@ -511,10 +535,11 @@ function frame() {
 }
 function overlays() {
   const { map: m, layers: own } = kavach, menu = $("layers"), shut = (d) => { d.open = false; d.querySelector("summary").focus(); };
-  const items = [["heat", m.layer, m.icon], ["crews", kavach.fleet, kit[kavach.crew].icon], ...own.filter((k) => k !== "crews").map((k) => [k, layers[k].label, layers[k].icon])];
-  menu.replaceChildren(h("summary", {}, icon(m.icon, 21), m.name, icon("map-chevron", 16)), h("div", { class: "drop" }, items.map(([key, name, sign]) => h("button", { type: "button", "aria-pressed": String(on.has(key)), onclick: (e) => { on.has(key) ? on.delete(key) : on.add(key); e.currentTarget.setAttribute("aria-pressed", String(on.has(key))); $("legend").classList.toggle("nokey", !on.has("heat")); draw(); } }, icon(sign, 21), name, h("i", {}, icon("check", 14))))));
   $("region").replaceChildren(h("summary", { "aria-label": "Change city. Now " + city.name }, icon("map-city", 21), city.name, icon("map-chevron", 16)), h("div", { class: "drop cities" }));
   $("region").ontoggle = () => { if ($("region").open) { const list = finder({ plain: true, wears, current: city.id, open: (id) => { shut($("region")); void travel(id); } }); $("region").lastChild.replaceChildren(list.node); list.focus(); } };
+  if (!simulation) return;
+  const items = [["heat", m.layer, m.icon], ["crews", kavach.fleet, kit[kavach.crew].icon], ...own.filter((k) => k !== "crews").map((k) => [k, layers[k].label, layers[k].icon])];
+  menu.replaceChildren(h("summary", {}, icon(m.icon, 21), m.name, icon("map-chevron", 16)), h("div", { class: "drop" }, items.map(([key, name, sign]) => h("button", { type: "button", "aria-pressed": String(on.has(key)), onclick: (e) => { on.has(key) ? on.delete(key) : on.add(key); e.currentTarget.setAttribute("aria-pressed", String(on.has(key))); $("legend").classList.toggle("nokey", !on.has("heat")); draw(); } }, icon(sign, 21), name, h("i", {}, icon("check", 14))))));
   $("legend").replaceChildren(h("span", { class: "chip" }, icon("info", 15), "Simulated reports"), h("span", { class: "grade", role: "group", "aria-label": "Show one level on the map" }, levels.map((k) => h("button", { type: "button", "aria-pressed": "false", title: "Show only " + priorities[k].label, onclick: (e) => { only = only === k ? "" : k; for (const b of e.currentTarget.parentNode.children) b.setAttribute("aria-pressed", String(b === e.currentTarget && !!only)); draw(); } }, ping(k, 14), priorities[k].label))),
     h("span", { class: "key" },
       h("strong", {}, icon(m.icon, 19), m.key),
@@ -535,6 +560,7 @@ async function makeMap() {
 // ---------- Cities ----------
 /** Makes sure the desk holds the practice of this city and Kavach before anybody sees it. */
 async function prepare(id, key) {
+  if (!simulation && !switching) return;
   const there = cityOf(id);
   for (const k of shields) for (const r of scene(there, k, places, written).reports) facts.set(r.report.clientReportId, r);
   if (!data.incidents.some((i) => i.report.region === id && i.report.hazard === kavachs[key].hazard) || !data.units.some((u) => u.region === id && u.equipment === kavachs[key].crew)) {
@@ -545,7 +571,7 @@ async function prepare(id, key) {
 }
 /** Changes the Kavach of the open city. The map stays where it is; everything on it changes sides. */
 async function swap(key) {
-  if (!city || !kavachs[key] || key === shield || swapping) return;
+  if (!city || !kavachs[key] || key === shield || swapping || switching) return;
   swapping = true;
   aim(false);
   const before = shield, from = performance.now(), body = document.body;
@@ -567,7 +593,7 @@ let drill;
 /** While a desk is open its next practice report comes in, and later one for the Kavach that often follows. */
 function rehearse() {
   clearTimeout(drill);
-  const [at, key] = [city, shield], still = () => city === at && shield === key && !document.hidden;
+  const [at, key] = [city, shield], still = () => simulation && city === at && shield === key && !document.hidden;
   drill = setTimeout(() => {
     if (still() && left() > 1) void another();
     drill = setTimeout(() => { const next = kavachs[key].follows; if (still() && next !== "agni" && kavachs[next] && !data.incidents.some((i) => i.report.region === at.id && i.report.hazard === kavachs[next].hazard)) void another(next); }, 45000);
@@ -581,11 +607,20 @@ function enter(id, key) {
   kavach = kavachs[key];
 
   sessionStorage.kavachCity = id;
-  $("liveLink").href = "/admin?city=" + id + "&hazard=" + key;
+  if (!simulation) monitor.select(city, key);
+  $("simulation").setAttribute("aria-checked", String(simulation));
+  $("again").hidden = !simulation;
+  document.body.dataset.mode = simulation ? "simulation" : "live";
+  fitMap.setAttribute("aria-label", simulation ? "Fit reports and crews" : "Fit monitoring area");
+  const url = new URL(location.href);
+  url.searchParams.delete("practice");
+  url.searchParams.set("city", id);
+  url.searchParams.set("hazard", key);
+  history.replaceState(null, "", url);
   document.body.dataset.kavach = key;
   document.body.dataset.view = "desk";
   document.body.dataset.city = id;
-  document.title = kavach.danger + " · " + city.name + " | Kavach";
+  document.title = (simulation ? "Simulation · " : "") + kavach.danger + " · " + city.name + " | Kavach";
   document.querySelector("link[rel=icon]").href = face(original[key] ? key : "bhu");
   $("directory").replaceChildren();
   $("workspace").textContent = city.name + " · " + kavach.danger;
@@ -595,11 +630,10 @@ function enter(id, key) {
   overlays();
   if (moved) { map?.setCity({ center: city.center, radiusKm: 45, name: city.name }); map?.home(true); }
   render();
-  frame();
-  rehearse();
+  if (simulation) { frame(); rehearse(); }
   if (moved && !sessionStorage.kavachMenu) { sessionStorage.kavachMenu = "seen"; menu(true); closing = setTimeout(() => menu(false), 1900); } // once, so everybody sees where the menu lives
 }
-async function travel(id, key = wears(id)) {
+async function travel(id, key = shield) {
   if (document.body.dataset.view === "desk" && city?.id === id) return swap(key);
   const next = cityOf(id);
   const art = original[key] ? key : "bhu";
@@ -609,6 +643,7 @@ function choose() {
   aim(false);
   clearTimeout(drill);
   watches.leave();
+  monitor.stop();
   delete sessionStorage.kavachCity;
   document.body.dataset.view = "directory";
   document.title = "Kavach control room";
@@ -631,7 +666,17 @@ $("top").prepend(brand());
 const watches = watchPanel({
   request, say,
   switchTo: async key => {
-    if (swapping || busy || !city) return false;
+    if (swapping || switching || busy || !city) return false;
+    if (!simulation) {
+      setWide(false);
+      menu(false);
+      if (key === shield) {
+        tab = "dashboard";
+        render();
+        frame();
+      }
+      $("desk").scrollTop = 0;
+    }
     if (key !== shield) await swap(key);
     return shield === key;
   },
@@ -682,11 +727,12 @@ function setWide(wide) {
   fullMap.setAttribute("aria-label", wide ? "Exit full map" : "Full map");
   fullMap.replaceChildren(icon(wide ? "map-collapse" : "map-expand", 22));
 }
+const fitMap = mapTool("map-fit", "Fit monitoring area", frame);
 $("mapTools").append(
   fullMap,
   mapTool("map-plus", "Zoom in", () => map?.zoom(1)),
   mapTool("map-minus", "Zoom out", () => map?.zoom(-1)),
-  mapTool("map-fit", "Fit reports and crews", frame),
+  fitMap,
 );
 $("atlas").querySelector(".credits summary").replaceChildren(icon("map-info", 21));
 $("picking").append("Tap the place on the map", button("soft", null, "Cancel", () => { aim(false); render(); }));
@@ -699,26 +745,76 @@ document.addEventListener("keydown", (e) => {
 
 const params = new URLSearchParams(location.search);
 const saved = cityOf(params.get("city")) || cityOf(sessionStorage.kavachCity) || cityOf("hyderabad");
-const first = shields.includes(params.get("hazard")) ? params.get("hazard") : wears(saved.id);
+const first = ["jal","bhu","cyclone","landslide"].includes(params.get("hazard")) ? params.get("hazard") : wears(saved.id);
 const artwork = original[first] ? first : "bhu";
 async function connect() {
-  const file = (name) => fetch("/kavach/" + name).then((r) => r.json());
-  [places, written] = await Promise.all([file("places.json"), file("practice.json").then((f) => f.cities)]);
-  token = (await request("practice/open", {})).token;
-  data = await request("command");
-  known = new Set(data.incidents.map((i) => i.id));
-  await Promise.all([openMap(), prepare(saved.id, first)]);
+  data = emptyDesk();
+  await openMap();
   enter(saved.id, first);
 }
 
+// Keep a single desk and map. Only explicit opt-in opens the practice database.
+$("simulation").onclick = async () => {
+  if (busy || swapping || switching || !city) return;
+  const next = !simulation, id = city.id;
+  const hazard = shield === "agni" ? "jal" : shield;
+  switching = true;
+  $("simulation").disabled = $("citiesButton").disabled = true;
+  $("stage").inert = true;
+  $("simulation").setAttribute("aria-busy", "true");
+  modeEpoch++;
+  sequence++;
+  clearTimeout(drill);
+  monitor.stop();
+  watches.leave();
+  menu(false);
+  aim(false);
+  setWide(false);
+  for (const d of menus()) d.open = false;
+  $("toast").hidden = true;
+  $("toast").replaceChildren();
+  if (simulation) {
+    map?.pins([]);
+    if (heat && !map?.danger?.([], shield === "jal" ? "bhu" : "jal", [])) map?.heat([], "off");
+  }
+  try {
+    if (next) {
+      const file = name => fetch("/kavach/" + name, {signal: AbortSignal.timeout(12000)}).then(r => r.json());
+      [places, written] = await Promise.all([file("places.json"), file("practice.json").then(f => f.cities)]);
+      token = (await request("practice/open", {})).token;
+      data = await request("command");
+      await prepare(id, hazard);
+    }
+    simulation = next;
+  } catch (error) {
+    simulation = false;
+    say("Simulation could not start. " + error.message, true);
+  } finally {
+    if (!simulation) {
+      data = emptyDesk();
+      token = "";
+      known = null;
+      landed.clear();
+      facts.clear();
+    }
+    offline = switching = false;
+    $("stage").inert = false;
+    $("simulation").disabled = $("citiesButton").disabled = false;
+    $("simulation").removeAttribute("aria-busy");
+    enter(id, hazard);
+  }
+};
+
 await load({ tale: kavachs[first].tale.slice(0, 2).map((m) => [artwork, m]), ready: connect, text: "Opening the control room…", last: artwork, target: $("top").querySelector(".brand") });
 if (data) void openMap();
-setInterval(() => { if (data && city && !document.hidden && !busy) void sync(); }, 3000);
+setInterval(() => { if (simulation && !switching && data && city && !document.hidden && !busy) void sync(); }, 3000);
 /** The made-up crews of the city on screen take their next step. */
 setInterval(async () => {
-  if (!data || !city || !map || document.hidden || offline) return;
+  if (!simulation || switching || !data || !city || !map || document.hidden || offline) return;
+  const epoch = modeEpoch;
   const at = city, ours = new Set(shields.flatMap((k) => scene(at, k, places, written).crews.map((c) => c.name)));
   for (const i of data.incidents.filter((x) => x.report.region === at.id && open(x) && x.unitId)) { // also those of a Kavach that is not on screen
+    if (epoch !== modeEpoch) break;
     const u = data.units.find((x) => x.id === i.unitId);
     if (!u || !ours.has(u.name)) continue;
     const move = nextMove(i, u, i.status === "assigned" ? null : trip(i, u, map.streets), known4(i).blocked);

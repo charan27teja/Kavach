@@ -258,10 +258,8 @@ export function operations(options: { file: string; exercise?: boolean; commandF
   if (options.commandFile) {
     app.get(["/resident", "/resident/"], (_req,res) =>
       res.sendFile(fileURLToPath(new URL("../public/resident.html", import.meta.url))));
-    app.get(["/", "/admin", "/command"], (req,res) => {
-      const page = req.query.practice === "1" ? "command.html" : "live.html";
-      res.sendFile(fileURLToPath(new URL("../public/" + page, import.meta.url)));
-    });
+    app.get(["/", "/admin", "/command"], (_req,res) =>
+      res.sendFile(fileURLToPath(new URL("../public/command.html", import.meta.url))));
   }
   for (const [role, title] of [
     ["resident", "Disaster assistance"],

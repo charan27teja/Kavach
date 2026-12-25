@@ -28,7 +28,7 @@ Read the [API guide](docs/shared-api.md), [shared types](src/shared/contracts.ts
 
 ## Open the Kavach control room
 
-Run `node src/kavach.ts` and open [the control room](http://127.0.0.1:3215/admin). Select a city and open Floods, Earthquakes, Cyclones or Landslides for a full map and time series. The [monitoring guide](docs/monitoring.md) explains data coverage and gaps. Choose **Practice desk** for simulated incidents, thresholds and rescue exercises.
+Run `node src/kavach.ts` and open [the control room](http://127.0.0.1:3215/admin). Select a city and open Floods, Earthquakes, Cyclones or Landslides for a full map and time series. The [monitoring guide](docs/monitoring.md) explains data coverage and gaps. The header switch defaults to **Live**. Turn on **Simulation** for fictional incidents, thresholds and rescue exercises on the same map.
 
 ## Monitor public environmental data
 

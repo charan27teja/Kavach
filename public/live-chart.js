@@ -20,7 +20,7 @@ export function chart(row, mini = false) {
   const x = i => left + step * (i + (bars ? 0.5 : 0));
   const peak = Math.max(...values.filter(Number.isFinite)), maximum = peak || 1;
   const y = v => floor - (floor - top) * v / maximum;
-  const svg = s("svg", { viewBox: "0 0 " + W + " " + H, class: "trace", role: "img",
+  const svg = s("svg", { viewBox: "0 0 " + W + " " + H, class: "trace", role: "img", preserveAspectRatio: mini ? "none" : "xMidYMid meet",
     "aria-label": row.title + " · " + row.range + " · peak " + metric(peak, unit) });
   if (!mini) {
     for (const ratio of unit === "events" ? [0, 1] : [0, .5, 1]) {

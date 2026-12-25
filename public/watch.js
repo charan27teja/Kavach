@@ -1,4 +1,5 @@
 import { h, s } from "./dom.js";
+import { chart, stamp } from "./live-chart.js";
 import { icon } from "./command-art.js";
 
 const colors = { jal: "#0872cd", bhu: "#8554ca", cyclone: "#078579", landslide: "#b86920" };
@@ -70,7 +71,7 @@ export function watchPanel({ request, say, switchTo, locate, reports }) {
   toggle.setAttribute("aria-expanded","false");
   root.before(toggle);
   let city, active, lists, detail, snapshot, stale = false, version = "", pending, epoch = 0;
-  let replayBox;
+  let replayBox, feeds;
   function replayView() {
     if (replayBox) return replayBox;
     const box = el("replay");
@@ -79,6 +80,7 @@ export function watchPanel({ request, say, switchTo, locate, reports }) {
       launch.disabled = true;
       try {
         const {frames} = await request("command/replay/hyderabad");
+        if (replayBox !== box) return;
         let index = 0, gate = 0;
         function draw() {
           const frame = frames[index];
@@ -104,7 +106,7 @@ export function watchPanel({ request, say, switchTo, locate, reports }) {
             action("return-watch",()=>box.replaceChildren(launch),"Close replay"));
         }
         draw();
-      } catch(error) { say(error.message,true); }
+      } catch(error) { if (replayBox === box) say(error.message,true); }
       finally { launch.disabled = false; }
     },"Replay September 2025", icon("next",15));
     box.append(launch);
@@ -114,13 +116,17 @@ export function watchPanel({ request, say, switchTo, locate, reports }) {
   async function show(key) {
     const before = city;
     if (!await switchTo(key) || city !== before) return;
+    if (feeds) {
+      if (root.classList.contains("unfold")) toggle.click();
+      return;
+    }
     detail = key;
     paint();
     root.scrollTop = 0;
   }
   function back() { detail = null; paint(); root.scrollTop = 0; }
   async function load() {
-    if (!city || pending || document.hidden) return;
+    if (feeds || !city || pending || document.hidden) return;
     const ticket = ++epoch;
     pending = true;
     try {
@@ -136,10 +142,12 @@ export function watchPanel({ request, say, switchTo, locate, reports }) {
     finally { if (ticket === epoch) { pending = false; paint(); } }
   }
   async function ack(t) {
+    const before = city;
+    if (!before || feeds) return;
     try {
-      await request("command/watch/"+city.id+"/ack",{id:t.alert.id});
-      await load();
-    } catch (error) { say(error.message,true); await load(); }
+      await request("command/watch/"+before.id+"/ack",{id:t.alert.id});
+    } catch (error) { if (before === city && !feeds) say(error.message,true); }
+    if (before === city && !feeds) await load();
   }
   function card(t) {
     const count = lists[t.key].length;
@@ -168,12 +176,35 @@ export function watchPanel({ request, say, switchTo, locate, reports }) {
       t.key === "jal" && city.id === "hyderabad" && replayView(),
       context(t,snapshot.context,snapshot.history,snapshot.context?.storms));
   }
+  function liveCard(key, row) {
+    const name = {jal:"Flood", bhu:"Earthquake", cyclone:"Cyclone", landslide:"Landslide"}[key];
+    const level = {fresh:"Fresh", loading:"Loading", unavailable:"Unavailable", cached:"Cached"}[row.feed.status];
+    const b = action("watch-card", () => show(key), title({key, name, level}), chart(row, true),
+      el("reading", h("b",{},row.value), icon("next",14)),
+      h("small",{},row.label),
+      h("small",{},key === "cyclone" ? "GDACS · " + row.bulletin :
+        key === "landslide" ? "Rain only · No slope feed" : row.source),
+      row.feed.received && h("small",{}, "Received " + stamp(row.feed.received)));
+    b.style.setProperty("--ink",colors[key]);
+    b.setAttribute("aria-current",String(active === key));
+    return b;
+  }
   function paint() {
     if (!city) return;
-    const next = JSON.stringify([city.id,active,detail,snapshot,lists,stale]);
+    const next = JSON.stringify([city.id,active,detail,snapshot,lists,stale,feeds]);
     if (next === version) return;
     version = next;
     const focused = root.contains(document.activeElement) ? [...root.querySelectorAll("button")].indexOf(document.activeElement) : -1;
+    if (feeds) {
+      const rows = Object.entries(feeds);
+      const fresh = rows.every(([, row]) => row.feed.status === "fresh") && feeds.cyclone.bulletinAt;
+      toggle.classList.remove("hot");
+      root.replaceChildren(el("watch-head", h("h2",{},"Monitoring"),
+        h("span",{class:fresh?"pulse":"paused"},fresh?"Live":rows.every(([,r])=>r.feed.status==="loading")?"Connecting":"Check feeds")),
+        ...rows.map(([key,row]) => liveCard(key,row)), el("watch-foot","Reference only · No automatic warnings"));
+      if (focused >= 0) root.querySelectorAll("button")[focused]?.focus({preventScroll:true});
+      return;
+    }
     const tracks = snapshot?.tracks ?? [], current = tracks.find(t=>t.key===detail);
     const warnings = tracks.filter(t=>t.alert && !t.acknowledged);
     toggle.classList.toggle("hot",warnings.length > 0);
@@ -190,13 +221,21 @@ export function watchPanel({ request, say, switchTo, locate, reports }) {
   setInterval(load,5000);
   document.addEventListener("visibilitychange",load);
   return {
-    leave(){ epoch++; pending=false; city=null; replayBox=null; snapshot=detail=null; version=""; root.replaceChildren(); },
-    update(next,key,rows) {
-      const moved = city !== next;
+    leave(){
+      epoch++;
+      pending=false;
+      city=feeds=replayBox=snapshot=detail=null;
+      version="";
+      toggle.classList.remove("hot");
+      if (root.classList.contains("unfold")) toggle.click();
+      root.replaceChildren();
+    },
+    update(next,key,rows,liveFeeds) {
+      const moved = city !== next || !!feeds !== !!liveFeeds;
       if (moved) { this.leave(); stale=false; city=next; }
       if (active !== key) detail=null;
-      active=key; lists=rows; paint();
-      if (moved) void load();
+      feeds=liveFeeds; active=key; lists=rows; paint();
+      if (moved && !feeds) void load();
     }
   };
 }

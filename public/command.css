@@ -36,7 +36,6 @@ small{font-size:13px}
 h1{font-size:25px;font-weight:760;letter-spacing:-.04em;line-height:1.12}
 h2{font-size:16px;font-weight:700;letter-spacing:-.015em}
 
-#liveLink{color:var(--deep);font-weight:680;font-size:14px;white-space:nowrap}
 /* Buttons */
 .go,.soft{min-height:46px;padding:0 18px;border-radius:12px;font-weight:680;display:inline-flex;align-items:center;justify-content:center;gap:9px;transition:background .2s,transform .25s var(--ease)}
 .go{background:var(--hue);color:#fff}

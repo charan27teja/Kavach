@@ -3,16 +3,45 @@ import assert from "node:assert/strict";
 import { operations } from "../src/operations.ts";
 import { listen } from "./helpers/app.ts";
 // @ts-expect-error Shared browser view model.
-import { series } from "../public/live-series.js";
+import { series, feedReader } from "../public/live-series.js";
 
 test("monitoring is the default command page and exercises are explicit", async t => {
   const app = operations({ file: ":memory:", exercise: true, commandFile: ":memory:" });
   t.after(() => app.locals.close());
   const base = await listen(app);
   const page = async (path:string) => (await fetch(base + path)).text();
-  assert.match(await page("/admin"), /src="\/live.js"/);
-  assert.doesNotMatch(await page("/admin?hazard=jal"), /src="\/command.js"/);
-  assert.match(await page("/admin?practice=1&hazard=cyclone"), /src="\/command.js"/);
+  const desk = await page("/admin");
+  assert.match(desk, /src="\/command\.js"/);
+  assert.match(desk, /data-mode="live"/);
+  assert.match(desk, /role="switch" aria-label="Simulation" aria-checked="false"/);
+  for (const url of ["/", "/command", "/admin?hazard=jal", "/admin?practice=1&hazard=cyclone"])
+    assert.equal(await page(url), desk);
+  assert.equal((await fetch(base + "/live.html")).status, 404);
+});
+
+test("changing mode cancels pending feeds and discards late readings", async t => {
+  const pending: { id: string; signal: AbortSignal; resolve:(snapshot: object) => void }[] = [];
+  let renders = 0;
+  const reader = feedReader((id: string, signal: AbortSignal) =>
+    new Promise<object>(resolve => pending.push({id, signal, resolve})), () => renders++, () => false);
+  t.after(() => reader.stop());
+  const city = { id: "hyderabad" };
+  const first = reader.start(city);
+  reader.start(city);
+  assert.equal(pending.length, 1);
+  reader.stop();
+  assert.ok(pending[0].signal.aborted);
+  await reader.refresh();
+  assert.equal(pending.length, 1);
+  const second = reader.start({ id: "guwahati" });
+  pending[1].resolve({landslideHistory: 6});
+  await second;
+  pending[0].resolve({landslideHistory: 25});
+  await first;
+  assert.equal(renders, 1);
+  assert.equal(reader.feeds.landslide.archive, 6);
+  reader.stop();
+  assert.equal(reader.feeds.landslide.archive, undefined);
 });
 
 test("no exercise signal can fill a missing provider or imply zero events", () => {
