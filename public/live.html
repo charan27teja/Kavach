@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Kavach control room</title>
+  <link rel="icon" href="/kavach/marks/kavach.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/vendor/maplibre/maplibre-gl.css">
+  <link rel="stylesheet" href="/city.css">
+  <link rel="stylesheet" href="/command.css">
+  <link rel="stylesheet" href="/live.css">
+  <script type="module" src="/live.js"></script>
+</head>
+<body class="monitor" data-schools="off">
+  <header class="mast">
+    <a id="overview"><img src="/kavach/marks/kavach.svg" width="32" height="35" alt="">Kavach</a>
+    <select id="location" aria-label="Monitoring city"></select>
+    <span id="connection" role="status">Connecting…</span>
+    <a id="practice">Practice desk ↗</a>
+  </header>
+  <div class="page-title">
+    <div><a id="back">← All hazards</a><h1 id="heading">Control room</h1></div>
+    <div id="summary"></div>
+  </div>
+  <main id="monitor">
+    <section id="atlas" aria-label="Monitoring map">
+      <div id="map"></div>
+      <div id="mapCaption"></div>
+      <div class="map-buttons">
+        <button id="closer" aria-label="Zoom in">+</button>
+        <button id="farther" aria-label="Zoom out">−</button>
+        <button id="resetView" aria-label="Reset map" title="Reset map">⌖</button>
+      </div>
+      <details class="credits">
+        <summary aria-label="Map information">i</summary>
+        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors, OpenMapTiles, OpenFreeMap</a>
+        <a href="/LICENSES.txt" target="_blank" rel="noopener">Overture, Google Open Buildings, Microsoft, ESA WorldCover, Copernicus</a>
+      </details>
+    </section>
+    <section id="signals" aria-label="Monitoring data"></section>
+  </main>
+  <footer class="sources">
+    <span>For reference only · No automatic warnings or dispatch</span>
+    <span><a href="https://open-meteo.com/">Open-Meteo</a> · <a href="https://global-flood.emergency.copernicus.eu/">GloFAS</a> ·
+    <a href="https://earthquake.usgs.gov/earthquakes/map/">USGS</a> · <a href="https://www.gdacs.org/">GDACS</a></span>
+  </footer>
+</body>
+</html>

@@ -44,10 +44,11 @@ test("Hyderabad replay has deterministic, separately labelled scenarios",()=>{
 test("only current Indian tropical cyclones appear and cached results expire",async()=>{
   let clock=0;
   const features=[["true","IND","A"],["false","IND","B"],["true","BRA","C"]].map(([iscurrent,iso3,eventname])=>
-    ({properties:{eventtype:"TC",iscurrent,iso3,eventname}}));
+    ({geometry:{type:"Point", coordinates:[88.5,16]}, properties:{eventtype:"TC",iscurrent,iso3,eventname}}));
   const feed=cycloneMonitor(async()=>Response.json({features}),()=>clock);
   await feed.refresh();
   assert.deepEqual(feed.snapshot()?.names,["A"]);
+  assert.deepEqual(feed.snapshot()?.points,[{name:"A",lat:16,lng:88.5}]);
   clock=1800000;
   assert.equal(feed.snapshot(),null);
 });

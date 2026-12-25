@@ -581,6 +581,7 @@ function enter(id, key) {
   kavach = kavachs[key];
 
   sessionStorage.kavachCity = id;
+  $("liveLink").href = "/admin?city=" + id + "&hazard=" + key;
   document.body.dataset.kavach = key;
   document.body.dataset.view = "desk";
   document.body.dataset.city = id;
@@ -696,7 +697,10 @@ document.addEventListener("keydown", (e) => {
   if (list) { list.open = false; list.querySelector("summary").focus(); } else if (document.body.classList.contains("menu")) { menu(false); $("handle").focus(); } else if (sending?.picking) { aim(false); render(); } else if (sending) { sending = null; render(); } else if (selected) back(); else setWide(false);
 });
 
-const saved = cityOf(sessionStorage.kavachCity) || cityOf("hyderabad"), first = wears(saved.id);
+const params = new URLSearchParams(location.search);
+const saved = cityOf(params.get("city")) || cityOf(sessionStorage.kavachCity) || cityOf("hyderabad");
+const first = shields.includes(params.get("hazard")) ? params.get("hazard") : wears(saved.id);
+const artwork = original[first] ? first : "bhu";
 async function connect() {
   const file = (name) => fetch("/kavach/" + name).then((r) => r.json());
   [places, written] = await Promise.all([file("places.json"), file("practice.json").then((f) => f.cities)]);
@@ -707,7 +711,7 @@ async function connect() {
   enter(saved.id, first);
 }
 
-await load({ tale: kavachs[first].tale.slice(0, 2).map((m) => [first, m]), ready: connect, text: "Opening the control room…", last: first ?? "kavach", target: $("top").querySelector(".brand") });
+await load({ tale: kavachs[first].tale.slice(0, 2).map((m) => [artwork, m]), ready: connect, text: "Opening the control room…", last: artwork, target: $("top").querySelector(".brand") });
 if (data) void openMap();
 setInterval(() => { if (data && city && !document.hidden && !busy) void sync(); }, 3000);
 /** The made-up crews of the city on screen take their next step. */

@@ -12,7 +12,7 @@ import { operations } from "./operations.ts";
 import { region, reportInput } from "./shared/contracts.ts";
 // The page and the server make the same practice scene from the same file, so it is never sent between them.
 // @ts-expect-error Browser code has no type file.
-import { cityOf } from "../public/command-cities.js";
+import { cities, cityOf } from "../public/command-cities.js";
 // @ts-expect-error Browser code has no type file.
 import { shields } from "../public/hazards.js";
 // @ts-expect-error Browser code has no type file.
@@ -31,7 +31,14 @@ export function kavach(options: { file: string; key: string; environment?: Retur
   if (!existsSync(options.key)) writeFileSync(options.key, randomBytes(32).toString("hex"), { mode: 0o600 });
   const key = readFileSync(options.key, "utf8").trim();
   const secret = (use: string) => createHmac("sha256", key).update(use).digest("hex");
-  const desk = operations({ file: ":memory:", exercise: true, localSetup: true, commandFile: options.file, environment: options.environment && (region => ({...options.environment?.snapshot(region), storms: options.storms?.snapshot()})) });
+  const history = JSON.parse(readFileSync(new URL("../data/landslide-history.json", import.meta.url), "utf8")).counts;
+  const desk = operations({
+    file: ":memory:", exercise: true, localSetup: true, commandFile: options.file,
+    environment: options.environment && (region => {
+      const snapshot = options.environment?.snapshot(region);
+      return snapshot ? { ...snapshot, storms: options.storms?.snapshot(), landslideHistory: history[region] } : null;
+    }),
+  });
   const app = express();
   app.locals = desk.locals;
   let officer = "";
@@ -98,10 +105,11 @@ export function kavach(options: { file: string; key: string; environment?: Retur
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT ?? 3215);
-  const environment = environmentMonitor();
+  const locations = cities.map(({ id, center }: { id: string; center: { lat: number; lng: number } }) => ({ id, ...center }));
+  const environment = environmentMonitor(fetch, Date.now, locations);
   const storms = cycloneMonitor();
   storms.start();
   environment.start();
   kavach({ environment, storms, file: "var/kavach-exercise.sqlite", key: "var/kavach-exercise.key" })
-    .listen(port, "127.0.0.1", () => console.log("Kavach practice desk: http://127.0.0.1:" + port + "/admin")).on("close", () => { environment.stop(); storms.stop(); });
+    .listen(port, "127.0.0.1", () => console.log("Kavach control room: http://127.0.0.1:" + port + "/admin")).on("close", () => { environment.stop(); storms.stop(); });
 }
