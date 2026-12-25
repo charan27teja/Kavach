@@ -1,3 +1,4 @@
+import { createLiveGateway } from "./ai/gateway.ts";
 import { readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { operations } from "./operations.ts";
@@ -34,7 +35,10 @@ if (endpoint && provider && /^https:\/\//i.test(endpoint)) {
   }
   void refresh();
 }
-const app = operations({ file: ":memory:", exercise: true, environment: monitor?.snapshot, alerts, localSetup: true, voice: key ? { key } : null });
+// The exercise reader is opt-in and only receives officer-selected fictional text.
+if (key && config.KAVACH_TEXT_REVIEW === "true") process.env.GEMINI_API_KEY = key;
+const reader = key && config.KAVACH_TEXT_REVIEW === "true" ? createLiveGateway() : null;
+const app = operations({ exerciseReader: reader, file: ":memory:", exercise: true, environment: monitor?.snapshot, alerts, localSetup: true, voice: key ? { key } : null });
 const port = Number(process.env.PORT ?? (monitor ? 3102 : 3100));
 app.listen(port, "127.0.0.1", () => {
   monitor?.start();

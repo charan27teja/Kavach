@@ -63,11 +63,24 @@ function show(id, cards, empty) {
   el(id).replaceChildren(...(cards.length ? cards : [h("small", {}, empty)]));
 }
 function card(item, target) {
+  const review = h("p", {role:"status"});
+  const read = h("button", {type:"button",onclick:async()=>{
+    const sharePracticeText = confirm("Send this fictional report text to Gemini if configured? Cancel for local review. Never send personal information.");
+    read.disabled = true;
+    review.textContent = "Reviewing…";
+    try {
+      const result = await desk.request("v1/incidents/"+item.id+"/reading",{revision:item.revision,sharePracticeText});
+      review.textContent = [result.by === "gemini" ? "Gemini" : "Local review",result.language,result.english,
+        result.place,result.people && result.people+" reported",result.priority,...result.doubts].filter(Boolean).join(" · ");
+    } catch { review.textContent = "Review unavailable. The original report is still saved."; }
+    finally { read.disabled = false; }
+  }},"Review report");
   const r = item.report;
   return h("article", {}, h("strong", {}, hazardName(r.hazard) + " · " + r.region),
     h("p", {}, r.details), h("p", {}, r.landmark || "Location unconfirmed"),
     h("small", {}, [item.id.slice(0, 8), r.channel, r.priority, target || item.status,
       r.people === null ? "Unknown count" : r.people + " needing help"].join(" · ")),
+    read, review,
     item.status === "delivered" && h("div", {}, h("button", { onclick: async e => {
       e.currentTarget.disabled = true;
       try { await desk.update(item, { action: "acknowledge" }); }

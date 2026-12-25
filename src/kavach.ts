@@ -1,5 +1,7 @@
 // The Kavach practice desk. It opens without a passphrase, but only in a browser on this computer,
 // and only over the separate exercise database. Nothing here can reach a real rescue desk.
+import { cycloneMonitor } from "./cyclones.ts";
+import { environmentMonitor } from "./environment.ts";
 import express from "express";
 import { createHmac, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -22,14 +24,14 @@ const file = (name: string) => JSON.parse(readFileSync(new URL("../public/kavach
 const places = file("places.json"), written = file("practice.json").cities;
 
 const ask = z.strictObject({ crew: z.string().max(100).optional() });
-const fill = z.strictObject({ city: region.refine((id) => cityOf(id), "There is no desk for this city."), kavach: z.enum(shields as [string, ...string[]]), next: z.boolean().optional() });
+const fill = z.strictObject({ city: region.refine((id) => cityOf(id), "There is no desk for this city."), kavach: z.enum(["cyclone", "landslide", ...shields]), next: z.boolean().optional() });
 
-export function kavach(options: { file: string; key: string }) {
+export function kavach(options: { file: string; key: string; environment?: ReturnType<typeof environmentMonitor>; storms?: ReturnType<typeof cycloneMonitor> }) {
   mkdirSync(dirname(options.file), { recursive: true });
   if (!existsSync(options.key)) writeFileSync(options.key, randomBytes(32).toString("hex"), { mode: 0o600 });
   const key = readFileSync(options.key, "utf8").trim();
   const secret = (use: string) => createHmac("sha256", key).update(use).digest("hex");
-  const desk = operations({ file: ":memory:", exercise: true, localSetup: true, commandFile: options.file });
+  const desk = operations({ file: ":memory:", exercise: true, localSetup: true, commandFile: options.file, environment: options.environment && (region => ({...options.environment?.snapshot(region), storms: options.storms?.snapshot()})) });
   const app = express();
   app.locals = desk.locals;
   let officer = "";
@@ -96,6 +98,10 @@ export function kavach(options: { file: string; key: string }) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT ?? 3215);
-  kavach({ file: "var/kavach-exercise.sqlite", key: "var/kavach-exercise.key" })
-    .listen(port, "127.0.0.1", () => console.log("Kavach practice desk: http://127.0.0.1:" + port + "/admin"));
+  const environment = environmentMonitor();
+  const storms = cycloneMonitor();
+  storms.start();
+  environment.start();
+  kavach({ environment, storms, file: "var/kavach-exercise.sqlite", key: "var/kavach-exercise.key" })
+    .listen(port, "127.0.0.1", () => console.log("Kavach practice desk: http://127.0.0.1:" + port + "/admin")).on("close", () => { environment.stop(); storms.stop(); });
 }

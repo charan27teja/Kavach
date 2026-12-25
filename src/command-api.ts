@@ -1,3 +1,4 @@
+import { watchRoutes } from "./watch.ts";
 import express from "express";
 import { z } from "zod";
 import { createHash, randomUUID } from "node:crypto";
@@ -8,7 +9,7 @@ import type { SqliteIncidents } from "./shared/sqlite-incidents.ts";
 
 const link = z.strictObject({ parent:z.uuid(), revision:z.int().positive(), witness:z.uuid(), otherRevision:z.int().positive() });
 
-export function commandApi(store: SqliteIncidents, desk: string, state: () => State) {
+export function commandApi(store: SqliteIncidents, desk: string, state: () => State, environment?: (region: string) => object | null) {
   const router = express.Router();
   const [fire,flood,quake] = reportInput.array().parse(JSON.parse(
     readFileSync(new URL("../data/exercise-reports.json",import.meta.url),"utf8")));
@@ -27,6 +28,7 @@ export function commandApi(store: SqliteIncidents, desk: string, state: () => St
       return res.status(who ? 403 : 401).json({error:"Sign in as the exercise administrator."});
     next();
   });
+  watchRoutes(router, store.db, environment);
   const version = () => createHash("sha256").update(JSON.stringify(
     store.db.prepare("SELECT id,revision FROM incidents ORDER BY id").all())).digest("hex");
   router.get("/", (_req,res) => {

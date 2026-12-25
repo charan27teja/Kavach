@@ -72,6 +72,20 @@ const memo = new Map();
 /** Reports, crews, places and closed roads for one city under one Kavach. `file` is /kavach/places.json, `written` the scenes made by hand. */
 export function scene(city, key, file, written) {
   const id = city.id + ":" + key;
+  if ((key === "cyclone" || key === "landslide") && !memo.has(id)) {
+    // Reuse the city's ground team roster and neighbourhood coordinates, never its quake reports.
+    const base = scene(city, "bhu", file, written);
+    const descriptions = key === "cyclone"
+      ? ["Strong winds have damaged the roof. People are stranded.", "Trees across the road. Access is blocked.", "Windows broken by wind. Need assistance."]
+      : ["Debris has trapped residents near the slope.", "Mud has blocked the access road.", "New cracks reported along the slope."];
+    const reports = file[city.id].hoods.slice(0, 5).map(([landmark, lat, lng], n) => ({
+      grade: [4, 3, 2, 2, 1][n], facts: [], later: n > 2,
+      report: { clientReportId: uuid(id + n), region: city.id, hazard: key, channel: "app",
+        priority: n === 0 ? "critical" : n === 1 ? "urgent" : "standard", people: n + 2,
+        details: descriptions[n % 3], landmark, point: { lat, lng } },
+    }));
+    memo.set(id, { crews: base.crews, places: base.places, reports, quakes: [], closures: [] });
+  }
   if (!memo.has(id)) memo.set(id, make(city, key, file[city.id], written[city.id]?.kavach === key ? written[city.id] : null));
   return memo.get(id);
 }

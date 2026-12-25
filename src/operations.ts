@@ -159,8 +159,8 @@ function check(ok: unknown, message: string, status = 409): asserts ok {
 }
 
 // Single server, serialized synchronous mutations. Persist before making any write visible.
-export function operations(options: { file: string; exercise?: boolean; commandFile?: string; environment?: (region: string) => object | null; alerts?: AlertFeed; escalation?: Escalation; adminKey?: string; localSetup?: boolean; ai?: AiGateway | null; reader?: AiGateway | null; voice?: { key: string; get?: typeof fetch } | null; random?: () => number; showcase?: { phoneOrigin: string | null }; remoteAdmin?: boolean; shared?: Share }) {
-  if (options.commandFile && (!options.exercise || options.shared || options.adminKey || options.remoteAdmin || options.voice || options.ai || options.reader))
+export function operations(options: { file: string; exercise?: boolean; commandFile?: string; environment?: (region: string) => object | null; alerts?: AlertFeed; escalation?: Escalation; adminKey?: string; localSetup?: boolean; ai?: AiGateway | null; reader?: AiGateway | null; exerciseReader?: AiGateway | null; voice?: { key: string; get?: typeof fetch } | null; random?: () => number; showcase?: { phoneOrigin: string | null }; remoteAdmin?: boolean; shared?: Share }) {
+  if (options.commandFile && (!options.exercise || options.shared || options.adminKey || options.remoteAdmin || options.voice || options.ai || options.reader || options.exerciseReader))
     throw Error("Command storage is for isolated exercises only.");
   if (options.exercise && (options.file !== ":memory:" || options.showcase || options.shared))
     throw Error("Exercise routes require a separate in-memory desk.");
@@ -366,7 +366,7 @@ export function operations(options: { file: string; exercise?: boolean; commandF
           return res.status(404).json({error:"Unavailable in the command exercise."});
         decisionActor.run(res.locals.staff ? res.locals.token : res.locals.owner, next);
       });
-      api.use("/command", commandApi(store,home.id,()=>state));
+      api.use("/command", commandApi(store,home.id,()=>state,options.environment));
       api.use("/v1/resident", residentApi(store,home.id));
     }
     if (options.environment) {
@@ -380,7 +380,7 @@ export function operations(options: { file: string; exercise?: boolean; commandF
     api.use("/v1", exerciseApi(home.id, id => {
       const u = crew(id);
       return !!u && !u.paused && !u.stops.length && !u.aboard.length && !u.demo;
-    }, store ?? incidents ?? undefined, options.alerts, options.escalation));
+    }, store ?? incidents ?? undefined, options.alerts, options.escalation, Date.now, options.exerciseReader ?? null));
   }
   function staff(res: express.Response, admin = false): Role {
     const role = res.locals.staff as Role | undefined;

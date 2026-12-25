@@ -222,3 +222,21 @@ test("a voice attachment is saved once and only available to its resident and de
   assert.equal((await fetch(url, { headers: { ...other, authorization: auth } })).status, 200);
   assert.equal((await api("v1/resident/reports", { ...payload, audio: { ...payload.audio, data:"YWJj" } })).status,409);
 });
+
+test("monitoring is officer-only and all four cards open hazard-specific reports",async()=>{
+  assert.equal((await api("command/watch/hyderabad")).status,401);
+  const auth = {authorization:"Bearer "+(await api("practice/open",{})).data.token};
+  assert.equal((await api("command/watch/unknown",undefined,auth)).status,404);
+  const {data}=await api("command/watch/hyderabad",undefined,auth);
+  assert.equal(data.history,4);
+  assert.deepEqual(data.tracks.map((t:any)=>t.key),["jal","bhu","cyclone","landslide"]);
+  for(const kavach of ["jal","bhu","cyclone","landslide"]) {
+    const response=await api("practice/fill",{city:"hyderabad",kavach},auth);
+    assert.equal(response.status,200,JSON.stringify(response.data));
+  }
+  const desk=(await api("command",undefined,auth)).data;
+  for(const hazard of ["flood","earthquake","cyclone","landslide"]) {
+    assert.ok(desk.incidents.some((i:any)=>i.report.region==="hyderabad" && i.report.hazard===hazard),hazard);
+  }
+  assert.equal((await api("command/replay/hyderabad",undefined,auth)).data.frames.length,4);
+});

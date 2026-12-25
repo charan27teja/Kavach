@@ -1,7 +1,8 @@
 import { h, mount, s } from "./dom.js";
 import { exerciseClient } from "./exercise-client.js";
 import { brand, calm, ease, face, gauge, icon, picture, ping, relist, wear } from "./command-art.js";
-import { kavachs, kit, layers, placeModel, priorities, shieldFor, shields, sources, unfit } from "./hazards.js";
+import { watchPanel } from "./watch.js";
+import { kavachs as original, kit, layers, placeModel, priorities, sources, unfit } from "./hazards.js";
 import { cityOf } from "./command-cities.js";
 import { scene } from "./practice.js";
 import { distance, live, people as crowdBar, toGo } from "./command-dash.js";
@@ -11,7 +12,16 @@ import { markers, names } from "./command-map.js";
 import { ahead, forget, nextMove, send, trip } from "./command-crew.js";
 import { metres } from "./command-route.js";
 
-const $ = (id) => document.getElementById(id), menus = () => [$("switch"), $("region"), $("layers")];
+const ground = (hazard, name, steps) => ({ ...original.bhu, hazard, prefix: name, danger: name,
+  layers: ["crews", "grounds", "closures"],
+  map: { ...original.bhu.map, name: name + " map", key: "Impact", layer: "Reported impact", steps } });
+const kavachs = { jal: original.jal, bhu: original.bhu, agni: original.agni,
+  cyclone: ground("cyclone", "Cyclone", ["Debris", "Trees down", "Road blocked", "Roof damage"]),
+  landslide: ground("landslide", "Landslide", ["Cracks", "Movement", "Road blocked", "Trapped"]) };
+// Keep pre-existing fire reports reachable via Also open, without a fire monitor or switch.
+const shields = Object.keys(kavachs);
+const shieldFor = hazard => shields.find(k => kavachs[k].hazard === hazard);
+const $ = (id) => document.getElementById(id), menus = () => [$("region"), $("layers")];
 const clock = (at) => new Date(at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
 const minutes = (at) => Math.max(0, Math.floor((Date.now() - Date.parse(at)) / 60000));
 const age = (at) => { const m = minutes(at); return m < 1 ? "Just now" : m < 60 ? m + " min ago" : m < 1440 ? Math.floor(m / 60) + " hr ago" : Math.floor(m / 1440) + " d ago"; };
@@ -23,9 +33,7 @@ const progress = { delivered: "To review", acknowledged: "Needs a crew", assigne
 const tabs = { dashboard: ["Dashboard", "layers"], emergencies: ["Emergencies", "alarm"], messages: ["Messages", "sms"], fleet: ["Fleet", null], relief: ["Relief", "house"], activity: ["Activity", "log"] };
 
 let token = "", data, map, places = {}, written = {}, facts = new Map(), shield = "jal", kavach = kavachs.jal, city = null, tab = "dashboard", swapping = false;
-// The shield a city wore last. Without one it opens with the disaster that killed most people there.
-const worn = JSON.parse(localStorage.kavachWorn || "{}"), wears = (id) => (kavachs[worn[id]] ? worn[id] : cityOf(id).kavach);
-const wearing = (id, key) => { worn[id] = key; localStorage.kavachWorn = JSON.stringify(worn); };
+const wears = () => "jal";
 let selected = "", sending = null, scope = "open", level = "", ring = "", via = "", only = "", term = "", on = new Set(), page = null;
 let offline = false, busy = false, sequence = 0, drawn = "", heat = "", toastTimer, known = null, safeBefore = 0;
 const declined = new Set(JSON.parse(sessionStorage.kavachDeclined || "[]")), landed = new Map();
@@ -414,8 +422,10 @@ function render() {
   $("handle").classList.toggle("hot", alone > 0 || desks.some((d) => d.urgent));
   $("link").hidden = !offline;
   mount($("others"), JSON.stringify(desks.map((d) => [d.city.id, d.key, d.n, d.urgent])), () => desks.length ? [h("h2", {}, "Also open"), ...desks.slice(0, 4).map((d) => h("button", { type: "button", "data-kavach": d.key, onclick: () => (d.city === city ? swap(d.key) : void travel(d.city.id, d.key)) },
-    h("img", { src: face(d.key), alt: "" }), h("span", {}, h("strong", {}, d.city.name), h("small", {}, kavachs[d.key].danger)), h("b", { class: d.urgent ? "hot" : "", title: "Open reports" }, String(d.n))))] : []);
-  switcher();
+    h("img", { src: face(original[d.key] ? d.key : "bhu"), alt: "" }), h("span", {}, h("strong", {}, d.city.name), h("small", {}, kavachs[d.key].danger)), h("b", { class: d.urgent ? "hot" : "", title: "Open reports" }, String(d.n))))] : []);
+  watches.update(city, shield, Object.fromEntries(shields.map(k => [k, data.incidents.filter(i =>
+    i.report.region === city.id && i.report.hazard === kavachs[k].hazard && open(i) && !linked(i.id))
+    .map(i => ({name: place(i), point: point(i), priority: i.report.priority}))])));
   // The totals, for when the numbers of the dashboard are not on screen.
   mount($("brief"), JSON.stringify([shield, ready, fleet.length, list.map((i) => [i.status, i.rescued, i.outstanding, i.report.priority])]), () => [
     h("span", {}, h("strong", {}, String(list.filter(open).reduce((n, i) => n + (i.outstanding ?? 0), 0))), "waiting"),
@@ -437,15 +447,6 @@ function elsewhere() {
   }
   return [...all.values()].sort((a, b) => (b.city === city) - (a.city === city) || b.urgent - a.urgent || b.n - a.n);
 }
-/** The name is the switch: any city can wear any Kavach. */
-function switcher() {
-  const counts = Object.fromEntries(shields.map((k) => { const l = data.incidents.filter((i) => i.report.region === city.id && i.report.hazard === kavachs[k].hazard && open(i) && !linked(i.id)); return [k, [l.length, l.some((i) => i.report.priority === "critical" && !i.unitId)]]; }));
-  const hot = shields.some((k) => k !== shield && counts[k][1]), menu = $("switch");
-  menu.classList.toggle("hot", hot);
-  menu.querySelector("summary").setAttribute("aria-label", kavach.prefix + "Kavach. Change the Kavach" + (hot ? ". Another one has a critical report" : ""));
-  mount(menu.querySelector(".drop"), JSON.stringify([shield, counts]), () => shields.map((k) => h("button", { type: "button", "data-kavach": k, "aria-current": String(k === shield), onclick: () => { menu.open = false; menu.querySelector("summary").focus(); void swap(k); } },
-    h("img", { src: face(k), alt: "" }), h("span", {}, h("strong", {}, kavachs[k].prefix + "Kavach"), h("small", {}, kavachs[k].danger)), counts[k][0] ? h("b", { class: counts[k][1] && k !== shield ? "hot" : "", title: "Open reports" }, counts[k][0] + " open") : null)));
-}
 /** A report that came in while the officer was looking at something else. */
 function news() {
   if (!city) return;
@@ -453,7 +454,7 @@ function news() {
   known = now;
   if (!fresh?.length) return;
   const i = fresh.at(-1), key = shieldFor(i.report.hazard), own = key === shield;
-  say([ping(i.report.priority, 24), h("span", {}, h("strong", {}, place(i)), h("small", {}, own ? "New report " + sources[i.report.channel].by + ", " + waiting(i).toLowerCase() : "New report for " + kavachs[key].prefix + "Kavach")), own ? icon("next", 18) : h("img", { class: "to", src: face(key), alt: "" })], false, () => own ? inspect(i.id) : void swap(key).then(() => inspect(i.id)));
+  say([ping(i.report.priority, 24), h("span", {}, h("strong", {}, place(i)), h("small", {}, own ? "New report " + sources[i.report.channel].by + ", " + waiting(i).toLowerCase() : "New report · " + kavachs[key].danger)), own ? icon("next", 18) : h("img", { class: "to", src: face(original[key] ? key : "bhu"), alt: "" })], false, () => own ? inspect(i.id) : void swap(key).then(() => inspect(i.id)));
 }
 const another = (key = shield) => act(() => request("practice/fill", { city: city.id, kavach: key, next: true }));
 
@@ -489,7 +490,7 @@ function draw() {
   tidy();
   const cells = shown("heat") ? cases().filter((i) => open(i) && point(i) && known4(i).grade).map((i) => ({ ...point(i), id: i.id, level: known4(i).grade, count: 1, size: Math.min(1, (i.outstanding ?? 4) / 12) })).sort((a, b) => a.level - b.level) : [];
   const danger = JSON.stringify([city.id, shield, cells, shown("quakes")]);
-  if (heat !== danger) { heat = danger; if (!map.danger?.(cells, shield, shown("quakes") ? scene.quakes.map((q) => q.point) : [])) map.heat(cells, cells.length ? "depth" : "off", 44); }
+  if (heat !== danger) { heat = danger; if (!map.danger?.(cells, original[shield] ? shield : "bhu", shown("quakes") ? scene.quakes.map((q) => q.point) : [])) map.heat(cells, cells.length ? "depth" : "off", 44); }
 }
 let tidying;
 /** Chooses which names are written on the map, once everything has found its place. */
@@ -513,7 +514,7 @@ function overlays() {
   const items = [["heat", m.layer, m.icon], ["crews", kavach.fleet, kit[kavach.crew].icon], ...own.filter((k) => k !== "crews").map((k) => [k, layers[k].label, layers[k].icon])];
   menu.replaceChildren(h("summary", {}, icon(m.icon, 21), m.name, icon("map-chevron", 16)), h("div", { class: "drop" }, items.map(([key, name, sign]) => h("button", { type: "button", "aria-pressed": String(on.has(key)), onclick: (e) => { on.has(key) ? on.delete(key) : on.add(key); e.currentTarget.setAttribute("aria-pressed", String(on.has(key))); $("legend").classList.toggle("nokey", !on.has("heat")); draw(); } }, icon(sign, 21), name, h("i", {}, icon("check", 14))))));
   $("region").replaceChildren(h("summary", { "aria-label": "Change city. Now " + city.name }, icon("map-city", 21), city.name, icon("map-chevron", 16)), h("div", { class: "drop cities" }));
-  $("region").ontoggle = () => { if ($("region").open) { const list = finder({ wears, current: city.id, open: (id) => { shut($("region")); void travel(id); } }); $("region").lastChild.replaceChildren(list.node); list.focus(); } };
+  $("region").ontoggle = () => { if ($("region").open) { const list = finder({ plain: true, wears, current: city.id, open: (id) => { shut($("region")); void travel(id); } }); $("region").lastChild.replaceChildren(list.node); list.focus(); } };
   $("legend").replaceChildren(h("span", { class: "chip" }, icon("info", 15), "Simulated reports"), h("span", { class: "grade", role: "group", "aria-label": "Show one level on the map" }, levels.map((k) => h("button", { type: "button", "aria-pressed": "false", title: "Show only " + priorities[k].label, onclick: (e) => { only = only === k ? "" : k; for (const b of e.currentTarget.parentNode.children) b.setAttribute("aria-pressed", String(b === e.currentTarget && !!only)); draw(); } }, ping(k, 14), priorities[k].label))),
     h("span", { class: "key" },
       h("strong", {}, icon(m.icon, 19), m.key),
@@ -544,13 +545,13 @@ async function prepare(id, key) {
 }
 /** Changes the Kavach of the open city. The map stays where it is; everything on it changes sides. */
 async function swap(key) {
-  if (!city || key === shield || swapping) return;
+  if (!city || !kavachs[key] || key === shield || swapping) return;
   swapping = true;
   aim(false);
   const before = shield, from = performance.now(), body = document.body;
   body.classList.add("swapping");
   body.dataset.kavach = key;
-  wear($("top").querySelector(".brand"), key);
+
   try {
     await prepare(city.id, key);
     await new Promise((done) => setTimeout(done, Math.max(0, 280 - performance.now() + from)));
@@ -558,7 +559,7 @@ async function swap(key) {
     enter(city.id, key);
   } catch (error) {
     body.dataset.kavach = before;
-    wear($("top").querySelector(".brand"), before);
+
     say(error.message, true);
   } finally { swapping = false; body.classList.remove("swapping"); }
 }
@@ -569,7 +570,7 @@ function rehearse() {
   const [at, key] = [city, shield], still = () => city === at && shield === key && !document.hidden;
   drill = setTimeout(() => {
     if (still() && left() > 1) void another();
-    drill = setTimeout(() => { const next = kavachs[key].follows; if (still() && next && !data.incidents.some((i) => i.report.region === at.id && i.report.hazard === kavachs[next].hazard)) void another(next); }, 45000);
+    drill = setTimeout(() => { const next = kavachs[key].follows; if (still() && next !== "agni" && kavachs[next] && !data.incidents.some((i) => i.report.region === at.id && i.report.hazard === kavachs[next].hazard)) void another(next); }, 45000);
   }, 50000);
 }
 /** Puts a city on the desk, wearing one of the Kavachs. */
@@ -578,16 +579,16 @@ function enter(id, key) {
   city = cityOf(id);
   shield = key;
   kavach = kavachs[key];
-  wearing(id, key);
+
   sessionStorage.kavachCity = id;
   document.body.dataset.kavach = key;
   document.body.dataset.view = "desk";
   document.body.dataset.city = id;
-  document.title = kavach.prefix + "Kavach, " + city.name;
-  document.querySelector("link[rel=icon]").href = face(key);
+  document.title = kavach.danger + " · " + city.name + " | Kavach";
+  document.querySelector("link[rel=icon]").href = face(original[key] ? key : "bhu");
   $("directory").replaceChildren();
-  $("workspace").textContent = city.name + " control room";
-  if (moved) set($("top").querySelector(".brand"), key);
+  $("workspace").textContent = city.name + " · " + kavach.danger;
+
   selected = ""; sending = null; tab = "dashboard"; scope = "open"; level = ring = via = only = term = ""; page = null; depth = 0; drawn = heat = "";
   on = new Set(["heat", ...kavach.layers]);
   overlays();
@@ -597,21 +598,22 @@ function enter(id, key) {
   rehearse();
   if (moved && !sessionStorage.kavachMenu) { sessionStorage.kavachMenu = "seen"; menu(true); closing = setTimeout(() => menu(false), 1900); } // once, so everybody sees where the menu lives
 }
-function set(node, key) { node.dataset.key = key; node.querySelector("img").src = face(key); node.querySelector(".prefix").replaceChildren(kavachs[key]?.prefix ?? ""); }
 async function travel(id, key = wears(id)) {
   if (document.body.dataset.view === "desk" && city?.id === id) return swap(key);
   const next = cityOf(id);
-  await load({ begin: $("top").querySelector(".brand").dataset.key, tale: kavachs[key].tale.slice(0, 2).map((m) => [key, m]), ready: async () => { await Promise.all([openMap(), prepare(id, key)]); enter(id, key); }, text: "Opening " + next.name + "…", target: $("top").querySelector(".brand") });
+  const art = original[key] ? key : "bhu";
+  await load({ begin: $("top").querySelector(".brand").dataset.key, tale: kavachs[key].tale.slice(0, 2).map((m) => [art, m]), ready: async () => { await Promise.all([openMap(), prepare(id, key)]); enter(id, key); }, text: "Opening " + next.name + "…", target: $("top").querySelector(".brand") });
 }
 function choose() {
   aim(false);
   clearTimeout(drill);
+  watches.leave();
   delete sessionStorage.kavachCity;
   document.body.dataset.view = "directory";
   document.title = "Kavach control room";
   document.querySelector("link[rel=icon]").href = "/kavach/marks/kavach.svg";
   $("workspace").textContent = "Control room";
-  $("directory").replaceChildren(directory(city?.id ?? "hyderabad", { wears, wearing, open: (id) => void travel(id) }));
+  $("directory").replaceChildren(directory(city?.id ?? "hyderabad", { wears, open: (id) => void travel(id) }));
   wear($("top").querySelector(".brand"), "kavach");
   selected = ""; city = null;
 }
@@ -624,8 +626,18 @@ function restart() {
 }
 
 // ---------- Start ----------
-$("top").prepend(h("details", { id: "switch" }, h("summary", {}, brand(), icon("down", 17)), h("div", { class: "drop shields" })));
-$("switch").querySelector("summary").onclick = (e) => { if (document.body.dataset.view !== "desk") e.preventDefault(); };
+$("top").prepend(brand());
+const watches = watchPanel({
+  request, say,
+  switchTo: async key => {
+    if (swapping || busy || !city) return false;
+    if (key !== shield) await swap(key);
+    return shield === key;
+  },
+  locate: point => { map?.focus(point, 15); },
+  reports: () => { selected = ""; sending = null; aim(false); setWide(false);
+    level = ring = via = term = ""; scope = "open"; tab = "emergencies"; render(); },
+});
 // The menu lives behind the left edge. It comes when the mouse touches the edge and leaves with it.
 const narrow = matchMedia("(max-width:760px)");
 let closing;
@@ -684,19 +696,18 @@ document.addEventListener("keydown", (e) => {
   if (list) { list.open = false; list.querySelector("summary").focus(); } else if (document.body.classList.contains("menu")) { menu(false); $("handle").focus(); } else if (sending?.picking) { aim(false); render(); } else if (sending) { sending = null; render(); } else if (selected) back(); else setWide(false);
 });
 
-const saved = cityOf(sessionStorage.kavachCity), first = saved && wears(saved.id);
+const saved = cityOf(sessionStorage.kavachCity) || cityOf("hyderabad"), first = wears(saved.id);
 async function connect() {
   const file = (name) => fetch("/kavach/" + name).then((r) => r.json());
   [places, written] = await Promise.all([file("places.json"), file("practice.json").then((f) => f.cities)]);
   token = (await request("practice/open", {})).token;
   data = await request("command");
   known = new Set(data.incidents.map((i) => i.id));
-  if (!saved) return choose();
   await Promise.all([openMap(), prepare(saved.id, first)]);
   enter(saved.id, first);
 }
-if (saved) set($("top").querySelector(".brand"), first);
-await load({ tale: saved ? kavachs[first].tale.slice(0, 2).map((m) => [first, m]) : shields.map((k) => [k, kavachs[k].ride]), ready: connect, text: "Opening the control room…", last: first ?? "kavach", target: $("top").querySelector(".brand") });
+
+await load({ tale: kavachs[first].tale.slice(0, 2).map((m) => [first, m]), ready: connect, text: "Opening the control room…", last: first ?? "kavach", target: $("top").querySelector(".brand") });
 if (data) void openMap();
 setInterval(() => { if (data && city && !document.hidden && !busy) void sync(); }, 3000);
 /** The made-up crews of the city on screen take their next step. */

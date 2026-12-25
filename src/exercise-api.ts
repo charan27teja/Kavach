@@ -1,3 +1,5 @@
+import { readForReview } from "./ai/report-reader.ts";
+import type { AiGateway } from "./ai/gateway.ts";
 import express from "express";
 import { AlertFeed, drillPolicy, pendingSOS, type Escalation } from "./shared/alerts.ts";
 import { randomUUID } from "node:crypto";
@@ -13,7 +15,7 @@ type Staff = { role: "admin" | "operator" | "super"; unitId?: string; city: stri
 // revision checks, unit reservation and event insertion in the same transaction.
 export function exerciseApi(desk: string, unitExists: (id: string) => boolean,
   store: IncidentStore = new MemoryIncidentStore(), alerts = new AlertFeed(),
-  policy: Escalation = drillPolicy, clock = Date.now) {
+  policy: Escalation = drillPolicy, clock = Date.now, reader: AiGateway | null = null) {
   if (!(Number.isSafeInteger(policy.backupMs) && Number.isSafeInteger(policy.commandMs)
       && policy.backupMs > 0 && policy.commandMs > policy.backupMs)) throw Error("Invalid escalation policy.");
   const router = express.Router();
@@ -73,6 +75,19 @@ export function exerciseApi(desk: string, unitExists: (id: string) => boolean,
     const entry = store.get(req.params.id);
     if (!entry || !visible(entry, res)) return res.status(404).json({ error: "Incident not found." });
     res.json(project(entry.incident, res));
+  });
+  router.post("/incidents/:id/reading", async (req,res) => {
+    const who: Staff | undefined = res.locals.staff;
+    if (!who || who.city !== desk || who.role !== "admin")
+      return res.status(who ? 403 : 401).json({error:"Officer access required."});
+    const entry = store.get(req.params.id);
+    if (!entry || entry.incident.resident?.withdrawnAt) return res.status(404).json({error:"Incident not found."});
+    const item = structuredClone(entry.incident);
+    if (item.revision !== req.body?.revision) return res.status(409).json({error:"Stale revision."});
+    const result = await readForReview(item, req.body?.sharePracticeText === true ? reader : null);
+    if (store.get(item.id)?.incident.revision !== result.revision)
+      return res.status(409).json({error:"Report changed during review."});
+    res.set("Cache-Control","no-store").json(result);
   });
   router.post("/incidents/:id/events", (req, res) => {
     const who: Staff | undefined = res.locals.staff;

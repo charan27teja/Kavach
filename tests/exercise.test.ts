@@ -206,3 +206,16 @@ test("trusted feed refresh, cache expiry, cancellation and drills have distinct 
   now += 300000;
   assert.deepEqual(await modes(), []);
 });
+
+test("a review reads saved evidence without changing the incident or leaking to residents",async t=>{
+  const {desk,resident}=await setup(t);
+  const item=await resident("v1/reports",quake,201);
+  const path="v1/incidents/"+item.id+"/reading";
+  await resident(path,{revision:1},401);
+  await desk(path,{revision:2},409);
+  const reading=await desk(path,{revision:1,sharePracticeText:true});
+  assert.equal(reading.by,"rules");
+  assert.equal(reading.original,quake.details);
+  assert.match(reading.doubts.join(" "),/location/);
+  assert.deepEqual(await resident("v1/incidents/"+item.id),item);
+});

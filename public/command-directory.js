@@ -1,5 +1,4 @@
-// "Choose your city". The scene on the left follows the city under the pointer. Every city opens with the disaster that
-// killed most people there, and any other Kavach can be put on instead.
+// The officer directory opens the flood dashboard. Resident search retains its hazard filters.
 import { h } from "./dom.js";
 import { calm, ease, face, icon, picture, portrait } from "./command-art.js";
 import { cities, cityOf } from "./command-cities.js";
@@ -30,11 +29,11 @@ function slot(cls, away) {
 }
 
 /** The search box and the list, used here and in the map's city menu. */
-export function finder({ wears, open, look, current }) {
+export function finder({ wears, open, look, current, plain = false }) {
   let words = "", only = "";
   const input = h("input", { type: "search", placeholder: "Search " + cities.length + " cities", "aria-label": "Search cities", autocomplete: "off", spellcheck: "false" });
   const list = h("div", { class: "city-rows" }), none = h("p", { class: "nomatch", hidden: true }, "No city matches.");
-  const chips = shields.map((k) => h("button", { type: "button", "data-kavach": k, "aria-pressed": "false", title: "Cities that open with " + kavachs[k].prefix + "Kavach", onclick: () => { only = only === k ? "" : k; filter(); } }, h("img", { src: face(k), alt: "" }), h("span", {}, kavachs[k].danger)));
+  const chips = (plain ? [] : shields).map((k) => h("button", { type: "button", "data-kavach": k, "aria-pressed": "false", title: "Cities that open with " + kavachs[k].prefix + "Kavach", onclick: () => { only = only === k ? "" : k; filter(); } }, h("img", { src: face(k), alt: "" }), h("span", {}, kavachs[k].danger)));
   const rows = cities.map((c) => h("button", { type: "button", class: "city-row", "data-city": c.id, "aria-current": String(c.id === current),
       onmouseenter: () => look?.(c.id, true), onmouseleave: () => look?.(""), onfocus: () => look?.(c.id), onclick: () => open(c.id) },
     portrait(c.id), h("span", { class: "city-name" }, h("strong", {}, c.name), h("small", {}, c.state)), h("img", { class: "seal", alt: "" })));
@@ -64,21 +63,19 @@ export function finder({ wears, open, look, current }) {
   return { node: h("div", { class: "finder" }, h("div", { class: "seek" }, h("label", { class: "find" }, icon("search", 19), input), h("div", { class: "chips", role: "group", "aria-label": "Show only" }, chips)), none, list), rows, dress, focus: () => matchMedia("(hover:hover)").matches && input.focus({ preventScroll: true }) };
 }
 
-export function directory(first, { wears, wearing, open }) {
+export function directory(first, { wears, open }) {
   let shown = "", hand;
   const skies = shields.map((k) => h("div", { class: "sky", "data-kavach": k }));
   const intro = slot("intro", "translateY(10px)"), landmark = slot("landmark", "translateY(7%)"), ride = slot("ride", "translate(26%,-9%) scale(.92)");
-  const choice = h("div", { class: "choice", role: "group", "aria-label": "Kavach for this city" }, shields.map((k) => h("button", { type: "button", "data-kavach": k, onclick: () => { wearing(shown, k); list.dress(shown); paint(); } }, h("img", { src: face(k), alt: "" }), h("span", {}, kavachs[k].prefix))));
   const enter = h("button", { type: "button", class: "go", onclick: () => open(shown) }, h("span"), icon("next", 18));
-  const art = h("div", { class: "city-art" }, skies, intro.node, landmark.node, ride.node, h("div", { class: "wear" }, choice, enter));
+  const art = h("div", { class: "city-art" }, skies, intro.node, landmark.node, ride.node, h("div", { class: "wear" }, enter));
   function paint() {
     const c = cityOf(shown), k = wears(shown);
     art.dataset.kavach = document.body.dataset.kavach = k;
     for (const s of skies) s.classList.toggle("on", s.dataset.kavach === k);
-    for (const b of choice.children) b.setAttribute("aria-pressed", String(b.dataset.kavach === k));
     for (const r of list.rows) r.classList.toggle("on", r.dataset.city === shown);
     enter.firstChild.textContent = "Open " + (c.name.length > 14 ? "desk" : c.name);
-    intro.set(c.id, () => [h("h1", { class: c.name.length > 13 ? "long" : "" }, c.name), h("p", {}, c.why)]);
+    intro.set(c.id, () => [h("h1", { class: c.name.length > 13 ? "long" : "" }, c.name), h("p", {}, c.state + " · Multi-hazard control room")]);
     landmark.set(c.id, () => portrait(c.id));
     ride.set(k, () => picture(kavachs[k].ride, true));
   }
@@ -90,7 +87,7 @@ export function directory(first, { wears, wearing, open }) {
     shown = id;
     paint();
   }
-  const list = finder({ wears, open, look });
+  const list = finder({ wears, open, look, plain: true });
   look(first);
   queueMicrotask(() => list.rows.find((r) => r.dataset.city === first)?.scrollIntoView({ block: "nearest" }));
   return h("div", { class: "directory" }, art, h("div", { class: "city-list" }, h("h2", {}, "Choose your city"), list.node));
