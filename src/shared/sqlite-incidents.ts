@@ -31,6 +31,9 @@ export function commandDatabase(path: string) {
       PRAGMA application_id=${application};
       PRAGMA user_version=1;
     `);
+    db.exec(`CREATE TABLE IF NOT EXISTS resident_audio(
+      incident TEXT PRIMARY KEY REFERENCES incidents(id) ON DELETE CASCADE,
+      mime TEXT NOT NULL, clip BLOB NOT NULL)`);
     db.exec("COMMIT");
     return db;
   } catch (error) { db.close(); throw error; }
@@ -98,16 +101,24 @@ export class SqliteIncidents implements IncidentStore {
       item.id, item.revision, decisionActor.getStore() ?? "exercise", item.events.at(-1)!.at,
       action, JSON.stringify({ ...item, events: item.events.slice(-1) }));
   }
-  insert(owner: string, item: Incident): WriteResult {
+  insert(owner: string, item: Incident, audio?: { mime: string; clip: Buffer }): WriteResult {
     return this.transact(() => {
       const receipt = item.report.clientReportId;
       const row = this.db.prepare("SELECT id FROM incidents WHERE owner=? AND receipt=?").get(owner,receipt);
       if (row) {
         const prior = this.get(String(row.id))!.incident;
-        if (!isDeepStrictEqual(prior.report,item.report)) return failure("Report ID already used for different content.");
+        if (!isDeepStrictEqual(prior.report,item.report) || prior.resident?.grade !== item.resident?.grade ||
+            prior.resident?.phone !== item.resident?.phone || prior.resident?.recording !== item.resident?.recording)
+          return failure("Report ID already used for different content.");
+        if (audio) {
+          const saved = this.db.prepare("SELECT mime,clip FROM resident_audio WHERE incident=?").get(prior.id);
+          if (!saved || saved.mime !== audio.mime || !audio.clip.equals(saved.clip as Uint8Array))
+            return failure("This receipt already has another recording.");
+        }
         return { ok: true, created: false, incident: prior };
       }
       this.db.prepare("INSERT INTO incidents VALUES (?,?,?,?,?)").run(item.id,owner,receipt,item.revision,JSON.stringify(item));
+      if (audio) this.db.prepare("INSERT INTO resident_audio VALUES (?,?,?)").run(item.id,audio.mime,audio.clip);
       this.audit(item,"received");
       return { ok: true, created: true, incident: item };
     });
@@ -117,11 +128,14 @@ export class SqliteIncidents implements IncidentStore {
       .run(item.revision,JSON.stringify(item),item.id);
     this.audit(item,action);
   }
-  commit(expected: number, next: Incident): WriteResult {
+  commit(expected: number, next: Incident, action: string = next.status): WriteResult {
     return this.transact(() => {
       const item = this.raw(next.id)?.incident;
       if (!item || item.revision !== expected || next.revision !== expected+1)
         return failure("Case changed. Review the latest update.");
+      if (item.resident?.withdrawnAt) return failure("Report withdrawn.");
+      if (next.resident?.withdrawnAt && this.db.prepare("SELECT 1 FROM witnesses WHERE parent=?").get(item.id))
+        return failure("This report now has other witnesses. Contact the desk.");
       if (this.db.prepare("SELECT 1 FROM witnesses WHERE witness=?").get(item.id))
         return failure("This witness is already linked. Open the primary case.");
       if (!isDeepStrictEqual(item.report,next.report) || item.receivedAt !== next.receivedAt)
@@ -135,7 +149,7 @@ export class SqliteIncidents implements IncidentStore {
       }
       if (next.status === "rescued" && next.outstanding === 0)
         this.db.prepare("DELETE FROM reservations WHERE incident=?").run(next.id);
-      this.save(next,next.status);
+      this.save(next,action);
       return { ok: true, incident: next };
     });
   }
@@ -144,7 +158,7 @@ export class SqliteIncidents implements IncidentStore {
       const a = this.raw(parent)?.incident, b = this.raw(witness)?.incident;
       if (!a || !b || parent === witness || a.revision !== revision || b.revision !== otherRevision)
         return failure("Cases changed. Review both reports again.");
-      if (a.report.region !== b.report.region || a.report.hazard !== b.report.hazard ||
+      if (a.resident?.withdrawnAt || b.resident?.withdrawnAt || a.report.region !== b.report.region || a.report.hazard !== b.report.hazard ||
           a.status === "rescued" || b.unitId || this.db.prepare(
             "SELECT 1 FROM witnesses WHERE witness IN (?,?) OR parent=?").get(parent,witness,witness))
         return failure("These cases cannot be linked.");

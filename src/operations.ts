@@ -1,6 +1,7 @@
 import express from "express";
 import { exerciseApi } from "./exercise-api.ts";
 import { commandApi } from "./command-api.ts";
+import { residentApi } from "./resident-api.ts";
 import { commandDatabase, decisionActor, SqliteIncidents } from "./shared/sqlite-incidents.ts";
 import { region } from "./shared/contracts.ts";
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from "node:crypto";
@@ -248,6 +249,8 @@ export function operations(options: { file: string; exercise?: boolean; commandF
   );
   const shell = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   if (options.commandFile) {
+    app.get(["/resident", "/resident/"], (_req,res) =>
+      res.sendFile(fileURLToPath(new URL("../public/resident.html", import.meta.url))));
     app.get(["/", "/admin", "/command"], (_req,res) =>
       res.sendFile(fileURLToPath(new URL("../public/command.html", import.meta.url))));
   }
@@ -273,6 +276,7 @@ export function operations(options: { file: string; exercise?: boolean; commandF
   app.use(express.static(fileURLToPath(new URL("../public/", import.meta.url)), { dotfiles: "deny" }));
   const api = express.Router();
   app.use("/api", api);
+  if (options.commandFile) api.post("/v1/resident/reports", express.json({ limit: "3mb" }));
   api.use(express.json({ limit: "12kb" }));
   // Hosts that run several copies at once (Vercel) share one snapshot: each request starts from
   // the newest one and saves its changes before answering, so sign-ins and the scenario match.
@@ -355,6 +359,7 @@ export function operations(options: { file: string; exercise?: boolean; commandF
         decisionActor.run(res.locals.staff ? res.locals.token : res.locals.owner, next);
       });
       api.use("/command", commandApi(store,home.id,()=>state));
+      api.use("/v1/resident", residentApi(store,home.id));
     }
     api.use("/v1", exerciseApi(home.id, id => !!crew(id), store));
   }

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Kavach · Resident assistance</title>
+  <link rel="icon" href="/kavach/marks/jal.svg">
+  <link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/vendor/maplibre/maplibre-gl.css">
+  <link rel="stylesheet" href="/city.css">
+  <link rel="stylesheet" href="/command.css">
+  <link rel="stylesheet" href="/flood-desk.css">
+  <link rel="stylesheet" href="/voice.css">
+  <link rel="stylesheet" href="/resident.css">
+  <script type="module" src="/resident.js"></script>
+</head>
+<body data-view="desk" data-role="resident" data-kavach="jal">
+  <header id="top">
+    <details id="switch"></details>
+    <span id="workspace">Resident assistance</span>
+    <div class="end">
+      <a class="emergency" href="tel:112">Call 112</a>
+      <a class="plain" href="/admin" aria-label="Open admin dashboard"><span>Admin</span></a>
+    </div>
+  </header>
+  <main id="stage">
+    <div id="desk">
+      <section id="panel" aria-label="Resident assistance"><div id="resident"></div></section>
+      <div id="atlas">
+        <div id="map" aria-label="Practice map"></div>
+        <details id="region"></details>
+        <details id="layers"></details>
+        <div id="legend"></div>
+        <div id="mapTools" role="group" aria-label="Map controls"></div>
+        <div id="picking" hidden></div>
+        <details class="credits">
+          <summary aria-label="Map information">i</summary>
+          <a href="https://www.openstreetmap.org/copyright" rel="noopener" target="_blank">© OpenStreetMap contributors, OpenMapTiles, OpenFreeMap</a>
+          <a href="/LICENSES.txt" rel="noopener" target="_blank">Map data and credits</a>
+        </details>
+      </div>
+    </div>
+  </main>
+  <div id="toast" role="status" hidden></div>
+  <noscript>Turn on JavaScript to open the practice desk.</noscript>
+</body>
+</html>

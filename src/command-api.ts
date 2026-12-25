@@ -33,7 +33,7 @@ export function commandApi(store: SqliteIncidents, desk: string, state: () => St
     const units = state().units.filter(u=>u.city===desk).map(({ id,name,kind,capacity,paused,point,measured,region,equipment }) =>
       ({ id,name,kind,capacity,paused,point,measured,region,equipment }));
     res.json({ exercise:true, version:version(), units, links:store.links(),
-      incidents:store.list().map(e => e.incident) });
+      incidents:store.list().map(e => e.incident).filter(i => !i.resident?.withdrawnAt) });
   });
   router.post("/link", (req,res) => {
     const {parent,revision,witness,otherRevision} = link.parse(req.body);

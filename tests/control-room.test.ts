@@ -50,6 +50,20 @@ test("every Kavach has its logo, 3D models and icons", () => {
   for (const id of new Set([...used, ...named])) assert.ok(sprites.includes(`id="${id}"`), `icon ${id} is missing`);
 });
 
+test("each map names a distinct hazard and gives every legend level its own SVG", () => {
+  const icons = read("icons.svg");
+  const used = new Set<string>();
+  for (const key of shields) {
+    const { map } = kavachs[key];
+    assert.equal(map.stepIcons.length, map.steps.length, map.name);
+    for (const symbol of [map.icon, ...map.stepIcons]) {
+      assert.ok(icons.includes(`<symbol id="${symbol}"`), `missing ${symbol}`);
+      assert.ok(!used.has(symbol), `duplicate map symbol ${symbol}`);
+      used.add(symbol);
+    }
+  }
+});
+
 test("every way a report can come in has its own name and icon", () => {
   assert.deepEqual(Object.keys(sources).sort(), [...reportInput.shape.channel.options].sort());
   assert.equal(new Set(Object.values(sources).map((s: any) => s.icon)).size, Object.keys(sources).length);
@@ -150,4 +164,57 @@ test("a desk is filled once for each city and Kavach, and never before somebody 
   assert.equal(now.incidents.filter((i: any) => i.report.hazard === "fire").length, first(fire));
   assert.equal((await api("practice/fill", { city: "surat", kavach: "jal", next: true })).data.left, flood.reports.length - first(flood) - 1);
   assert.equal((await desk()).incidents.length, first(flood) + first(fire) + 1);
+});
+
+test("residents get their own receipts and the same practice desk receives all three hazards", async () => {
+  const html = await (await fetch(base + "/resident")).text();
+  assert.match(html, /resident\.js/);
+  const staff = { authorization: "Bearer " + (await api("practice/open", {})).data.token };
+  const other = { "x-session-id": "c".repeat(32) };
+  const desk = async () => (await api("command", undefined, staff)).data.incidents;
+  for (const hazard of ["flood","fire","earthquake"]) {
+    const report = { clientReportId: crypto.randomUUID(), region: "hyderabad", hazard, channel: "app",
+      details: "Practice at the library", priority: "urgent", people: 2 };
+    const payload = { report, grade: 2 };
+    const created = await api("v1/resident/reports", payload);
+    assert.equal(created.status, 201);
+    const id = created.data.id;
+    assert.equal((await api("v1/resident/reports", payload)).data.id, id);
+    assert.equal((await api("v1/resident/reports", { ...payload, grade: 3 })).status, 409);
+    assert.equal((await api("v1/incidents/" + id, undefined, other)).status, 404);
+    const endpoint = "v1/resident/" + id + "/changes";
+    const point = { lat: 17.37, lng: 78.48 };
+    const late = await api(endpoint, { action: "locate", point });
+    assert.deepEqual(late.data.resident.addedPoint, point);
+    assert.equal(late.data.report.point, undefined);
+    assert.equal((await api(endpoint, { action: "remind" })).status, 200);
+    assert.equal((await api(endpoint, { action: "remind" })).status, 409);
+    const entry = (await desk()).find((i: any) => i.id === id);
+    assert.equal(entry.resident.grade, 2);
+    assert.ok(entry.resident.remindedAt);
+    assert.equal((await api(endpoint, { action: "withdraw" })).status, 200);
+    assert.ok(!(await desk()).some((i: any) => i.id === id));
+    assert.equal((await api("v1/incidents/" + id + "/events",
+      {revision: entry.revision + 1, command: { action: "acknowledge" }}, staff)).status, 409);
+  }
+});
+
+test("a voice attachment is saved once and only available to its resident and desk", async () => {
+  const report = { clientReportId: crypto.randomUUID(), region: "hyderabad", hazard: "fire", channel: "voice",
+    details: "Practice observation", priority: "standard", people: null };
+  const payload = { report, grade: 1, audio: { mime: "audio/webm", data: "GkXfow==" } };
+  assert.equal((await api("v1/resident/reports", {report, grade:1})).status, 400);
+  const created = await api("v1/resident/reports", payload);
+  assert.equal(created.status, 201);
+  assert.equal(created.data.resident.recording, true);
+  assert.equal((await api("v1/resident/reports", payload)).data.id, created.data.id);
+  const url = base + "/api/v1/resident/" + created.data.id + "/audio";
+  const owner = await fetch(url, { headers: { "x-session-id": session } });
+  assert.equal(owner.headers.get("content-type"), "audio/webm");
+  assert.equal(Buffer.from(await owner.arrayBuffer()).toString("base64"), payload.audio.data);
+  const other = { "x-session-id": "d".repeat(32) };
+  assert.equal((await fetch(url, { headers: other })).status, 404);
+  const auth = "Bearer " + (await api("practice/open", {})).data.token;
+  assert.equal((await fetch(url, { headers: { ...other, authorization: auth } })).status, 200);
+  assert.equal((await api("v1/resident/reports", { ...payload, audio: { ...payload.audio, data:"YWJj" } })).status,409);
 });

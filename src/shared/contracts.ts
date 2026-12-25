@@ -46,6 +46,11 @@ export interface IncidentEvent {
   accessBlocked: boolean;
 }
 export interface Incident {
+  /** Optional practice-only follow-up. The originally submitted report is immutable. */
+  resident?: {
+    grade: number; phone?: string; recording?: boolean; addedPoint?: Point;
+    remindedAt?: string; withdrawnAt?: string;
+  };
   id: string;
   exercise: true;
   report: ReportInput;

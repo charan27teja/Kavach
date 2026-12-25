@@ -241,7 +241,7 @@ export async function createMap(box, on) {
       const target = matching ? marks.get("case:" + firstMatch)?.at : detailPoint;
       return target && xy(target);
     });
-    void goOnline();
+    if (!on.localOnly) void goOnline();
   } catch (error) {
     console.warn("Using the simple map:", error.message);
     map?.remove();

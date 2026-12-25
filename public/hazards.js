@@ -4,19 +4,31 @@ export const kavachs = {
   jal: {
     prefix: "Jal", hazard: "flood", danger: "Floods", room: "Flood control room",
     crew: "boat", fleet: "Boats", tale: ["boat", "shelter"], ride: "boat", follows: "agni",
-    map: { name: "Flood map", icon: "water", key: "Depth", layer: "Water depth", steps: ["Ankle", "Knee", "Waist", "Chest+"] },
+    map: {
+      name: "Flood map", icon: "map-flood", key: "Depth", layer: "Water depth",
+      steps: ["Ankle", "Knee", "Waist", "Chest+"],
+      stepIcons: ["map-ankle", "map-knee", "map-waist", "map-chest"],
+    },
     layers: ["crews", "shelters", "hospitals", "closures"],
   },
   agni: {
     prefix: "Agni", hazard: "fire", danger: "Fires", room: "Fire control room",
     crew: "ladder", fleet: "Engines", tale: ["fire", "engine", "station"], ride: "engine",
-    map: { name: "Fire map", icon: "heat", key: "Fire", layer: "Fire spread", steps: ["Smoke", "One room", "One floor", "Spreading"] },
+    map: {
+      name: "Fire map", icon: "map-fire", key: "Fire", layer: "Fire spread",
+      steps: ["Smoke", "One room", "One floor", "Spreading"],
+      stepIcons: ["map-smoke", "map-room", "map-floor", "map-spreading"],
+    },
     layers: ["crews", "stations", "grounds", "hospitals", "closures"],
   },
   bhu: {
     prefix: "Bhu", hazard: "earthquake", danger: "Earthquakes", room: "Earthquake control room",
     crew: "ground", fleet: "Rescue teams", tale: ["quake", "truck", "ground"], ride: "truck", follows: "agni",
-    map: { name: "Damage map", icon: "crack", key: "Damage", layer: "Damage", steps: ["Cracked", "Wall down", "Part down", "Collapsed"] },
+    map: {
+      name: "Damage map", icon: "map-damage", key: "Damage", layer: "Damage",
+      steps: ["Cracked", "Wall down", "Part down", "Collapsed"],
+      stepIcons: ["map-cracked", "map-wall-down", "map-part-down", "map-collapsed"],
+    },
     layers: ["crews", "grounds", "hospitals", "closures", "quakes"],
   },
 };
@@ -25,12 +37,12 @@ export const shields = Object.keys(kavachs);
 export const shieldFor = (hazard) => shields.find((k) => kavachs[k].hazard === hazard);
 
 export const layers = {
-  shelters: { label: "Relief points", icon: "house", kind: "shelter" },
-  stations: { label: "Fire stations", icon: "station", kind: "station" },
-  grounds: { label: "Safe open ground", icon: "ground", kind: "ground" },
-  hospitals: { label: "Hospitals", icon: "ambulance", kind: "hospital" },
-  closures: { label: "Closed roads", icon: "cone" },
-  quakes: { label: "Epicentre", icon: "signal" },
+  shelters: { label: "Relief points", icon: "map-shelter", kind: "shelter" },
+  stations: { label: "Fire stations", icon: "map-station", kind: "station" },
+  grounds: { label: "Safe open ground", icon: "map-ground", kind: "ground" },
+  hospitals: { label: "Hospitals", icon: "map-hospital", kind: "hospital" },
+  closures: { label: "Closed roads", icon: "map-barrier" },
+  quakes: { label: "Epicentre", icon: "map-epicentre" },
 };
 export const priorities = {
   critical: { label: "Critical", icon: "help" }, // both arms raised: "we need help"

@@ -81,7 +81,7 @@ async function sync() {
 
 // ---------- What is on the desk ----------
 const place = (i) => i.report.landmark || (i.verifiedPoint ? "Place set on the map" : "Location not given");
-const point = (i) => i.verifiedPoint || i.report.point;
+const point = (i) => i.verifiedPoint || i.report.point || i.resident?.addedPoint;
 const linked = (id) => data.links.some((l) => l.witness === id);
 const witnesses = (i) => data.links.filter((l) => l.parent === i.id).map((l) => data.incidents.find((j) => j.id === l.witness)).filter(Boolean);
 /** Every way this report reached the desk. A joined report can have more than one. */
@@ -94,7 +94,7 @@ const crews = () => data.units.filter((u) => u.region === city.id && u.equipment
 const short = (u) => u.name.replace(city.name + " ", "");
 const task = (u) => data.incidents.find((i) => i.unitId === u.id && open(i));
 const chosen = () => data?.incidents.find((i) => i.id === selected);
-const known4 = (i) => facts.get(i.report.clientReportId) ?? { grade: 0, facts: [] };
+const known4 = (i) => i.resident ? { grade: i.resident.grade, facts: [] } : facts.get(i.report.clientReportId) ?? { grade: 0, facts: [] };
 const there = (i) => i.status === "in_progress" && i.lastPosition && metres(i.lastPosition.point, i.verifiedPoint) < 25;
 const isLost = (i) => i && open(i) && i.lastPosition && Date.now() - Date.parse(i.lastPosition.at) > LOST;
 const scenes = () => scene(city, shield, places, written);
@@ -142,16 +142,38 @@ function origins(go, rows, pressed) {
   return h("div", { class: "origins", role: "group", "aria-label": "Reports by how they came in" }, Object.entries(sources).map(([key, { label, icon: sign, by }]) =>
     h("button", { type: "button", class: "origin" + (n(key) ? "" : " empty"), title: "Received " + by, "data-k": "via-" + key, "aria-pressed": String(pressed === key), onclick: () => go(key) }, h("i", {}, icon(sign, 21)), h("strong", {}, String(n(key))), h("span", {}, label))));
 }
-const seen = new Map();
-function dials(go) {
+
+function reportChecks() {
   const list = cases();
-  return h("div", { class: "rings", role: "group", "aria-label": "Reports by check and location" }, Object.entries(rings).map(([key, [name, sign, hint, has]]) => {
-    const n = list.filter(has).length, share = list.length ? Math.round((100 * n) / list.length) : 0, was = seen.get(key) ?? 0;
-    seen.set(key, share);
-    return h("button", { type: "button", class: "ring " + key + (n ? "" : " zero"), title: hint, "data-k": "ring-" + key, "aria-pressed": String(ring === key), style: { "--from": 100 - was, "--to": 100 - share }, onclick: () => go(key) },
-      h("span", { class: "dial" }, s("svg", { viewBox: "0 0 60 60", "aria-hidden": "true" }, s("circle", { cx: 30, cy: 30, r: 26.5 }), s("circle", { class: "arc", cx: 30, cy: 30, r: 26.5, pathLength: 100 })), icon(sign, 14), h("strong", {}, String(n))), h("span", {}, name));
-  }));
+  const openList = (ring) => show({ ring, scope: "all" });
+  const labels = {
+    reviewed: "Reviewed", fresh: "Awaiting review",
+    located: "Location provided", unlocated: "No location",
+  };
+  const marks = {
+    reviewed: "M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9Z M8 12l3 3 5-6",
+    fresh: "M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9Z M12 7v5l3 2",
+    located: "M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 0 1 16 0Z M15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
+    unlocated: "M4.5 7.2A8 8 0 0 0 4 10c0 5 8 12 8 12s2.2-2 4.4-4.8 M8 3a8 8 0 0 1 10.8 11.2 M2 2l20 20",
+  };
+  const status = (key) => {
+    const [, , hint, has] = rings[key];
+    const n = list.filter(has).length;
+    const mark = s("svg", {width:20, height:20, viewBox:"0 0 24 24", fill:"none", stroke:"currentColor",
+      "stroke-width":1.75, "stroke-linecap":"round", "stroke-linejoin":"round", "aria-hidden":true},
+      s("path", {d: marks[key]}));
+    return h("button", {type:"button", class:"check-filter " + key, "data-k": "ring-"+key,
+      title:hint, onclick:()=>openList(key)}, mark, h("span",{},labels[key]),h("b",{},n),icon("next",14));
+  };
+  return [
+    h("div",{class:"title"},h("h2",{},"Checked and located"),
+      button("link",null,"All "+list.length+(list.length===1?" report":" reports"),()=>openList(""),{"data-k":"ring-total"})),
+    h("div",{class:"check-list"},
+      h("div",{role:"group","aria-label":"Officer review"},status("reviewed"),status("fresh")),
+      h("div",{role:"group","aria-label":"Report location"},status("located"),status("unlocated"))),
+  ];
 }
+
 function tiles(go) {
   const list = cases().filter(open);
   return h("div", { class: "tiles", role: "group", "aria-label": "Open reports by priority" }, levels.map((key) =>
@@ -187,7 +209,7 @@ const pages = {
       mount(came, "o" + sign(), () => [h("h2", {}, "How they reached us"), origins((key) => show({ via: key }), active)]);
       mount(head, city.id + active.length, () => [h("h2", {}, "Most urgent"), active.length > rows.length && button("link", null, "All " + active.length + " reports", () => show({}))]);
       list.fill(rows.map(stamp), (_, n) => card(rows[n], true), () => nothing(kavach.tale.at(-1), "Nobody is waiting for help."));
-      mount(checks, "c" + sign(), () => [h("h2", {}, "Checked and located"), dials((key) => show({ ring: key === "total" ? "" : key, scope: "all" }))]);
+      mount(checks, "c" + sign(), reportChecks);
       latest.fill(news.map((x) => [x.i.id, x.e.revision, x.e.at]), (_, n) => event(news[n]), () => nothing(kavach.tale.at(-1), "Nothing has happened yet."));
     } };
   },
@@ -253,6 +275,8 @@ const pages = {
 const sign = () => JSON.stringify([city.id, shield, cases().map((i) => [i.status, !!point(i), i.report.priority, i.unitId, cameBy(i)])]);
 const left = () => data ? scenes().reports.filter((r) => !data.incidents.some((i) => i.report.clientReportId === r.report.clientReportId)).length : 0;
 function happened(i, e, n) {
+  if (e.actor === "resident" && n > 0) return [e.at === i.resident?.remindedAt ? "Resident still needs help" : "Resident updated the report", "update"];
+  if (!n && i.resident?.recording) return ["Voice recording received", "microphone"];
   if (data.links.some((l) => l.at === e.at && (l.parent === i.id || l.witness === i.id))) return ["Two reports joined", "merge"];
   if (e.status === "delivered") return ["Received " + sources[i.report.channel].by, sources[i.report.channel].icon];
   if (e.status === "acknowledged") return ["Report reviewed", "check"];
@@ -278,7 +302,21 @@ function crowd(i) {
 }
 const head = () => s("svg", { viewBox: "0 0 24 34", fill: "currentColor" }, s("circle", { cx: 12, cy: 7, r: 5.6 }), s("path", { d: "M2.5 32V24a9.5 9.500 0 0 1 19 0v8a1.500 1.500 0 0 1-1.500 1.500H4A1.500 1.500 0 0 1 2.500 32Z" }));
 /** One message, headed by the way it came in. */
-const quote = (i) => h("div", { class: "quote" }, h("i", {}, icon(sources[i.report.channel].icon, 21)), h("div", {}, h("span", { class: "line" }, h("strong", {}, sources[i.report.channel].label), h("time", {}, clock(i.receivedAt))), h("q", {}, i.report.details)));
+const quote = (i) => h("div", { class: "quote" }, h("i", {}, icon(i.resident?.recording ? "microphone" : sources[i.report.channel].icon, 21)),
+  h("div", {}, h("span", { class: "line" }, h("strong", {}, i.resident?.recording ? "Voice report" : sources[i.report.channel].label), h("time", {}, clock(i.receivedAt))),
+    h("q", {}, i.report.details),
+    i.resident?.phone && h("small", {}, "Contact · " + i.resident.phone),
+    i.resident?.recording && button("link", "play", "Listen to recording", async (event) => {
+      const target = event.currentTarget;
+      target.disabled = true;
+      try {
+        const response = await fetch("/api/v1/resident/" + i.id + "/audio", { headers: { "x-session-id": session, authorization: "Bearer " + token } });
+        if (!response.ok) throw Error();
+        const reader = new FileReader();
+        reader.onload = () => target.replaceWith(h("audio", { controls: true, src: reader.result, "aria-label": "Resident recording", style: { width: "100%" } }));
+        reader.readAsDataURL(await response.blob());
+      } catch { target.disabled = false; say("Could not load the recording.", true); }
+    })));
 function match(a, b) {
   const [parent, witness] = !point(a) && point(b) ? [b, a] : a.receivedAt <= b.receivedAt ? [a, b] : [b, a]; // Keep the report that has a location.
   return h("div", { class: "match" }, h("strong", {}, icon("merge", 18), "Are these the same people?"), quote(a.id === b.id ? a : b),
@@ -296,6 +334,7 @@ function casePage(id) {
       h("ol", { class: "track" }, steps.map(([name, sign], n) => h("li", { class: n < reached[i.status] ? "done" : n === reached[i.status] ? "now" : "" }, h("i", {}, icon(n < reached[i.status] ? "check" : n ? sign ?? kit[kavach.crew].icon : sources[i.report.channel].icon, 16)), name))),
       u && h("div", { class: "row still" }, picture(kit[u.equipment].model), h("span", { class: "about" }, h("strong", {}, short(u)), h("small", {}, i.status === "assigned" ? "Waiting for their answer" : !open(i) ? "Back at base" : there(i) ? "Bringing people out" : i.lastPosition ? "Position updated live" : "Getting ready")), h("span", { class: "tag " + (open(i) ? "busy" : "safe") }, state(i)[1])),
       pair && match(i, pair),
+      i.resident?.remindedAt && h("strong", {}, "Still unresolved · reminder at " + clock(i.resident.remindedAt)),
       h("div", { class: "scenecard" }, gauge(shield, grade), h("dl", {}, [[kavach.map.key, grade ? kavach.map.steps[grade - 1] : "Not known"], ...more].map(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]))),
       h("section", { class: "stack" }, h("h2", {}, "How it reached us", witnesses(i).length ? h("small", {}, witnesses(i).length + 1 + " reports, counted once") : null), [i, ...witnesses(i)].map(quote)),
       h("details", { class: "past" }, h("summary", {}, "History", icon("down", 15)), h("ul", {}, i.events.map((e, n) => [happened(i, e, n), e]).filter(([x]) => x).reverse().map(([[text], e]) => h("li", {}, text, ago(e.at)))))]);
@@ -342,7 +381,7 @@ function inspect(id) {
   selected = id;
   const i = chosen(), u = open(i) && data.units.find((x) => x.id === i.unitId), goal = point(i), at = u && (i.lastPosition?.point ?? u.point);
   safeBefore = i.rescued;
-  document.body.classList.remove("wide");
+  setWide(false);
   if (tab === "dashboard") tab = "emergencies";
   render();
   page.node.querySelector("h1")?.focus({ preventScroll: true });
@@ -350,7 +389,7 @@ function inspect(id) {
 }
 function back() { const id = selected; selected = ""; sending = null; aim(false); render(); document.querySelector(`[data-id="${id}"]`)?.focus({ preventScroll: true }); }
 function show(next) { selected = ""; sending = null; tab = "emergencies"; scope = next.scope ?? "open"; level = next.level ?? ""; ring = next.ring ?? ""; via = next.via ?? ""; term = ""; render(); }
-function visit(p) { document.body.classList.remove("wide"); map?.focus(p.point, 16.6); }
+function visit(p) { setWide(false); map?.focus(p.point, 16.6); }
 
 // ---------- Drawing the desk ----------
 let depth = 0;
@@ -360,7 +399,7 @@ function render() {
   const key = selected ? (sending ? "2:send:" : "1:case:") + selected : "0:" + tab, box = $("panel");
   document.body.dataset.tab = tab;
   $("nav").replaceChildren(...Object.entries(tabs).map(([id, [name, sign]]) => { const urgent = id === "emergencies" && cases().filter(scopes.alone[1]).length;
-    return h("button", { type: "button", "aria-current": tab === id ? "page" : null, "aria-label": name + (urgent ? ", " + urgent + " without a crew" : ""), title: name, onclick: () => { const same = tab === id && !selected; if (tab !== id) { level = ring = via = term = ""; scope = "open"; } tab = id; selected = ""; sending = null; aim(false); document.body.classList.remove("wide"); render(); menu(false); if (!same) requestAnimationFrame(frame); } }, icon(sign ?? kit[kavach.crew].icon, 21), h("span", {}, name), urgent ? h("b", { title: "Reports without a crew" }, String(urgent)) : null); }));
+    return h("button", { type: "button", "aria-current": tab === id ? "page" : null, "aria-label": name + (urgent ? ", " + urgent + " without a crew" : ""), title: name, onclick: () => { const same = tab === id && !selected; if (tab !== id) { level = ring = via = term = ""; scope = "open"; } tab = id; selected = ""; sending = null; aim(false); setWide(false); render(); menu(false); if (!same) requestAnimationFrame(frame); } }, icon(sign ?? kit[kavach.crew].icon, 21), h("span", {}, name), urgent ? h("b", { title: "Reports without a crew" }, String(urgent)) : null); }));
   if (page?.key !== key) {
     const next = +key[0], forward = next === depth ? 0 : next > depth ? 1 : -1;
     page = { key, ...(selected ? (sending ? sendPage() : casePage(selected)) : pages[tab]()) };
@@ -472,10 +511,15 @@ function frame() {
 function overlays() {
   const { map: m, layers: own } = kavach, menu = $("layers"), shut = (d) => { d.open = false; d.querySelector("summary").focus(); };
   const items = [["heat", m.layer, m.icon], ["crews", kavach.fleet, kit[kavach.crew].icon], ...own.filter((k) => k !== "crews").map((k) => [k, layers[k].label, layers[k].icon])];
-  menu.replaceChildren(h("summary", {}, icon(m.icon, 20), m.name, icon("down", 15)), h("div", { class: "drop" }, items.map(([key, name, sign]) => h("button", { type: "button", "aria-pressed": String(on.has(key)), onclick: (e) => { on.has(key) ? on.delete(key) : on.add(key); e.currentTarget.setAttribute("aria-pressed", String(on.has(key))); $("legend").classList.toggle("nokey", !on.has("heat")); draw(); } }, icon(sign, 19), name, h("i", {}, icon("check", 14))))));
-  $("region").replaceChildren(h("summary", { "aria-label": "Change city. Now " + city.name }, icon("pin", 20), city.name, icon("down", 15)), h("div", { class: "drop cities" }));
+  menu.replaceChildren(h("summary", {}, icon(m.icon, 21), m.name, icon("map-chevron", 16)), h("div", { class: "drop" }, items.map(([key, name, sign]) => h("button", { type: "button", "aria-pressed": String(on.has(key)), onclick: (e) => { on.has(key) ? on.delete(key) : on.add(key); e.currentTarget.setAttribute("aria-pressed", String(on.has(key))); $("legend").classList.toggle("nokey", !on.has("heat")); draw(); } }, icon(sign, 21), name, h("i", {}, icon("check", 14))))));
+  $("region").replaceChildren(h("summary", { "aria-label": "Change city. Now " + city.name }, icon("map-city", 21), city.name, icon("map-chevron", 16)), h("div", { class: "drop cities" }));
   $("region").ontoggle = () => { if ($("region").open) { const list = finder({ wears, current: city.id, open: (id) => { shut($("region")); void travel(id); } }); $("region").lastChild.replaceChildren(list.node); list.focus(); } };
-  $("legend").replaceChildren(h("span", { class: "chip" }, icon("info", 15), "Simulated reports"), h("span", { class: "grade", role: "group", "aria-label": "Show one level on the map" }, levels.map((k) => h("button", { type: "button", "aria-pressed": "false", title: "Show only " + priorities[k].label, onclick: (e) => { only = only === k ? "" : k; for (const b of e.currentTarget.parentNode.children) b.setAttribute("aria-pressed", String(b === e.currentTarget && !!only)); draw(); } }, ping(k, 14), priorities[k].label))), h("span", { class: "key" }, h("strong", {}, m.key), m.steps.map((x, n) => h("span", {}, h("i", { class: "g" + (n + 1) }), x))));
+  $("legend").replaceChildren(h("span", { class: "chip" }, icon("info", 15), "Simulated reports"), h("span", { class: "grade", role: "group", "aria-label": "Show one level on the map" }, levels.map((k) => h("button", { type: "button", "aria-pressed": "false", title: "Show only " + priorities[k].label, onclick: (e) => { only = only === k ? "" : k; for (const b of e.currentTarget.parentNode.children) b.setAttribute("aria-pressed", String(b === e.currentTarget && !!only)); draw(); } }, ping(k, 14), priorities[k].label))),
+    h("span", { class: "key" },
+      h("strong", {}, icon(m.icon, 19), m.key),
+      m.steps.map((label, n) => h("span", {},
+        h("span", { class: "level-symbol" }, icon(m.stepIcons[n], 20), h("i", { class: "g" + (n + 1) })),
+        label))));
   $("legend").classList.remove("nokey");
 }
 let starting;
@@ -544,7 +588,7 @@ function enter(id, key) {
   $("directory").replaceChildren();
   $("workspace").textContent = city.name + " control room";
   if (moved) set($("top").querySelector(".brand"), key);
-  selected = ""; sending = null; tab = "dashboard"; scope = "open"; level = ring = via = only = term = ""; page = null; depth = 0; drawn = heat = ""; seen.clear();
+  selected = ""; sending = null; tab = "dashboard"; scope = "open"; level = ring = via = only = term = ""; page = null; depth = 0; drawn = heat = "";
   on = new Set(["heat", ...kavach.layers]);
   overlays();
   if (moved) { map?.setCity({ center: city.center, radiusKm: 45, name: city.name }); map?.home(true); }
@@ -611,13 +655,33 @@ $("citiesButton").append(icon("cities", 19), h("span", {}, "All cities"));
 $("citiesButton").onclick = choose;
 $("again").append(icon("again", 18), h("span", {}, "Restart practice"));
 $("again").onclick = restart;
-$("mapTools").append(...[["expand", "Full map", () => { document.body.classList.toggle("wide"); $("desk").scrollTop = 0; setTimeout(frame, 60); }], ["add", "Zoom in", () => map?.zoom(1)], ["minus", "Zoom out", () => map?.zoom(-1)], ["center", "Show everything", frame]].map(([sign, name, run]) => h("button", { type: "button", title: name, "aria-label": name, onclick: run }, sign === "minus" ? h("span", { class: "minus" }) : icon(sign, 20))));
+const mapTool = (sign, name, onclick) => h("button", {
+  type: "button", "aria-label": name, onclick,
+}, icon(sign, 22));
+const fullMap = mapTool("map-expand", "Full map", () => {
+  setWide(!document.body.classList.contains("wide"));
+  $("desk").scrollTop = 0;
+  setTimeout(frame, 60);
+});
+function setWide(wide) {
+  if (document.body.classList.contains("wide") === wide) return;
+  document.body.classList.toggle("wide", wide);
+  fullMap.setAttribute("aria-label", wide ? "Exit full map" : "Full map");
+  fullMap.replaceChildren(icon(wide ? "map-collapse" : "map-expand", 22));
+}
+$("mapTools").append(
+  fullMap,
+  mapTool("map-plus", "Zoom in", () => map?.zoom(1)),
+  mapTool("map-minus", "Zoom out", () => map?.zoom(-1)),
+  mapTool("map-fit", "Fit reports and crews", frame),
+);
+$("atlas").querySelector(".credits summary").replaceChildren(icon("map-info", 21));
 $("picking").append("Tap the place on the map", button("soft", null, "Cancel", () => { aim(false); render(); }));
 document.addEventListener("pointerdown", (e) => { if (!$("drawer").contains(e.target) && !$("handle").contains(e.target)) menu(false); for (const d of menus()) if (!d.contains(e.target)) d.open = false; });
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || $("modal").open || !city) return;
   const list = menus().find((d) => d.open);
-  if (list) { list.open = false; list.querySelector("summary").focus(); } else if (document.body.classList.contains("menu")) { menu(false); $("handle").focus(); } else if (sending?.picking) { aim(false); render(); } else if (sending) { sending = null; render(); } else if (selected) back(); else document.body.classList.remove("wide");
+  if (list) { list.open = false; list.querySelector("summary").focus(); } else if (document.body.classList.contains("menu")) { menu(false); $("handle").focus(); } else if (sending?.picking) { aim(false); render(); } else if (sending) { sending = null; render(); } else if (selected) back(); else setWide(false);
 });
 
 const saved = cityOf(sessionStorage.kavachCity), first = saved && wears(saved.id);
