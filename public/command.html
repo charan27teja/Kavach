@@ -14,16 +14,13 @@
   <link rel="stylesheet" href="/watch.css">
   <script type="module" src="/command.js"></script>
 </head>
-<body data-role="admin" data-mode="live" data-schools="off" data-kavach="jal" data-view="loading">
+<body data-role="admin" data-mode="monitor" data-schools="off" data-kavach="jal" data-view="loading">
   <div id="loader" role="status" data-kavach="jal"></div>
   <header id="top">
     <span id="workspace">Control room</span>
     <span id="link" role="status" hidden></span>
     <div class="end">
-      <button id="simulation" type="button" role="switch" aria-label="Simulation" aria-checked="false">
-        <span>Live</span><span>Simulation</span>
-      </button>
-      <button type="button" id="again" class="plain" aria-label="Restart practice" hidden></button>
+      <div id="queueCount" role="status" title="Exercise queue only. Operational intake is not connected."></div>
       <button type="button" id="citiesButton" class="soft" aria-label="All cities"></button>
     </div>
   </header>

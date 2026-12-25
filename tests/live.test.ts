@@ -12,8 +12,9 @@ test("monitoring is the default command page and exercises are explicit", async 
   const page = async (path:string) => (await fetch(base + path)).text();
   const desk = await page("/admin");
   assert.match(desk, /src="\/command\.js"/);
-  assert.match(desk, /data-mode="live"/);
-  assert.match(desk, /role="switch" aria-label="Simulation" aria-checked="false"/);
+  assert.match(desk, /data-mode="monitor"/);
+  assert.doesNotMatch(desk, /id="simulation"/);
+  assert.match(desk, /id="queueCount"/);
   for (const url of ["/", "/command", "/admin?hazard=jal", "/admin?practice=1&hazard=cyclone"])
     assert.equal(await page(url), desk);
   assert.equal((await fetch(base + "/live.html")).status, 404);
@@ -77,4 +78,45 @@ test("live panels preserve gaps, cached status, grid positions and independent m
   assert.deepEqual(view.landslide.values, [0, 0]);
   assert.equal(view.jal.secondary.value, "0 mm");
   assert.equal(view.cyclone.bulletin, "No current India entries");
+});
+
+test("each exercise meter has an independent threshold, acknowledgment and reset", async () => {
+  // @ts-expect-error Shared browser model.
+  const { testMeters, profiles } = await import("../public/test-meters.js");
+  const meters = testMeters();
+  for (const { key, threshold, step } of profiles) {
+    assert.equal(meters.get("hyderabad",key).value, 0);
+    assert.equal(meters.set("hyderabad",key,threshold - step).active, false);
+    assert.equal(meters.set("hyderabad",key,threshold).level, "Alert");
+    assert.equal(meters.get("guwahati",key).active, false);
+    meters.acknowledge("hyderabad",key);
+    const high = meters.set("hyderabad",key,threshold * 1.5);
+    assert.equal(high.acknowledged, true);
+    assert.equal(high.level, "Emergency");
+    for (const invalid of [-1, NaN, Infinity, threshold * 3])
+      assert.throws(() => meters.set("hyderabad",key,invalid), RangeError);
+  }
+  assert.equal(meters.set("hyderabad","jal",0).active, false);
+  assert.equal(meters.get("hyderabad","bhu").active, true);
+  assert.equal(meters.set("hyderabad","jal",4).acknowledged,false);
+  assert.equal(testMeters().get("hyderabad","bhu").active,false);
+});
+
+test("a threshold exercise isolates reports, links and busy crews by city and hazard", async () => {
+  // @ts-expect-error Shared browser model.
+  const { exerciseDesk } = await import("../public/test-meters.js");
+  const snapshot = {
+    incidents: [
+      {id:"a",report:{region:"hyderabad",hazard:"flood"}},
+      {id:"b",report:{region:"guwahati",hazard:"flood"}},
+      {id:"c",report:{region:"hyderabad",hazard:"cyclone"},unitId:"busy",status:"assigned"},
+    ],
+    units: [{id:"busy",region:"hyderabad"},{id:"free",region:"hyderabad"},{id:"other",region:"guwahati"}],
+    links: [{parent:"a",witness:"c"}],
+  };
+  const view = exerciseDesk(snapshot,"hyderabad","flood");
+  assert.deepEqual(view.incidents,[snapshot.incidents[0]]);
+  assert.deepEqual(view.units,[snapshot.units[1]]);
+  assert.deepEqual(view.links,[]);
+  assert.equal(snapshot.incidents.length,3);
 });

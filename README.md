@@ -28,7 +28,7 @@ Read the [API guide](docs/shared-api.md), [shared types](src/shared/contracts.ts
 
 ## Open the Kavach control room
 
-Run `node src/kavach.ts` and open [the control room](http://127.0.0.1:3215/admin). Select a city and open Floods, Earthquakes, Cyclones or Landslides for a full map and time series. The [monitoring guide](docs/monitoring.md) explains data coverage and gaps. The header switch defaults to **Live**. Turn on **Simulation** for fictional incidents, thresholds and rescue exercises on the same map.
+Run `node src/kavach.ts` and open [the control room](http://127.0.0.1:3215/admin). Select a city and open Floods, Earthquakes, Cyclones or Landslides for a full map and time series. The [monitoring guide](docs/monitoring.md) explains data coverage and gaps. Use the **Test** meter on a hazard card to trigger its rescue exercise. Public feeds keep updating. Lower the meter or use **Reset** to return to monitoring.
 
 ## Monitor public environmental data
 

@@ -6,16 +6,27 @@ Run `node src/kavach.ts` and open [the local command room](http://127.0.0.1:3215
 
 The default view at `/admin` reads only `GET /api/v1/environment/:region` on the local command server. No practice session or seeded reports are required. Open a hazard to change the entire page, including the map. For example, [Hyderabad floods](http://127.0.0.1:3215/admin?city=hyderabad&hazard=jal) shows daily river flow and hourly rain. Select a sample to inspect its time and value. Dates and times use IST.
 
-The browser checks the local cache every minute while visible. All command cities share upstream requests. Weather updates every 15 minutes, river discharge every 6 hours, USGS every 5 minutes and GDACS every 15 minutes. Source data can change more slowly. Cached samples retain their receipt times and expire. A missing observation leaves a gap. Live mode does not run drills, issue warnings or dispatch crews. The local exercise database is excluded from Live. Operational incident and fleet feeds are not connected.
+The browser checks the local cache every minute while visible. All command cities share upstream requests. Weather updates every 15 minutes, river discharge every 6 hours, USGS every 5 minutes and GDACS every 15 minutes. Source data can change more slowly. Cached samples retain their receipt times and expire. A missing observation leaves a gap. Operational incident and fleet feeds are not connected. The header counts only people in the selected exercise queue. Zero means no one is waiting in that exercise. It cannot establish that a city is safe.
 
-## Verify the practice desk
+## Test a hazard
 
-Use the **Live / Simulation** switch in the header. The map stays mounted and the desk keeps the selected city and monitored hazard. Only Simulation opens an exercise session. Returning to Live clears exercise markers and stops drill polling and crew movement without erasing the saved exercise. Reloading the desk always starts in Live, including older practice bookmarks.
+Each card has a **Test** slider with a threshold marker and numeric input. On narrow screens, open **Monitoring** to see the cards. The public charts remain connected while a test runs. Test values are independent of provider measurements and are never sent to public feeds or emergency authorities.
 
-1. Turn on Simulation and check the purple indicator. Select Flood, Earthquake, Cyclone or Landslide on the right. On narrow screens use Monitoring. The graphs are simulated and advance in five-second samples. Choose a zone to inspect its map position or open the filtered reports.
-2. The practice signal moves through Normal, Watch, Alert, Emergency and Recovery. Acknowledge on the duty desk. An acknowledgment applies only to the current city's episode. The alert persists across short dips. The desk detects active episodes while open and does not deliver messages externally.
-3. The administrator API `GET /api/command/watch/:region` returns tracks, independent source context, and historical counts. Each track carries units, sample time in Unix milliseconds, threshold and an optional alert. S03 can use the alert ID for deduplication. Send `{ "id": "<current alert ID>" }` to `POST /api/command/watch/:region/ack`. A stale ID returns 409.
-4. Choose Flood → Replay September 2025. Advance to 27 September, then toggle the illustrative release. Select an area to centre the map. Review the change for Moosa Nagar and reset. Replay does not change incident records, real observations or duty alerts.
+| Card | Exercise reading | Test threshold |
+| --- | --- | --- |
+| Flood | River rise | 4 m |
+| Earthquake | Ground acceleration | 80 mg (0.08 g) |
+| Cyclone | Wind gust | 90 km/h |
+| Landslide | Slope movement | 8 mm/h |
+
+These are illustrative settings. A river flow forecast in m³/s cannot supply a rise in metres. Earthquake event counts cannot supply ground acceleration. Forecast winds and rainfall do not establish a cyclone or landslide.
+
+1. Raise a meter to the marked threshold. The selected hazard opens its exercise reports, crew locations and rescue tools. **Test response** identifies the exercise. Additional fictional reports arrive while that exercise is selected and its scenario still has reports.
+2. Acknowledge the test on its card, select a zone or open the reports. Acknowledgment stays local to that city, hazard and threshold crossing. Starting at 75% of the threshold the meter shows a watch, at 100% an alert and at 120% an emergency. The weather and earthquake feeds do not trigger exercise alerts.
+3. Select another hazard. Its meter stays independent. Raising two meters keeps both alerts visible. Only the selected exercise advances. Lower a meter below its threshold or press **Reset** to stop that exercise. The saved reports remain in the local exercise database. Reloading clears all test readings and acknowledgments.
+4. In Hyderabad, trigger Flood and select **Replay September 2025**. Advance to 27 September, toggle the illustrative release and inspect Moosa Nagar. Replay does not change the saved exercises.
+
+The separate automatic drill API at `/api/command/watch/:region` remains available for existing integrations. The desk uses its own manual meters and never mixes automated drill warnings into the monitoring cards.
 
 ## Provenance and limits
 
