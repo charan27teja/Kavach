@@ -6,6 +6,7 @@ import { hazardSign, signs } from "./hazard-signs.js";
 import { chart, stamp } from "./live-chart.js";
 import { groundTrace } from "./live-trace.js";
 import { effect, overall, risk } from "./city-maps.js";
+import { heightChart, heightLine, lakeBars, riverHeight, when } from "./river-height.js";
 import { outlook, outlookLine } from "./outlook.js";
 import { plainWords } from "./plain-words.js";
 import { move, testTrace } from "./test-trace.js";
@@ -95,6 +96,8 @@ export function watchPanel({ after = "", request, say, switchTo, locate, reports
     row.feed.received && ", "+(row.feed.status === "cached" ? "saved "+plain(stamp(row.feed.received)) : time(row.feed.received).slice(0,5)+" IST"));
   /** What the reading means. Missing data is never called calm. */
   function wordsOf(key,row) {
+    const height = key==="jal" ? riverHeight(row.musi) : null;
+    if (height?.gauge) return { text: height.text, level: height.level ?? "x" };
     const words = plainWords(key,row), level = levelOf(row);
     if (words) return { text: plain(words.text), level: words.level };
     return { text: level === "Loading" ? "Connecting" : key==="jal" ? "Flow unavailable" : "No reading right now", level: "x" };
@@ -159,6 +162,15 @@ export function watchPanel({ after = "", request, say, switchTo, locate, reports
     return box;
   }
 
+  /** The Musi as it was measured: the gauge below the city, the lakes above it, and the flow of the model last. */
+  function measured(row, height, plot, facts) {
+    const { station } = row.musi, { gauge, lakes } = height;
+    return [el("graph",h("small",{class:"graph-name"},"Height of the Musi at the "+station.name+" gauge, metres"),heightChart(row.musi)),
+      h("small",{class:"feed-source"},"Measured "+when(gauge.at)+(gauge.old ? " (old)" : "")+", "+station.km+" km downstream, Central Water Commission"),
+      lakes ? lakeBars(lakes) : h("small",{},"No report on the lakes right now."),
+      h("details",{class:"model-flow"},h("summary",{},"Flow of the river model: "+row.value),plot,h("ul",{class:"facts"},facts),sourceOf(row))];
+  }
+
   /** The page shows what is real. The test waits behind one line, and stays open while it runs. */
   function foldedTest(key, state, controls) {
     const box = h("details",{class:"test-fold", open: state.value > 0 || unfolded.has(key)},h("summary",{},"Test this alert"),controls);
@@ -170,17 +182,18 @@ export function watchPanel({ after = "", request, say, switchTo, locate, reports
    *  number and the graph follow the slider, marked as a test, and the real reading steps back to one small line. */
   function reading(profile) {
     const {key,name,unit} = profile, row = currentFeeds[key], state = meters.get(city.id,key), open = active === key, count = currentCounts[key];
+    const height = key==="jal" ? riverHeight(row.musi) : null, value0 = height?.value ?? row.value;
     const words = wordsOf(key,row), level = risk(key,row,city,forecast).level ?? "x";
     const about = h("small",{class:"in-words l"+words.level}), number = h("b",{class:"value"});
     const head = action("reading-head",()=>void switchTo(open ? "all" : key),hazardSign(key,24),
-      h("span",{class:"about"},h("strong",{},name),about), open ? "" : chart(row,"line"), number);
+      h("span",{class:"about"},h("strong",{},name),about), open ? "" : height?.gauge ? heightLine(row.musi) : chart(row,"line"), number);
     head.setAttribute("aria-expanded",String(open));
     head.dataset.focus = key+"-open";
     const box = h("section",{class:"reading-row"+(open ? " open" : ""),"data-hazard":key,"data-level":String(level),style:{"--ink":signs[key].hue}},head);
     function follow(value) {
       box.classList.toggle("testing",value > 0);
       number.classList.toggle("over",value >= profile.threshold);
-      number.textContent = value ? (key==="jal" ? "+" : "")+value+" "+unit : row.value;
+      number.textContent = value ? (key==="jal" ? "+" : "")+value+" "+unit : value0;
       about.className = value ? "in-words test" : "in-words l"+words.level;
       about.textContent = value ? "Test: "+previewText(profile,value,city).replace(/^./,c=>c.toLowerCase()) : words.text;
     }
@@ -194,11 +207,11 @@ export function watchPanel({ after = "", request, say, switchTo, locate, reports
       if (value > 0) requestAnimationFrame(() => trace.start()); // the canvas joins the page only after this list is built
     });
     box.append(el("reading-open",
-      el("real-only",key==="bhu" && !localMaps ? groundTrace("wide",plot) : el("graph",h("small",{class:"graph-name"},row.title+", "+row.unit),plot),
-        h("ul",{class:"facts"},facts)),
+      el("real-only",height?.gauge ? measured(row,height,plot,facts) : key==="bhu" && !localMaps ? groundTrace("wide",plot) : el("graph",h("small",{class:"graph-name"},row.title+", "+row.unit),plot),
+        height?.gauge ? "" : h("ul",{class:"facts"},facts)),
       el("test-only",el("graph",h("small",{class:"graph-name"},"Test line, "+unit+". Not a real reading."),trace.node),
-        h("small",{class:"real-now"},known ? (status === "Cached" ? "Cached · " : "Real reading now: ")+row.value : "Real reading now: — ("+status.toLowerCase()+")")),
-      sourceOf(row), foldedTest(key,state,controls),
+        h("small",{class:"real-now"},known ? (height?.value ? "Real height now: " : status === "Cached" ? "Cached · " : "Real reading now: ")+value0 : "Real reading now: — ("+status.toLowerCase()+")")),
+      height?.gauge ? "" : sourceOf(row), foldedTest(key,state,controls),
       state.active ? alertOf(profile,state) : state.level==="Watch" && h("small",{class:"near-limit"},"Close to the test limit"),
       count?.reports ? reportsOf(key,count) : "",
       state.active && key==="jal" && city.id==="hyderabad" ? replayView() : ""));

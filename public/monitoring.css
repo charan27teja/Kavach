@@ -82,6 +82,24 @@ body[data-view=desk] #stage #watch {position:absolute;flex-direction:column;over
 #stage #watch .near-limit {color:var(--test);font-weight:620}
 #watch .testing .real-only,#watch .reading-row:not(.testing) .test-only {display:none}
 
+/* ---------- Height of the river ---------- */
+#stage #watch .height-chart .flood-mark {stroke:#c2222d;stroke-width:1.5;stroke-dasharray:6 4}
+#stage #watch .height-chart .flood-word {fill:#9d1a24;font-weight:620}
+#stage #watch .lakes {display:grid;grid-template-columns:1fr 1fr;gap:12px 22px;padding:14px 0 4px;margin-top:10px;border-top:1px solid var(--line)}
+#stage #watch .lakes>.feed-source {grid-column:1/-1}
+#stage #watch .lake {display:grid;gap:3px;--water:#0b7f79}
+#stage #watch .lake.l1 {--water:#d9741a}
+#stage #watch .lake.l2 {--water:#c2222d}
+#stage #watch .lake span {font-size:13.5px;color:#27434f}
+#stage #watch .lake b {font-size:17px;font-weight:680;letter-spacing:-.02em}
+#stage #watch .lake:is(.l1,.l2) b {color:var(--water)}
+#stage #watch .lake i {height:9px;margin:3px 0 1px;border-radius:5px;background:linear-gradient(90deg,var(--water) var(--part),#d5e4e1 var(--part))}
+#stage #watch .model-flow {margin-top:10px;border-top:1px solid var(--line)}
+#stage #watch .model-flow summary {display:flex;align-items:center;justify-content:space-between;min-height:40px;font-size:13.5px;color:var(--muted);cursor:pointer;list-style:none}
+#stage #watch .model-flow summary::-webkit-details-marker {display:none}
+#stage #watch .model-flow summary::after {content:"";width:6px;height:6px;margin-right:6px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
+#stage #watch .model-flow[open] summary::after {transform:rotate(225deg)}
+
 /* ---------- Test ---------- */
 #stage #watch .test-fold {border-top:1px solid var(--line);margin-top:2px}
 #stage #watch .test-fold summary {display:flex;align-items:center;justify-content:space-between;min-height:42px;padding:0 2px;font-size:14.5px;font-weight:650;color:#07605c;cursor:pointer;list-style:none}

@@ -40,6 +40,7 @@ export function series(snapshot) {
       source: "Open-Meteo · GloFAS", title: "Modelled river discharge", feed: river, unit: "m³/s",
       value: metric(flow?.dischargeM3s[0], "m³/s"), label: "Daily model estimate", point: point(flow?.grid),
       times: flow?.times, values: flow?.flow, range: "7 past days · today · 2 forecast days", secondary: rainfall,
+      musi: snapshot?.musi ?? null, // measured heights, only for Hyderabad
       map: "River model grid", note: "Daily mean flow at the model grid. This does not measure water height or show inundation. The model changed on 9 December 2026, so numbers from before that date use another scale.",
     },
     bhu: {

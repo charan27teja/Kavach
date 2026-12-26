@@ -271,3 +271,6 @@ All pictures were tinted for this project by scripts/hyderabad/sky.py.
 The outline of Telangana: (c) OpenStreetMap contributors, ODbL 1.0.
 Clouds, fetched while the desk runs: contains modified EUMETSAT Meteosat data 2026, through EUMETView.
 Wind and rain, fetched while the desk runs: NOAA Global Forecast System, public domain, through PacIOOS (University of Hawaii).
+Height of the Musi, fetched while the desk runs: Central Water Commission, Ministry of Jal Shakti, Government of India
+(non-commercial use with credit). Levels of Osman Sagar and Himayat Sagar: Hyderabad Metropolitan Water Supply and
+Sewerage Board.

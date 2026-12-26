@@ -2,6 +2,7 @@
 import { h, s, mount } from "./dom.js";
 import { chart } from "./live-chart.js";
 import { plainWords } from "./plain-words.js";
+import { heightLine, riverHeight } from "./river-height.js";
 import { hazardSign, signs } from "./hazard-signs.js";
 import { glyph } from "./pehara.js";
 import { clay } from "./pehara/clay.js";
@@ -92,9 +93,9 @@ export function doors({ go, place, waiting, status }) {
       : [h("span", { class: "door-case calm" }, glyph("fleet", 24), h("span", {}, h("strong", {}, offline ? "Reports unavailable" : "Nobody is waiting"), h("small", {}, offline ? "Trying to reconnect to the desk" : ready + " of " + crews.length + " crews ready")))]);
     alert.hidden = !tests.length;
     alert.textContent = tests.length === 1 ? tests[0].name + " test" : tests.length + " tests";
-    mount(feeds, JSON.stringify(order.map((k) => [now[k].value, now[k].feed.status, now[k].values])), () => order.map((k) => {
-      const words = plainWords(k, now[k]);
-      return h("span", { class: "door-feed", style: { "--ink": signs[k].hue } }, hazardSign(k, 26), h("span", {}, h("strong", {}, signs[k].name), h("small", { class: words ? "in-words l" + words.level : "" }, words?.text ?? now[k].label)), chart(now[k], "line"), h("b", {}, now[k].value));
+    mount(feeds, JSON.stringify(order.map((k) => [now[k].value, now[k].feed.status, now[k].values, now[k].musi])), () => order.map((k) => {
+      const height = k === "jal" ? riverHeight(now.jal.musi) : null, words = height?.gauge ? height : plainWords(k, now[k]);
+      return h("span", { class: "door-feed", style: { "--ink": signs[k].hue } }, hazardSign(k, 26), h("span", {}, h("strong", {}, signs[k].name), h("small", { class: words ? "in-words l" + words.level : "" }, words?.text ?? now[k].label)), height?.gauge ? heightLine(now.jal.musi) : chart(now[k], "line"), h("b", {}, height?.value ?? now[k].value));
     }));
   } };
 }

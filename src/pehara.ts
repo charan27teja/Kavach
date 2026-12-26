@@ -17,6 +17,7 @@ import { proneIn } from "./prone.ts";
 import { operations } from "./operations.ts";
 import { seismograph } from "./seismograph.ts";
 import { skyMonitor, type Sky } from "./sky.ts";
+import { riverMonitor, type River } from "./river.ts";
 import { haversineKm } from "./geo.ts";
 import { startMobile } from "./mobile-access.ts";
 import { practiceReaders } from "./ai/practice-readers.ts";
@@ -69,7 +70,7 @@ const world: World = (region, hazard) => {
   return { prone: proneIn(region, hazard), relief, localities: areas.length ? areas : [{ id: city.id, name: city.name, ...city.center, aliases: [] }] };
 };
 
-export function pehara(options: { regional?: boolean; ground?: ReturnType<typeof seismograph>; sky?: Sky; file: string; key: string; clock?: () => number; practiceClock?: () => number; alertPolicy?: typeof import("./duty-alerts.ts").defaultPolicy; practiceReaders?: PracticeReaders; hear?: Parameters<typeof messages>[1]["hear"]; backup?: Parameters<typeof messages>[1]["backup"]; everywhere?: boolean; environment?: ReturnType<typeof environmentMonitor>; storms?: ReturnType<typeof cycloneMonitor>; reader?: AiGateway | null; adviser?: AiGateway | null; answers?: string; voice?: { key: string; get?: typeof fetch } | null }) {
+export function pehara(options: { regional?: boolean; ground?: ReturnType<typeof seismograph>; sky?: Sky; river?: River; file: string; key: string; clock?: () => number; practiceClock?: () => number; alertPolicy?: typeof import("./duty-alerts.ts").defaultPolicy; practiceReaders?: PracticeReaders; hear?: Parameters<typeof messages>[1]["hear"]; backup?: Parameters<typeof messages>[1]["backup"]; everywhere?: boolean; environment?: ReturnType<typeof environmentMonitor>; storms?: ReturnType<typeof cycloneMonitor>; reader?: AiGateway | null; adviser?: AiGateway | null; answers?: string; voice?: { key: string; get?: typeof fetch } | null }) {
   mkdirSync(dirname(options.file), { recursive: true });
   if (!existsSync(options.key)) writeFileSync(options.key, randomBytes(32).toString("hex"), { mode: 0o600 });
   const key = readFileSync(options.key, "utf8").trim();
@@ -82,7 +83,8 @@ export function pehara(options: { regional?: boolean; ground?: ReturnType<typeof
     practiceReaders: options.practiceReaders, practiceClock: options.practiceClock, alertPolicy: options.alertPolicy,
     environment: options.environment && (region => {
       const snapshot = options.environment?.snapshot(region);
-      return snapshot ? { ...snapshot, storms: options.storms?.snapshot(), stormBefore: options.storms?.before?.() ?? null, around: options.environment?.around?.() ?? [], landslideHistory: history[region] } : null;
+      return snapshot ? { ...snapshot, storms: options.storms?.snapshot(), stormBefore: options.storms?.before?.() ?? null, around: options.environment?.around?.() ?? [], landslideHistory: history[region],
+        ...(region === "hyderabad" && options.river ? { musi: options.river.snapshot() } : {}) } : null;
     }),
   });
   const app = express();
@@ -329,14 +331,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const environment = environmentMonitor(fetch, Date.now, locations, false, "var/pehara-forecast.json");
   const storms = cycloneMonitor();
   const ground = seismograph();
-  const sky = skyMonitor(fetch, Date.now, "var/pehara-sky");
+  const sky = skyMonitor(fetch, Date.now, "var/pehara-sky"), river = riverMonitor(fetch, Date.now, "var/pehara-river.json");
   let readers: PracticeReaders | undefined;
   try { readers = practiceReaders(process.env, followModel(process.env)); } catch (error) { console.warn("Reports wait for an officer, no model reads them. " + (error as Error).message); }
   // Both are optional and come from .env: Gemini reads the posts, and an account on Bluesky or X receives them.
   const gemini = process.env.GEMINI_API_KEY?.trim(), reader = gemini ? hedged(createLiveGateway(24), 4000) : null;
   // The suggestions have a call budget of their own, so a busy desk never delays reading a message.
   const adviser = gemini ? createLiveGateway() : null;
-  const app = pehara({ environment, storms, ground, sky, practiceReaders: readers, hear: listener(process.env), backup: backupReader(process.env), everywhere: process.env.PEHARA_CITIES?.trim() === "all", reader, adviser, voice: gemini ? { key: gemini } : null, answers: "var/pehara-answers.json", file: "var/pehara-exercise.sqlite", key });
+  const app = pehara({ environment, storms, ground, sky, river, practiceReaders: readers, hear: listener(process.env), backup: backupReader(process.env), everywhere: process.env.PEHARA_CITIES?.trim() === "all", reader, adviser, voice: gemini ? { key: gemini } : null, answers: "var/pehara-answers.json", file: "var/pehara-exercise.sqlite", key });
   const accounts = [BlueskyAccount.from(process.env, app.locals.tagged, "var/pehara-bluesky.json"), XAccount.from(process.env, app.locals.tagged, "var/pehara-x.json")];
   app.listen(port, "127.0.0.1", (error?: Error) => { // Express also calls this when the port cannot be opened
       if (error) {
@@ -346,6 +348,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       storms.start();
       environment.start();
       sky.start();
+      river.start();
       for (const account of accounts) account?.start(); // only now, so a second copy never answers a post twice
       console.log("Pehara control room: http://127.0.0.1:" + port + "/admin");
       console.log("City, state and national desks: http://127.0.0.1:" + port + "/support");
@@ -355,5 +358,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       app.locals.cable = cable(3217, process.env);
       app.locals.lines = openLines(app.locals.messages, process.env, process.argv.includes("--phone") ? answerCalls(port, key) : undefined);
       if (process.platform === "win32" && process.env.PEHARA_BLUETOOTH?.trim().toLowerCase() !== "off") app.locals.radio = startRadio(app.locals.sos);
-    }).on("close", () => { environment.stop(); storms.stop(); ground.stop(); sky.stop(); app.locals.radio?.close(); app.locals.cable?.close(); app.locals.lines?.stop(); for (const account of accounts) account?.stop(); });
+    }).on("close", () => { environment.stop(); storms.stop(); ground.stop(); sky.stop(); river.stop(); app.locals.radio?.close(); app.locals.cable?.close(); app.locals.lines?.stop(); for (const account of accounts) account?.stop(); });
 }

@@ -14,6 +14,7 @@ import { riverView } from "./musi-water.js";
 import { watchPanel } from "./watch.js";
 import { loadCityGround, shapes, underWaterAt } from "./city-maps.js";
 import { liveStrip } from "./live-strip.js";
+import { lakesNow } from "./river-height.js";
 import { affectedCard } from "./affected.js";
 import { follow } from "./live-trace.js";
 import { outlookSection } from "./outlook.js";
@@ -1036,6 +1037,8 @@ function surface() {
 }
 /** From the Arabian Sea to the Bay of Bengal, with the city in between. */
 const REGION = [{ lat: 7.6, lng: 67.4 }, { lat: 26.4, lng: 95 }], SEA = [{ lat: 8.6, lng: 73 }, { lat: 21.5, lng: 92.5 }];
+/** The two lakes above the city, from OpenStreetMap. */
+const LAKES = { "Osman Sagar": { lat: 17.3747, lng: 78.2878 }, "Himayat Sagar": { lat: 17.3135, lng: 78.3536 } };
 const lastDay = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
 /** What the monitoring map draws over the ground, and what should be in view. */
 function drawing() {
@@ -1043,6 +1046,12 @@ function drawing() {
   if (key !== "all") {
     const spec = spread(key, monitor.feeds[key], at(key));
     if (key === "jal") spec.focus = city.id === "hyderabad" ? [{ lat: 17.338, lng: 78.43 }, { lat: 17.418, lng: 78.55 }] : [{ lat: city.center.lat - 0.07, lng: city.center.lng - 0.1 }, { lat: city.center.lat + 0.07, lng: city.center.lng + 0.1 }];
+    // While nothing is tested, the two lakes above the city are in view with the room they have left.
+    const lakes = key === "jal" && city.id === "hyderabad" && !at(key) ? lakesNow(monitor.feeds.jal.musi) : null;
+    if (lakes) {
+      spec.focus = [{ lat: 17.3, lng: 78.268 }, { lat: 17.43, lng: 78.55 }];
+      for (const l of lakes.list) spec.dots.push({ point: LAKES[l.name], r: 6, near: true, color: ["#0b7a6f", "#d9741a", "#c2222d"][l.level] ?? "#5b6f78", large: l.name + "\n" + (l.room < 0.05 ? "full" : l.room + " m below full") });
+    }
     // Without a storm the sea stays in view, and the track of the last one is only a thin line with its name.
     const calm = key === "cyclone" && !at(key) && !monitor.feeds.cyclone.tracks?.length;
     if (calm) Object.assign(spec, { quiet: true, focus: SEA, lines: spec.lines.filter((l) => !l.note && l.points.at(-1) !== city.center), dots: spec.dots.map((d, i, all) => ({ ...d, r: 2, color: "#e9f7f4", label: i === all.length - 1 ? monitor.feeds.cyclone.before?.name + ", the last cyclone, " + lastDay.format(monitor.feeds.cyclone.before?.path.at(-1).at) : null })) });

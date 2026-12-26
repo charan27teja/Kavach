@@ -5,6 +5,7 @@ import { cities } from "./command-cities.js";
 import { kmBetween } from "./crew-plan.js";
 import { readGrid, riverReading } from "./musi-grid.js";
 import { plainWords } from "./plain-words.js";
+import { riverHeight } from "./river-height.js";
 import { bands, between, cityGrid, classOf, DEPTH, distance, hardest, RAIN, sample, SHAKING, SLOPE, stormWind, strength, shaking, lines as thinLines, slopeGrid, valueAt, WIND } from "./contours.js";
 
 const NEAR_KM = 600, RAD = Math.PI / 180, DAY = 864e5;
@@ -97,6 +98,8 @@ export function effect(key, row, city, value = 0, water = null) {
 const steps = ["Normal", "Watch", "Danger"];
 /** The colour of a card. Forecast classes of rain and wind, and storms that are active now. Never the test slider. */
 export function risk(key, row, city, ahead) {
+  const height = key === "jal" ? riverHeight(row.musi) : null; // measured heights count even when the model does not answer
+  if (height?.level) return { text: steps[height.level], level: height.level };
   if (row.feed.status === "loading") return { text: "Loading", level: null };
   if (row.value === "—" || !["fresh", "cached"].includes(row.feed.status)) return { text: "No data", level: null };
   if (key === "bhu") {
@@ -110,7 +113,7 @@ export function risk(key, row, city, ahead) {
 /** The whole city in one word and one sentence. Earthquakes are left out of the outlook, because nobody can forecast them. */
 export function overall(feeds, city, ahead) {
   const all = ["jal", "cyclone", "landslide", "bhu"].map((key) => risk(key, feeds[key], city, ahead)), known = all.filter((r) => r.level !== null), level = known.length ? Math.max(...known.map((r) => r.level)) : null;
-  return { level, text: level === null ? "No data" : steps[level], detail: level === null ? "Waiting for the public feeds" : level === 0 ? (known.length < all.length ? "Part of the data is missing" : "Nothing is expected to come near its limit") : ahead.summary };
+  return { level, text: level === null ? "No data" : steps[level], detail: level === null ? "Waiting for the public feeds" : level === 0 ? (known.length < all.length ? "Part of the data is missing" : "Nothing is expected to come near its limit") : riverHeight(feeds.jal.musi)?.level === level ? riverHeight(feeds.jal.musi).text : ahead.summary };
 }
 
 // ---------- Which places it reaches ----------
