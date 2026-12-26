@@ -133,21 +133,26 @@ export function opening(makeCanvas) {
   };
 }
 
-/** Runs the opening on a canvas until the last wave is gone. Used by the worker, and by the page where workers cannot draw. */
-export function play(canvas, makeCanvas, first, done) {
-  const g = canvas.getContext("2d"), draw = opening(makeCanvas), start = performance.now() - (first.quick ? 2600 : 0), next = globalThis.requestAnimationFrame?.bind(globalThis) ?? ((f) => setTimeout(() => f(performance.now()), 16));
-  let { width, height, ratio } = first, leaving = null, goal = null, over = false;
+/** Runs the opening on a canvas until the last wave is gone. Used by the worker, and by the page where workers cannot draw.
+ *  Its time counts drawn pictures: it starts with the first one, and a busy computer slows it down instead of skipping a part.
+ *  `say` gets "named" when the name is complete and "done" at the end. */
+export function play(canvas, makeCanvas, first, say) {
+  const g = canvas.getContext("2d"), draw = opening(makeCanvas), next = globalThis.requestAnimationFrame?.bind(globalThis) ?? ((f) => setTimeout(() => f(performance.now()), 16));
+  let { width, height, ratio } = first, time = first.quick ? 2.6 : 0, left = null, goal = null, over = false, last = 0, named = false;
   const fit = () => { canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio); };
   fit();
   next(function frame() {
     if (over) return;
-    const now = performance.now(), left = leaving === null ? null : (now - leaving) / 1000;
-    draw(g, width, height, ratio, (now - start) / 1000, left, goal);
-    if (left !== null && left >= times.leave) { over = true; return done(); }
+    const now = performance.now(), passed = last ? Math.min(0.05, (now - last) / 1000) : 0;
+    last = now; time += passed;
+    if (left !== null) left += passed;
+    draw(g, width, height, ratio, time, left, goal);
+    if (!named && time >= times.ready) { named = true; say("named"); }
+    if (left !== null && left >= times.leave) { over = true; return say("done"); }
     next(frame);
   });
   return (message) => {
-    if (message.leave) { goal = message.leave; leaving = performance.now(); }
+    if (message.leave) { goal = message.leave; left = 0; }
     if (message.width) { ({ width, height, ratio } = message); fit(); }
     if (message.stop) over = true;
   };

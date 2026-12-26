@@ -39,13 +39,12 @@ export async function load({ ready, text }) {
     await ready((next) => { label.textContent = next; });
     if (scene) {
       body.classList.add("waiting");
-      const wait = first ? times.ready * 1000 - (performance.now() - scene.begun) : 0;
-      if (wait > 0) await Promise.race([pass, new Promise((r) => setTimeout(r, wait))]);
+      if (first) await Promise.race([scene.named, pass, new Promise((r) => setTimeout(r, 5000))]);
       await calmed(2200);
       root.classList.add("leaving");
       body.classList.replace("waiting", "arriving");
       scene.tell({ leave: goal() });
-      await Promise.race([scene.over, new Promise((r) => setTimeout(r, times.leave * 1000 + 900))]); // a hidden tab never ends by itself
+      await Promise.race([scene.over, new Promise((r) => setTimeout(r, times.leave * 1000 + 2500))]); // a hidden tab never ends by itself
     } else await root.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160 }).finished.catch(() => {});
     root.hidden = true;
     root.replaceChildren();
