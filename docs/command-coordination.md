@@ -1,5 +1,9 @@
 # Kavach coordination exercise
 
+For the combined rehearsal with Teja's monitoring and Sriram's resident app, run `node scripts/team.mjs` from Kavach. Open [Support](http://127.0.0.1:3230/coordination), [Control room](http://127.0.0.1:3230/admin) and [Resident](http://127.0.0.1:3231/resident). See [setup, verification and recovery](../integration/README.md).
+
+## Standalone coordination exercise
+
 Run from the Kavach folder with Node 24.22 or newer. On a fresh checkout, run `npm ci` once. Keep existing installations and map assets in place. This entry point needs no API keys.
 
 ```powershell

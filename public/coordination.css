@@ -107,3 +107,10 @@ header nav button{padding:10px;flex:1}
 th,td{padding:10px 6px;font-size:13px}
 #atlas .urban-menu{max-width:70%}
 }
+.controls{flex-wrap:wrap}
+.controls a{font-size:14px}
+.episode{padding:12px 0;border-top:1px solid var(--rule);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.episode small{overflow-wrap:anywhere}
+.episode button{flex-shrink:0}
+#releaseControl{font-size:14px}
+@media(max-width:540px){#cities{min-width:60%}.controls{gap:8px}#monitor{margin-right:16px}}

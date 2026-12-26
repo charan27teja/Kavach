@@ -25,7 +25,8 @@ export function loadReplay(store:DeskStore, frames:unknown) {
   store.incidents.transact(()=>{
     for(const row of rows.flat()) {
       const f=row.forecast;
-      store.record({kind:"forecast",id:f.area+"-"+f.issuedAt,region:f.region,revision:f.revision,
+      const release=f.gates_m3s;
+      store.record({kind:"forecast",id:f.area+"-"+f.issuedAt+(release?"-"+release:""),region:f.region,revision:f.revision,
         at:f.issuedAt,source:f.source,data:row});
     }
   });
@@ -58,11 +59,18 @@ function headers(req:express.Request,res:express.Response,next:express.NextFunct
   if(req.method==="POST" && !req.is("application/json")) return res.sendStatus(415);
   next();
 }
-export function coordination(options:{file:string;key:string}) {
-  const command=kavach(options);
+export type ExerciseBridge={
+  command:typeof kavach;
+  validateRequest:(request:unknown)=>void;
+  frames:unknown;
+  attach:(store:DeskStore,app:express.Express,resident:express.Express,api:express.Router)=>(
+    desk:string)=>ReturnType<DeskStore["view"]>;
+};
+export function coordination(options:{file:string;key:string},bridge?:ExerciseBridge) {
+  const command=(bridge?.command??kavach)(options);
   const db=commandDatabase(options.file);
-  const store=new DeskStore(new SqliteIncidents(db,()=>undefined));
-  loadReplay(store, JSON.parse(readFileSync(localFile("data/desk-replay.json"),"utf8")));
+  const store=new DeskStore(new SqliteIncidents(db,()=>undefined),bridge?.validateRequest);
+  loadReplay(store,bridge?.frames??JSON.parse(readFileSync(localFile("data/desk-replay.json"),"utf8")));
   const app=express(), resident=express();
   const sessions=new Map<string,{desk:string;owner:string;until:number}>();
   app.use((req,res,next)=>{
@@ -82,7 +90,7 @@ export function coordination(options:{file:string;key:string}) {
     const owner=digest(session(req));
     for(const [key,s] of sessions) if(s.until<Date.now() || s.owner===owner) sessions.delete(key);
     sessions.set(token,{desk,owner,until:Date.now()+3600000});
-    res.json({token,desk,directory});
+    res.json({token,desk,directory,integrated:!!bridge});
   });
   api.use((req,res,next)=>{
     const token=req.get("authorization")?.match(/^Bearer ([a-f0-9]{64})$/)?.[1]??"";
@@ -91,28 +99,33 @@ export function coordination(options:{file:string;key:string}) {
     res.locals.desk=s.desk;
     decisionActor.run(s.desk+"-"+s.owner.slice(0,12),next);
   });
-  api.get("/view",(_req,res)=>res.json(store.view(res.locals.desk)));
-  api.post("/watch",(_req,res)=>{
+  resident.use("/api",headers,(req,res,next)=>{
+    res.locals.owner=digest("practice:"+session(req));
+    decisionActor.run(res.locals.owner,next);
+  });
+  const view=bridge?.attach(store,app,resident,api)??((desk:string)=>store.view(desk));
+  api.get("/view",(_req,res)=>res.json(view(res.locals.desk)));
+  if(!bridge) api.post("/watch",(_req,res)=>{
     if(res.locals.desk!=="hyderabad") return res.sendStatus(403);
     loadWatch(store,"hyderabad",JSON.parse(readFileSync(localFile("data/desk-watch.json"),"utf8")));
-    res.json(store.view(res.locals.desk));
+    res.json(view(res.locals.desk));
   });
   api.post("/actions",(req,res)=>{
     store.act(res.locals.desk,action.parse(req.body));
-    res.json(store.view(res.locals.desk));
+    res.json(view(res.locals.desk));
   });
   app.use("/api/coordination",api,errors);
   app.use(command);
 
   resident.get("/",(_req,res)=>res.sendFile(localFile("public/practice-report.html")));
   resident.get("/practice-report.js",(_req,res)=>res.sendFile(localFile("public/practice-report.js")));
-  resident.use("/api/v1",headers,express.json({limit:"8kb"}),(req:express.Request,res:express.Response,next:express.NextFunction)=>{
+  resident.use("/api/v1",express.json({limit:"8kb"}),(req:express.Request,res:express.Response,next:express.NextFunction)=>{
     if(req.method!=="POST" || req.path!=="/reports") return res.sendStatus(404);
     const report=reportInput.parse(req.body);
     if(report.channel!=="app" || !directory.some(c=>c.id===report.region)) return res.sendStatus(400);
-    res.locals.owner=digest("practice:"+session(req));
-    decisionActor.run(res.locals.owner,next);
+    next();
   },exerciseApi("hyderabad",()=>false,store.incidents),errors);
+  resident.use(errors);
   return {app,resident,store,close(){db.close();command.locals.close();}};
 }
 

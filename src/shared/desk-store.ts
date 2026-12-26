@@ -48,8 +48,10 @@ type Signal = {kind:RecordKind;id:string;region:string;revision:number;at:string
 // The exercise database already has user_version=1. Keep the extension independently versioned.
 export class DeskStore {
   incidents:SqliteIncidents;
-  constructor(incidents:SqliteIncidents) {
+  private validateRequest:(value:Request)=>void;
+  constructor(incidents:SqliteIncidents,validateRequest:(value:Request)=>void=()=>{}) {
     this.incidents=incidents;
+    this.validateRequest=validateRequest;
     incidents.transact(()=>{
       this.db.exec("CREATE TABLE IF NOT EXISTS desk_versions (version INTEGER PRIMARY KEY, applied TEXT NOT NULL)");
       const version = Number(this.db.prepare("SELECT max(version) AS v FROM desk_versions").get()?.v ?? 0);
@@ -98,12 +100,19 @@ export class DeskStore {
       .run(r.id,r.revision,desk,decisionActor.getStore() ?? "exercise",time(),r.status,reason);
   }
   private insert(request:Request,parent:string|null,shared:string|null) {
+    this.validateRequest(request);
     this.db.prepare("INSERT INTO desk_requests VALUES(?,?,?,?,?)")
       .run(request.id,request.revision,JSON.stringify(request),parent,shared);
     this.log(request,request.from,request.reason);
   }
   private reports() {
-    return this.incidents.list().map(e=>e.incident).filter(i=>!(i as Incident & {resident?:{withdrawnAt?:string}}).resident?.withdrawnAt);
+    // The resident app can attach a missing pin after delivery. Project it for
+    // review without rewriting the submission or marking the pin as verified.
+    type WithResident = Incident & {resident?:{withdrawnAt?:string;addedPoint?:Incident["report"]["point"]}};
+    return this.incidents.list().map(e=>e.incident as WithResident)
+      .filter(i=>!i.resident?.withdrawnAt)
+      .map(i=>!i.report.point && i.resident?.addedPoint
+        ? {...i,report:{...i.report,point:i.resident.addedPoint}} : i);
   }
   act(desk:string,input:Input) {
     const city=directory.find(c=>c.id===desk);
@@ -159,6 +168,7 @@ export class DeskStore {
         if(r.status==="returned") check(this.db.prepare("UPDATE desk_units SET current=home,booking=NULL WHERE booking=?").run(r.id).changes===r.units.length);
       }
       r.revision++;
+      this.validateRequest(r);
       check(this.db.prepare("UPDATE desk_requests SET revision=?,body=? WHERE id=? AND revision=?")
         .run(r.revision,JSON.stringify(r),r.id,input.revision).changes);
       this.log(r,desk,note);
@@ -180,7 +190,8 @@ export class DeskStore {
     const signals=this.db.prepare(`SELECT s.* FROM desk_signals s WHERE NOT EXISTS
       (SELECT 1 FROM desk_signals t WHERE s.kind=t.kind AND s.id=t.id AND s.region=t.region AND t.revision>s.revision)`).all()
       .filter(s=>allowed.has(String(s.region)) && (s.kind==="warning" || (!country && !state && s.kind==="forecast")))
-      .map(({body,...row})=>({...row,source:String(row.source),data:JSON.parse(String(body))}))
+      .map(({body,kind,id,region,revision,at,source})=>({kind:String(kind),id:String(id),region:String(region),
+        revision:Number(revision),at:String(at),source:String(source),data:JSON.parse(String(body))}))
       .filter(s=>s.data.active!==false);
     const active=items.filter(i=>!witnesses.has(i.id) && i.status!=="rescued");
     const cityUnits=JSON.parse(String(this.db.prepare("SELECT snapshot FROM rescue WHERE id=1").get()?.snapshot??'{"units":[]}')).units as

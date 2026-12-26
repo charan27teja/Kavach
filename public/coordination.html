@@ -16,12 +16,15 @@
 </header>
 <main>
 <div class="bar"><div><span class="eyebrow" id="tier">Coordination</span><h1 id="title">Opening desk…</h1></div>
-<div class="controls"><select aria-label="Choose a city and its state" id="cities"></select>
+<div class="controls"><a id="monitor" href="/admin">Control room ↗</a><a id="residentLink" hidden target="_blank" rel="noopener">Resident ↗</a><select aria-label="Choose a city and its state" id="cities"></select>
 <button id="refresh">Refresh</button></div></div>
 <div id="message" role="status" hidden></div>
 <div class="metrics" id="metrics"></div>
 <section id="city" hidden>
-  <div class="bar compact"><nav id="hazards" aria-label="Practice overlays"></nav><select id="frame" aria-label="Replay time"></select></div>
+  <div class="bar compact"><nav id="hazards" aria-label="Practice overlays"></nav>
+    <div class="controls"><label class="pick" id="releaseControl" hidden><input type="checkbox" id="release">Simulate release · 850 m³/s</label>
+      <select id="frame" aria-label="Replay time"></select></div>
+  </div>
   <div class="split">
     <div id="atlas">
       <div id="map" aria-label="Practice hazard map"></div>

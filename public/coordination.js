@@ -8,7 +8,9 @@ const btn=(text,onclick,cls="")=>h("button",{type:"button",class:cls,onclick},te
 const field=(label,input)=>h("label",{},label,input);
 const sum=(list,get)=>list.reduce((n,x)=>n+get(x),0);
 const format=s=>new Date(s).toLocaleString("en-IN",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit",timeZone:"Asia/Kolkata"})+" IST";
-let level="City", token, directory=[], data, kind="flood", busy=false;
+const codes={flood:"jal",earthquake:"bhu",cyclone:"cyclone",landslide:"landslide"};
+const initial=new URLSearchParams(location.search);
+let level="City", token, directory=[], data, kind=Object.keys(codes).find(k=>codes[k]===initial.get("hazard"))??"flood", busy=false, integrated=false;
 const town=()=>directory.find(c=>c.id===select.value);
 const label=id=>directory.find(c=>c.id===id)?.name??directory.find(c=>c.home===id)?.state??"National";
 const notice=text=>{$("message").hidden=!text;$("message").textContent=text;};
@@ -33,14 +35,15 @@ async function run(task) {
   } finally {busy=false;select.disabled=false;}
 }
 async function openRole(next) {
-  const id=next==="City"?select.value||"hyderabad":next==="State"?town().home:"national";
+  const id=next==="City"?select.value||initial.get("city")||"hyderabad":next==="State"?town().home:"national";
   const session=await request("coordination/open",{desk:id});
   token=session.token;
+  integrated=session.integrated;
   directory=session.directory;
   const updated=await request("coordination/view");
   if(!select.options.length) {
     select.replaceChildren(...directory.map(c=>h("option",{value:c.id},c.name)));
-    select.value="hyderabad";
+    select.value=id;
   }
   data=updated;
   level=next;
@@ -130,7 +133,7 @@ function review() {
       !undo&&h("small",{},pair.evidence.join(" · ")),!undo&&h("strong",{},pair.doubts.join(" · ")),
       btn(undo?"Separate reports":"Join under first report",()=>mutate({action:undo?"separate":"join",parent:a.id,witness:b.id,revision:a.revision,otherRevision:b.revision})));
   });
-  $("review").replaceChildren(h("div",{class:"bar"},h("h2",{},"Report review"),h("a",{href:"/admin"},"Open city control room ↗")),
+  $("review").replaceChildren(h("div",{class:"bar"},h("h2",{},"Report review"),h("a",{id:"reviewLink",href:$("monitor").href},"Open city control room ↗")),
     h("div",{class:"grid"},...(rows.length?rows.filter(Boolean):[h("small",{},"No potential matches or linked reports.")])),
     ...data.reports.map(i=>h("details",{class:"original"},h("summary",{},i.report.hazard+" · "+i.report.channel+" · "+(i.report.landmark??"No landmark")+" · "+i.id.slice(0,8)),
       h("p",{},i.report.details),h("small",{},format(i.receivedAt)+" · "+i.status+" · "+(i.report.people??"Unknown")+" people"))));
@@ -142,7 +145,31 @@ function layers() {
     return button;
   }));
   frame.hidden=kind!=="flood" || !frame.options.length;
-  renderMap(data,kind,frame.value,failed).catch(failed);
+  $("releaseControl").hidden=!integrated || frame.hidden;
+  $("monitor").href="/admin?"+new URLSearchParams({city:data.desk,hazard:codes[kind]});
+  if($("reviewLink")) $("reviewLink").href=$("monitor").href;
+  if(integrated) {
+    const quick=kind==="cyclone"||kind==="landslide";
+    const route=quick?"/quick?":"/resident?";
+    const params=new URLSearchParams({city:data.desk,...(quick?{hazard:kind}:{kavach:codes[kind]})});
+    $("residentLink").href="http://127.0.0.1:"+data.reportPort+route+params;
+  }
+  const release=$("release").checked?850:0;
+  const signals=data.signals.filter(s=>s.kind!=="forecast" || !integrated || s.data.forecast.gates_m3s===release);
+  renderMap({...data,signals},kind,frame.value,failed).catch(failed);
+}
+function episode(s) {
+  const ack=s.data.acknowledged;
+  const city=level==="City" && s.region===data.desk;
+  return h("div",{class:"episode"},h("div",{},
+    h("b",{},label(s.region)+" · "+s.source+" · "+s.data.level),
+    h("small",{},format(s.at)+" · "+(integrated?"Simulation":"Replay")),
+    s.data.alert&&h("small",{},s.data.alert)),
+    ack?h("small",{},"Acknowledged "+format(ack)):
+      integrated&&city&&btn("Acknowledge",()=>run(async()=>{
+        data=await request("coordination/ack",{id:s.data.alert});
+        draw();notice("Practice warning acknowledged.");
+      })));
 }
 function summary() {
   const groups=new Map();
@@ -162,10 +189,12 @@ function summary() {
     h("div",{},h("h3",{},"Reserve units"),...["teams","boats"].map(k=>{
       const pool=reserve.filter(u=>u.kind===k),free=pool.filter(u=>!u.booking).length;
       return h("div",{class:"reserve"},h("strong",{},free+" of "+pool.length+" "+k+" available"),h("meter",{min:0,max:pool.length,value:String(free)}));
-    }),h("h3",{},"Practice warnings"),...(data.signals.length?data.signals.map(s=>h("p",{},label(s.region)+" · "+s.source+" · "+s.data.level+" · "+format(s.at))):[h("p",{},"No active warnings.")]))));
+    }),h("h3",{},"Practice warnings"),...(data.signals.length?data.signals.map(episode):[h("p",{},"No active warnings.")]))));
 }
 function draw() {
   const city=level==="City";
+  $("monitor").hidden=!city;
+  $("residentLink").hidden=!integrated||!city;
   $("roles").replaceChildren(...["City","State","National"].map(name=>{
     const b=btn(name,()=>run(()=>openRole(name)));
     b.setAttribute("aria-pressed",String(level===name));
@@ -182,6 +211,7 @@ function draw() {
   $("metrics").replaceChildren(...metrics.map(([name,n])=>h("div",{},h("strong",{},String(n)),h("small",{},name))));
   $("city").hidden=$("ask").hidden=!city;
   $("queue").replaceChildren(...(data.requests.length?data.requests.map(row):[h("p",{},"No support requests yet.")]));
+  const expanded=new Set(Array.from($("review").querySelectorAll("details[open]"),el=>el.firstChild.textContent));
   $("review").replaceChildren();
   $("summary").replaceChildren();
   if(city) {
@@ -191,19 +221,23 @@ function draw() {
     frame.value=dates.includes(previous)?previous:dates.at(-2)??dates[0]??"";
     layers();
     review();
+    for(const item of $("review").querySelectorAll("details")) {
+      if(expanded.has(item.firstChild.textContent)) item.open=true;
+    }
     const fill=btn("Load practice reports",()=>run(async()=>{
-      if(!["flood","earthquake"].includes(kind)) return;
-      await request("practice/fill",{city:data.desk,kavach:kind==="earthquake"?"bhu":"jal"});
+      if(!integrated&&!["flood","earthquake"].includes(kind)) return;
+      await request("practice/fill",{city:data.desk,kavach:codes[kind]});
       data=await request("coordination/view");draw();
     }));
-    const alert=btn("Replay warning",()=>run(async()=>{
-      data=await request("coordination/watch",{});draw();
+    const alert=btn(integrated?(data.watching?"Stop following drill":"Follow city drill"):"Replay warning",()=>run(async()=>{
+      data=await request("coordination/watch",integrated?{enabled:!data.watching}:{});draw();
     }));
-    $("summary").append(h("div",{class:"bar compact"},h("div",{class:"controls"},fill,data.desk==="hyderabad"&&alert),
-      h("small",{},"Reports available for floods and earthquakes.")),
-      ...warnings.map(s=>h("p",{},s.source+" · "+s.data.level+" · "+format(s.at)+" · replay only")));
-    fill.disabled=!["flood","earthquake"].includes(kind);
-    $("hazards").onclick=()=>{fill.disabled=!["flood","earthquake"].includes(kind);};
+    $("summary").append(h("div",{class:"bar compact"},h("div",{class:"controls"},fill,(integrated||data.desk==="hyderabad")&&alert),
+      h("small",{},integrated?"Four simulated signals · Replay is independent of the drill.":"Reports available for floods and earthquakes.")),
+      ...warnings.map(episode));
+    const sync=()=>{fill.disabled=!integrated&&!["flood","earthquake"].includes(kind);};
+    sync();
+    $("hazards").onclick=sync;
   } else {
     closeMap();
     $("zones").replaceChildren();
@@ -214,6 +248,7 @@ function draw() {
 $("ask").onclick=ask;
 select.onchange=()=>run(()=>openRole(level));
 frame.onchange=layers;
+$("release").onchange=layers;
 $("refresh").onclick=()=>run(()=>openRole(level));
 run(()=>openRole(level));
 // A separate browser can submit or approve a request. Do not replace a draft or

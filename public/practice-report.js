@@ -1,6 +1,15 @@
 const form=document.querySelector("form"), status=document.querySelector("output");
 const session=sessionStorage.practiceId??=crypto.randomUUID().replaceAll("-","");
 let pending;
+if(location.pathname==="/quick") {
+  const {cities}=await import("./command-cities.js");
+  const query=new URLSearchParams(location.search);
+  const city=query.get("city")||localStorage.residentCity;
+  form.elements.region.replaceChildren(...cities.map(c=>new Option(c.name,c.id,c.id===city,c.id===city)));
+  for(const option of form.elements.hazard.options) {
+    option.defaultSelected=option.value===query.get("hazard");
+  }
+}
 form.onsubmit=async event=>{
   event.preventDefault();
   const data=Object.fromEntries(new FormData(form));
