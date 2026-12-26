@@ -19,6 +19,7 @@ import { haversineKm } from "./geo.ts";
 import { startMobile } from "./mobile-access.ts";
 import { practiceReaders } from "./ai/practice-readers.ts";
 import { followModel } from "./ai/text-model.ts";
+import { cable } from "./cable.ts";
 import { familiesDesk } from "./families-desk.ts";
 import { messages, type Place } from "./messages.ts";
 import { openLines } from "./message-lines.ts";
@@ -295,7 +296,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       if (readers?.local) console.log("Text reports are read by " + readers.local.model + (readers.local.location === "hosted" ? readers.canShare?.("", 0, false, "local") ? ", which is hosted" : ", but PEHARA_MODEL_SHARE is not yes, so nothing is sent" : ", on this computer"));
       // Residents get their own port. Officer pages do not exist there.
       try { startMobile(app, port, process.env).on("error", (e) => console.warn("The resident entry did not open: " + e.message)); } catch (e) { console.warn("The resident entry did not open: " + (e as Error).message); }
+      app.locals.cable = cable(3217, process.env);
       app.locals.lines = openLines(app.locals.messages, process.env, process.argv.includes("--phone") ? answerCalls(port, key) : undefined);
       if (process.platform === "win32" && process.env.PEHARA_BLUETOOTH?.trim().toLowerCase() !== "off") app.locals.radio = startRadio(app.locals.sos);
-    }).on("close", () => { environment.stop(); storms.stop(); ground.stop(); app.locals.radio?.close(); });
+    }).on("close", () => { environment.stop(); storms.stop(); ground.stop(); app.locals.radio?.close(); app.locals.cable?.close(); });
 }

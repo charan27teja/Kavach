@@ -32,12 +32,18 @@ import java.util.Locale
 import kotlin.math.hypot
 
 class MainActivity : Activity() {
-    enum class Page { READY, HOME, CALL, NEAR, SETTINGS }
+    /** DESK and REPORTS are two parts of the residents' page, all others are drawn by the app. */
+    enum class Page { READY, DESK, REPORTS, SOS, CALL, NEAR, SETTINGS }
     private lateinit var hub: Hub
     private lateinit var look: Look
     private lateinit var root: FrameLayout
+    private lateinit var stage: FrameLayout
+    private lateinit var dock: Dock
+    private var site: Site? = null
+    /** The app chose the residents' page by itself. If the page does not come, the app shows the SOS instead. */
+    private var chosen = false
     private val beacon by lazy { Beacon(applicationContext) }
-    private var page = Page.HOME
+    private var page = Page.SOS
     private var shown: String? = null
     private var view: View? = null
     private var calling: CallPage? = null
@@ -45,33 +51,45 @@ class MainActivity : Activity() {
     private var bursting = false
     private val main = Handler(Looper.getMainLooper())
     private val listen: () -> Unit = { draw() }
-    private val clock = object : Runnable { override fun run() { draw(); main.postDelayed(this, 2000) } }
+    private val clock = object : Runnable { override fun run() { hub.reach.look(); site?.again(web()); draw(); main.postDelayed(this, 2000) } }
 
     override fun attachBaseContext(c: Context) = super.attachBaseContext(c.spoken())
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
         hub = Hub.of(this); look = Look(this)
-        root = FrameLayout(this).apply { fitsSystemWindows = true }
+        stage = FrameLayout(this); dock = Dock(this, look) { t -> go(when (t) { Dock.Tab.HOME -> Page.DESK; Dock.Tab.REPORTS -> Page.REPORTS; else -> Page.SOS }, if (t.ordinal < (tab()?.ordinal ?: 1)) -1 else 1) }
+        root = FrameLayout(this).apply { fitsSystemWindows = true; addView(look.column { addView(stage, LinearLayout.LayoutParams(MATCH, 0, 1f)); addView(dock, look.fill()) }, FrameLayout.LayoutParams(MATCH, MATCH)) }
         setContentView(root)
-        page = when { hub.relay.mine != null -> Page.CALL; !hub.prefs.getBoolean("welcomed", false) -> Page.READY; else -> Page.HOME }
+        page = when { hub.relay.mine != null -> Page.CALL; !hub.prefs.getBoolean("welcomed", false) -> Page.READY; else -> first() }
         draw()
     }
-    override fun onStart() { super.onStart(); SosService.open = true; hub.listeners += listen; SosService.start(this); compass(true); clock.run() }
-    override fun onStop() { super.onStop(); SosService.open = false; hub.listeners -= listen; main.removeCallbacks(clock); compass(false); hub.changed() }
-    override fun onDestroy() { beacon.stop(); super.onDestroy() }
-    @Deprecated("One window with a few pages") override fun onBackPressed() { if (page == Page.NEAR || page == Page.SETTINGS) go(if (hub.relay.mine != null) Page.CALL else Page.HOME, -1) else moveTaskToBack(true) }
+    override fun onStart() { super.onStart(); SosService.open = true; hub.listeners += listen; SosService.start(this); compass(true); site?.awake(true); clock.run() }
+    override fun onStop() { super.onStop(); SosService.open = false; hub.listeners -= listen; main.removeCallbacks(clock); compass(false); site?.awake(false); hub.changed() }
+    override fun onDestroy() { beacon.stop(); site?.close(); super.onDestroy() }
+    @Deprecated("One window with a few pages") override fun onBackPressed() { if (page == Page.NEAR || page == Page.SETTINGS) go(before, -1) else if (page.web && site?.back() == true) return else if (page == Page.REPORTS) go(Page.DESK, -1) else moveTaskToBack(true) }
 
     // ---- Pages ----
-    private fun go(p: Page, way: Int = 1) { page = p; shown = null; draw(way) }
+    private val Page.web get() = this == Page.DESK || this == Page.REPORTS
+    /** Where the settings and the list of calls lead back to. */
+    private var before = Page.SOS
+    private fun first() = if (hub.reach.reachable()) Page.DESK.also { chosen = true } else Page.SOS
+    private fun tab() = when (page) { Page.DESK -> Dock.Tab.HOME; Page.REPORTS -> Dock.Tab.REPORTS; Page.SOS, Page.CALL -> Dock.Tab.SOS; else -> null }
+    private fun go(p: Page, way: Int = 1) { if ((p == Page.NEAR || p == Page.SETTINGS) && page != Page.NEAR && page != Page.SETTINGS) before = page; page = p; chosen = false; shown = null; draw(way) }
+    private fun site() = site ?: Site(this, look, { hub.reach.address }, { part ->
+        val p = if (part == "reports") Page.REPORTS else Page.DESK
+        if (page.web && p != page) { page = p; shown = p.name; dock() }
+    }, { if (chosen) go(Page.SOS) }, { go(Page.SOS) }).also { site = it }
+    private fun dock() { dock.visibility = if (page == Page.CALL || page == Page.READY) View.GONE else View.VISIBLE; val h = hub.relay.mine; dock.show(tab(), h?.answer, h?.sos?.safe == true) }
     /** A page is built again only when it would say something else. The call page lives on and changes in place. */
     private fun draw(way: Int = 0) {
         if (bursting) return
-        if (hub.relay.mine != null && page == Page.HOME) page = Page.CALL
-        if (hub.relay.mine == null && page == Page.CALL) { page = Page.HOME; shown = null }
+        if (hub.relay.mine != null && page == Page.SOS) page = Page.CALL
+        if (hub.relay.mine == null && page == Page.CALL) { page = Page.SOS; shown = null }
+        dock()
         if (page == Page.CALL && calling != null && shown == "call") { calling!!.update(); return }
         val key = when (page) {
             Page.CALL -> "call"
-            Page.HOME -> listOf(page, ways(), hub.reach.signal(), hub.air.isOn(), ready(), near().size, talk() != null).toString()
+            Page.SOS -> listOf(page, ways(), hub.reach.signal(), hub.air.isOn(), ready(), near().size, talk() != null).toString()
             Page.NEAR -> listOf(page, near().map { listOf(it.sos.copy(hops = 0), it.answer) }, System.currentTimeMillis() / 30_000).toString()
             else -> page.name
         }
@@ -80,7 +98,7 @@ class MainActivity : Activity() {
         shown = key; calling = null
         if (page != Page.CALL) beacon.stop()
         val at = (view as? ScrollView)?.scrollY ?: 0
-        val next = when (page) { Page.READY -> welcome(); Page.HOME -> home(); Page.CALL -> CallPage().also { calling = it }.view; Page.NEAR -> nearby(); Page.SETTINGS -> settings() }
+        val next = when (page) { Page.READY -> welcome(); Page.SOS -> home(); Page.CALL -> CallPage().also { calling = it }.view; Page.NEAR -> nearby(); Page.SETTINGS -> settings(); else -> desk() }
         place(next, if (again) 0 else way)
         bars(if (page == Page.CALL) (if (calling!!.calm) R.color.calm else R.color.alarm) else R.color.ground, page != Page.CALL)
         if (again) (next as? ScrollView)?.let { it.post { it.scrollTo(0, at) } }
@@ -89,11 +107,14 @@ class MainActivity : Activity() {
     /** Forward comes from the right, back from the left. Without animations it is a plain change. */
     private fun place(next: View, way: Int) {
         val old = view; view = next
-        root.addView(next, FrameLayout.LayoutParams(MATCH, MATCH))
-        if (old == null || way == 0 || still()) { old?.let(root::removeView); return }
+        if (old === next) return
+        // The residents' page is kept, so it may still be on its way out.
+        next.animate().cancel(); (next.parent as? ViewGroup)?.removeView(next); next.alpha = 1f; next.translationX = 0f
+        stage.addView(next, FrameLayout.LayoutParams(MATCH, MATCH))
+        if (old == null || way == 0 || still()) { old?.let(stage::removeView); return }
         val far = dp(36).toFloat() * way
         next.alpha = 0f; next.translationX = far; next.animate().alpha(1f).translationX(0f).setDuration(300).setInterpolator(ease).start()
-        old.animate().alpha(0f).translationX(-far / 2).setDuration(140).withEndAction { root.removeView(old) }.start()
+        old.animate().alpha(0f).translationX(-far / 2).setDuration(140).withEndAction { stage.removeView(old) }.start()
     }
     private fun bars(tint: Int, plain: Boolean) {
         root.setBackgroundColor(getColor(R.color.ground)); @Suppress("DEPRECATION") window.statusBarColor = getColor(tint)
@@ -107,14 +128,14 @@ class MainActivity : Activity() {
     private fun near() = hub.relay.held.values.filter { !it.own && System.currentTimeMillis() - it.lastAt < 6 * 3600_000 }
     /** 3 internet, 2 text message, 1 only Bluetooth because there is nothing else, 0 only Bluetooth because the app does not know the desk. A way counts only when it really leads to the desk. */
     private fun ways() = if (web()) 3 else if (hub.reach.signal() && hub.reach.number.isNotEmpty()) 2 else if (hub.reach.internet() || hub.reach.signal()) 0 else 1
-    private fun web() = hub.reach.address.isNotEmpty() && (hub.reach.internet() || hub.reach.address.startsWith("http://127.0.0.1"))
-    /** The voice agent: on the Pehara page with internet, otherwise through a normal call, which needs only a signal. */
-    private fun talk(): (() -> Unit)? { val n = hub.prefs.getString("agent", "")!!; return if (web()) ({ startActivity(Intent(this, WebActivity::class.java)) }) else if (n.isNotBlank() && hub.reach.signal()) ({ phone(n) }) else null }
+    private fun web() = hub.reach.desk()
+    /** Speaking a report: on the residents' page with internet, otherwise to the voice agent through a normal call, which needs only a signal. */
+    private fun talk(): (() -> Unit)? { val n = hub.prefs.getString("agent", "")!!; return if (web()) ({ go(Page.DESK, -1); site().open("speak") }) else if (n.isNotBlank() && hub.reach.signal()) ({ phone(n) }) else null }
     private fun phone(n: String) { runCatching { startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$n"))) } }
     private fun wanted() = (SosService.needed() + listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.SEND_SMS, Manifest.permission.RECEIVE_SMS) + if (Build.VERSION.SDK_INT >= 33) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList()).distinct()
     private fun ask() { val open = wanted().filter { checkSelfPermission(it) != PERMISSION_GRANTED }; if (open.isEmpty()) after() else requestPermissions(open.toTypedArray(), 1) }
-    override fun onRequestPermissionsResult(code: Int, names: Array<out String>, results: IntArray) = after()
-    private fun after() { SosService.start(this); turnOn(); if (page == Page.READY) go(Page.HOME) else { if (page != Page.CALL) shown = null; draw() } }
+    override fun onRequestPermissionsResult(code: Int, names: Array<out String>, results: IntArray) { if (site?.answered(code) != true) after() }
+    private fun after() { SosService.start(this); turnOn(); if (page == Page.READY) { go(first()); chosen = page == Page.DESK } else { if (page != Page.CALL && !page.web) shown = null; draw() } }
     /** Works in airplane mode too. After a second "never ask again" only the phone's own settings can help. */
     private fun fixRadio() { if (ready()) turnOn() else if (hub.prefs.getBoolean("asked", false) && SosService.needed().any { checkSelfPermission(it) != PERMISSION_GRANTED && !shouldShowRequestPermissionRationale(it) }) runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) } else { hub.prefs.edit().putBoolean("asked", true).apply(); ask() } }
     @SuppressLint("MissingPermission")
@@ -124,9 +145,17 @@ class MainActivity : Activity() {
     private fun head(title: String?, back: Boolean = false, gear: Boolean = false, tint: Int = R.color.ink) = look.row(10) {
         minimumHeight = dp(52)
         if (back) addView(look.press(look.icon(R.drawable.i_prev, 48, tint).apply { setPadding(dp(11), dp(11), dp(11), dp(11)); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES }, null, 24) { @Suppress("DEPRECATION") onBackPressed() }.apply { contentDescription = getString(R.string.back) })
-        else addView(ImageView(context).apply { setImageResource(R.drawable.pehara); layoutParams = LinearLayout.LayoutParams(dp(36), dp(38)) })
-        addView(look.words(title ?: "Pehara", 22, 850, tint).apply { if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true }, look.fill(1f))
+        if (title == null) { addView(ImageView(context).apply { setImageResource(R.drawable.wordmark); contentDescription = "Pehara"; layoutParams = LinearLayout.LayoutParams(dp(122), dp(34)) }); addView(View(context), LinearLayout.LayoutParams(0, 1, 1f)) }
+        else addView(look.words(title, 22, 850, tint).apply { if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true }, look.fill(1f))
+        if (page.web) addView(look.press(look.words("112", 17, 850, R.color.red, true).apply { minHeight = dp(48); minWidth = dp(64) }, null, 24, R.color.line) { phone("112") }.apply { contentDescription = getString(R.string.call_112) })
         if (gear) addView(look.press(look.icon(R.drawable.i_gear, 48, R.color.grey).apply { setPadding(dp(11), dp(11), dp(11), dp(11)); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES }, null, 24) { go(Page.SETTINGS) }.apply { contentDescription = getString(R.string.settings) })
+    }
+    /** The residents' page under the app's own line with 112 and the settings. */
+    private fun desk(): View {
+        val s = site()
+        // From one of its two parts to the other it stays where it is.
+        val v = (s.parent as? View) ?: look.column { addView(head(null, gear = true).apply { setPadding(dp(20), dp(12), dp(20), dp(6)) }); addView(s, LinearLayout.LayoutParams(MATCH, 0, 1f)) }
+        s.open(if (page == Page.REPORTS) "reports" else "home"); return v
     }
     private fun note() = look.words(R.string.practice, 14, 500, R.color.grey, true)
     private fun nearRow() = look.row(12) {
@@ -146,13 +175,15 @@ class MainActivity : Activity() {
         })
         addView(column(8) { addView(words(R.string.ready_title, 30, 850)); addView(words(R.string.ready_why, 17, 500, R.color.grey)) })
         addView(column(14) { for ((sign, name, why) in listOf(Triple(R.drawable.i_signal, R.string.bluetooth, R.string.why_bluetooth), Triple(R.drawable.i_pin, R.string.place, R.string.why_place), Triple(R.drawable.i_sms, R.string.text, R.string.why_sms)))
-            addView(row(14) { addView(icon(sign, 28, R.color.blue)); addView(column(2) { addView(words(name, 17, 700)); addView(words(why, 15, 500, R.color.grey)) }, fill(1f)) }) })
+            addView(row(14) { addView(icon(sign, 28, R.color.brand)); addView(column(2) { addView(words(name, 17, 700)); addView(words(why, 15, 500, R.color.grey)) }, fill(1f)) }) })
         push()
         addView(button(getString(R.string.get_ready), null, Look.Kind.MAIN) { hub.prefs.edit().putBoolean("welcomed", true).apply(); ask() })
         addView(note())
     } }
 
     // ---- Before a call ----
+    /** The button is as big as the screen allows, so that the ways to the desk stay in sight below it. */
+    private fun big() = resources.configuration.screenHeightDp.let { if (it < 700) 196 else if (it < 860) 236 else 264 }
     private fun home() = look.scroll(16) { with(look) {
         addView(head(null, gear = true))
         push()
@@ -160,7 +191,7 @@ class MainActivity : Activity() {
         addView(SosButton(context, face(850), {
             hint.setText(R.string.keep_holding); hint.setTextColor(color(R.color.red)); hint.announceForAccessibility(hint.text)
             if (!still()) ValueAnimator.ofFloat(0f, 1f).apply { duration = 420; addUpdateListener { val t = it.animatedValue as Float; hint.translationX = dp(9) * (1 - t) * kotlin.math.sin(t * 18) }; start() }
-        }) { x, y -> burst(x, y) }, LinearLayout.LayoutParams(dp(264), dp(264)).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        }) { x, y -> burst(x, y) }, LinearLayout.LayoutParams(dp(big()), dp(big())).apply { gravity = Gravity.CENTER_HORIZONTAL })
         addView(hint)
         push()
         val w = ways()
@@ -172,7 +203,7 @@ class MainActivity : Activity() {
         })
         if (near().isNotEmpty()) addView(nearRow())
         addView(row(12) {
-            talk()?.let { act -> addView(button(getString(R.string.talk), R.drawable.i_microphone, Look.Kind.SOFT, act = act), fill(1f)) }
+            talk()?.let { act -> addView(button(getString(if (web()) R.string.speak else R.string.talk), R.drawable.i_microphone, Look.Kind.SOFT, act = act), fill(1f)) }
             addView(button(getString(R.string.call_112), R.drawable.i_call, Look.Kind.LINE) { phone("112") }, fill(1f))
         })
         addView(note())
@@ -196,7 +227,7 @@ class MainActivity : Activity() {
         if (still()) { open(); return }
         val at = IntArray(2); root.getLocationInWindow(at)
         val v = object : View(this) {
-            var r = dp(115).toFloat(); val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = getColor(R.color.alarm) }
+            var r = dp(big() / 2 - 17).toFloat(); val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = getColor(R.color.alarm) }
             override fun onDraw(g: Canvas) { g.drawCircle(x - at[0], y - at[1], r, p) }
         }
         root.addView(v, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -234,7 +265,7 @@ class MainActivity : Activity() {
         val view: View = run {
                 field.apply { addView(look.column {
                     setPadding(dp(20), dp(if (short) 4 else 12), dp(20), dp(if (short) 36 else 44))
-                    addView(look.row(8) { minimumHeight = dp(40); addView(ImageView(context).apply { setImageResource(R.drawable.pehara); layoutParams = LinearLayout.LayoutParams(dp(30), dp(32)) }); addView(look.words("Pehara", 19, 850, R.color.on), look.fill(1f)); addView(look.words(getString(R.string.code, hub.relay.mine?.sos?.code ?: ""), 17, 700, R.color.on)) })
+                    addView(look.row(8) { minimumHeight = dp(40); addView(ImageView(context).apply { setImageResource(R.drawable.logo_white); layoutParams = LinearLayout.LayoutParams(dp(30), dp(27)) }); addView(look.words("Pehara", 19, 850, R.color.on), look.fill(1f)); addView(look.words(getString(R.string.code, hub.relay.mine?.sos?.code ?: ""), 17, 700, R.color.on)) })
                     addView(journey, LinearLayout.LayoutParams(MATCH, dp(if (short) 74 else 114)))
                     addView(title.apply { minLines = 1; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE; if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true })
                     addView(sub.apply { setPadding(0, dp(6), 0, 0); accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE })
@@ -294,8 +325,8 @@ class MainActivity : Activity() {
                 val value = when (x) { Step.PEOPLE -> s.people?.toString(); Step.WHERE -> name(s.where); Step.WATER -> name(s.depth); else -> if (s.vulnerable) getString(R.string.move_no_short) else if (done) getString(R.string.move_yes_short) else null } ?: if (done) "?" else null
                 strip.addView(look.column(4) {
                     gravity = Gravity.CENTER; minimumHeight = dp(58); setPadding(dp(2), dp(7), dp(2), dp(7))
-                    look.press(this, if (now) R.color.pale else if (done) R.color.mist else R.color.ground, 14, if (now) R.color.blue else if (done) null else R.color.line) { settle(); moving++; step = x; many = x == Step.PEOPLE && (s.people ?: 0) > 9; update() }
-                    addView(look.icon(when (x) { Step.PEOPLE -> R.drawable.i_people; Step.WHERE -> R.drawable.i_pin; Step.WATER -> R.drawable.i_water; else -> R.drawable.i_care }, 22, if (now) R.color.blue else if (done) R.color.ink else R.color.grey))
+                    look.press(this, if (now) R.color.pale else if (done) R.color.mist else R.color.ground, 14, if (now) R.color.brand else if (done) null else R.color.line) { settle(); moving++; step = x; many = x == Step.PEOPLE && (s.people ?: 0) > 9; update() }
+                    addView(look.icon(when (x) { Step.PEOPLE -> R.drawable.i_people; Step.WHERE -> R.drawable.i_pin; Step.WATER -> R.drawable.i_water; else -> R.drawable.i_care }, 22, if (now) R.color.brand else if (done) R.color.ink else R.color.grey))
                     if (value != null) addView(look.words(value, if (x == Step.PEOPLE) 15 else 12.5, if (x == Step.PEOPLE) 850 else 700, R.color.ink, true).apply { maxLines = 1; if (x != Step.PEOPLE) setAutoSizeTextTypeUniformWithConfiguration(8, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP) }, LinearLayout.LayoutParams(MATCH, dp(20)))
                     contentDescription = getString(when (x) { Step.PEOPLE -> R.string.q_people; Step.WHERE -> R.string.q_where; Step.WATER -> R.string.q_water; else -> R.string.q_move }) + " " + (value ?: ""); isSelected = now
                 }, look.fill(1f, MATCH))
@@ -305,22 +336,22 @@ class MainActivity : Activity() {
             if (h.answer == Answer.SAFE && !s.safe) {
                 foot.addView(look.button(getString(R.string.yes_all), R.drawable.i_check, Look.Kind.SAFE, 60) { beacon.stop(); hub.safe(); update() }, look.fill(1.1f))
                 foot.addView(look.button(getString(R.string.still_here), R.drawable.i_help, Look.Kind.MAIN, 60) { hub.stillHere(); built = null; step = Step.DONE; update() }, look.fill(1f))
-            } else if (s.safe) foot.addView(look.button(getString(R.string.done), null, Look.Kind.MAIN) { beacon.stop(); hub.close(); go(Page.HOME, -1) }, look.fill(1f))
+            } else if (s.safe) foot.addView(look.button(getString(R.string.done), null, Look.Kind.MAIN) { beacon.stop(); hub.close(); go(Page.SOS, -1) }, look.fill(1f))
             else { foot.addView(look.button(getString(R.string.we_are_safe), R.drawable.i_check, Look.Kind.SAFE, 54) { sure() }, look.fill(1.35f)); foot.addView(look.button("112", R.drawable.i_call, Look.Kind.LINE, 54) { phone("112") }.apply { contentDescription = getString(R.string.call_112) }, look.fill(1f)) } }
         private fun sure() { AlertDialog.Builder(this@MainActivity).setTitle(R.string.sure_safe).setPositiveButton(R.string.yes) { _, _ -> beacon.stop(); hub.safe(); update() }.setNegativeButton(R.string.no, null).show() }
 
         private fun question(s: Sos, h: Relay.Held): View = look.scroll(14, 16) { with(look) {
             fun ask(id: Int) = addView(words(id, 23, 850).apply { if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true })
-            fun skip(x: Step) = addView(press(words(R.string.unknown, 16, 700, R.color.blue, true).apply { minHeight = dp(48) }, null, 14) { next(x, 0) })
+            fun skip(x: Step) = addView(press(words(R.string.unknown, 16, 700, R.color.brand, true).apply { minHeight = dp(48) }, null, 14) { next(x, 0) })
             when (step) {
                 Step.PEOPLE -> { ask(R.string.q_people)
                     if (many) { val n = count ?: maxOf(1, s.people ?: 10)
                         addView(row(12) { setPadding(0, dp(8), 0, dp(8))
-                            for ((sign, name, d) in listOf(Triple("−", R.string.fewer, -1), Triple("", 0, 0), Triple("+", R.string.more, 1))) if (d == 0) addView(words(n.toString(), 64, 850, R.color.ink, true), fill(1f)) else addView(press(words(sign, 36, 700, R.color.blue, true), R.color.pale, 20) { count = (n + d).coerceIn(1, 127); main.removeCallbacks(send); main.postDelayed(send, 900); update() }.apply { contentDescription = getString(name) }, LinearLayout.LayoutParams(dp(84), dp(84))) })
+                            for ((sign, name, d) in listOf(Triple("−", R.string.fewer, -1), Triple("", 0, 0), Triple("+", R.string.more, 1))) if (d == 0) addView(words(n.toString(), 64, 850, R.color.ink, true), fill(1f)) else addView(press(words(sign, 36, 700, R.color.brand, true), R.color.pale, 20) { count = (n + d).coerceIn(1, 127); main.removeCallbacks(send); main.postDelayed(send, 900); update() }.apply { contentDescription = getString(name) }, LinearLayout.LayoutParams(dp(84), dp(84))) })
                         push(); addView(button(getString(R.string.next), null, Look.Kind.MAIN) { count = n; settle(); next(Step.PEOPLE, 0) })
                     } else {
                         addView(column(8) { for (line in (1..9).chunked(3)) addView(row(8) { for (n in line) addView(press(words(n.toString(), 28, 850, if (s.people == n) R.color.on else R.color.ink, true), if (s.people == n) R.color.action else R.color.mist, 16) { hub.amend { it.copy(people = n) }; next(Step.PEOPLE) }.apply { contentDescription = resources.getQuantityString(R.plurals.people, n, n) }, fill(1f, dp(if (short) 52 else 60))) }) })
-                        addView(row(8) { addView(press(words(R.string.ten_more, 17, 700, R.color.ink, true), R.color.mist, 16) { many = true; hub.amend { it.copy(people = 10) }; update() }, fill(1f, dp(56))); addView(press(words(R.string.unknown, 16, 700, R.color.blue, true), null, 16) { next(Step.PEOPLE, 0) }, fill(1f, dp(56))) })
+                        addView(row(8) { addView(press(words(R.string.ten_more, 17, 700, R.color.ink, true), R.color.mist, 16) { many = true; hub.amend { it.copy(people = 10) }; update() }, fill(1f, dp(56))); addView(press(words(R.string.unknown, 16, 700, R.color.brand, true), null, 16) { next(Step.PEOPLE, 0) }, fill(1f, dp(56))) })
                     } }
                 Step.WHERE -> { ask(R.string.q_where)
                     addView(column(8) { for (line in listOf(Triple(R.drawable.p_where_roof, R.string.roof, Where.ROOF), Triple(R.drawable.p_where_upstairs, R.string.upstairs, Where.UPSTAIRS), Triple(R.drawable.p_where_ground, R.string.groundfloor, Where.GROUND), Triple(R.drawable.p_where_street, R.string.street, Where.STREET), Triple(R.drawable.p_where_vehicle, R.string.vehicle, Where.VEHICLE), Triple(R.drawable.p_where_tree, R.string.tree, Where.TREE)).chunked(3))
@@ -340,7 +371,7 @@ class MainActivity : Activity() {
             }
         } }
         private fun tile(sign: Int, name: Int, on: Boolean, size: Int, act: () -> Unit) = with(look) { column(6) {
-            gravity = Gravity.CENTER; setPadding(dp(6), dp(10), dp(6), dp(8)); press(this, if (on) R.color.pale else R.color.mist, 18, if (on) R.color.blue else null, 2.5, act)
+            gravity = Gravity.CENTER; setPadding(dp(6), dp(10), dp(6), dp(8)); press(this, if (on) R.color.pale else R.color.mist, 18, if (on) R.color.brand else null, 2.5, act)
             addView(icon(sign, size, null)); addView(words(name, 14.5, 700, R.color.ink, true)); contentDescription = getString(name); isSelected = on } }
         private fun waterRows(page: View, d: Depth) { val rows = page.findViewWithTag<LinearLayout>("rows") ?: return
             for (i in 0 until rows.childCount) (rows.getChildAt(i) as TextView).let { v -> val x = v.tag as Depth; val on = x == d; look.press(v, if (on) R.color.action else R.color.mist, 14) { hub.amend { it.copy(depth = x) }; next(Step.WATER, 800) }; v.setTextColor(getColor(if (on) R.color.on else R.color.ink)); v.isSelected = on } }
@@ -357,17 +388,17 @@ class MainActivity : Activity() {
                 line(R.drawable.i_signal, R.string.bluetooth, if (!radio()) getString(R.string.turn_on) else if (helpers > 0) resources.getQuantityString(R.plurals.heard_by, helpers, helpers) else getString(if (h.answer != Answer.NONE) R.string.st_arrived else R.string.st_nobody), radio(), if (radio()) null else ({ fixRadio() }))
                 line(R.drawable.i_sms, R.string.text, getString(when { r.sms == Reach.Sms.SENT || h.texted >= 0 -> R.string.st_sent; r.sms == Reach.Sms.SENDING -> R.string.st_sending; r.sms == Reach.Sms.FAILED -> R.string.st_failed; !r.signal() -> R.string.st_none; r.number.isEmpty() -> R.string.st_no_number; r.sms == Reach.Sms.NOT_ALLOWED -> R.string.st_tap_send; else -> R.string.st_ready }), r.signal() && r.number.isNotEmpty(),
                     if (r.sms == Reach.Sms.NOT_ALLOWED && r.signal()) ({ runCatching { startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + r.number)).putExtra("sms_body", Packet.sms(hub.relay.mine?.sos ?: s))) } }) else null)
-                line(R.drawable.i_mobile, R.string.internet, getString(when { h.brought >= 0 -> R.string.st_arrived; !hub.reach.internet() && !web() -> R.string.st_none; r.address.isEmpty() -> R.string.st_no_desk; else -> R.string.st_sending }), h.brought >= 0 || web(), null)
+                line(R.drawable.i_mobile, R.string.internet, getString(when { h.brought >= 0 -> R.string.st_arrived; !hub.reach.internet() && !web() -> R.string.st_none; !web() -> R.string.st_no_desk; else -> R.string.st_sending }), h.brought >= 0 || web(), null)
             })
-            addView(row(12) { minimumHeight = dp(56); addView(column(2) { addView(words(R.string.what, 15, 500, R.color.grey)); addView(words(hazard(s.hazard), 18, 700)) }, fill(1f)); addView(press(words(R.string.change, 16, 700, R.color.blue, true).apply { minHeight = dp(48); setPadding(dp(14), 0, dp(14), 0) }, R.color.pale, 14) { what = !what; update() }) })
+            addView(row(12) { minimumHeight = dp(56); addView(column(2) { addView(words(R.string.what, 15, 500, R.color.grey)); addView(words(hazard(s.hazard), 18, 700)) }, fill(1f)); addView(press(words(R.string.change, 16, 700, R.color.brand, true).apply { minHeight = dp(48); setPadding(dp(14), 0, dp(14), 0) }, R.color.pale, 14) { what = !what; update() }) })
             if (what) addView(row(8) { for ((sign, z) in listOf(R.drawable.i_flood to Hazard.FLOOD, R.drawable.i_crack to Hazard.EARTHQUAKE, R.drawable.i_wind to Hazard.CYCLONE, R.drawable.i_slope to Hazard.LANDSLIDE)) addView(column(6) { gravity = Gravity.CENTER; setPadding(dp(2), dp(10), dp(2), dp(8)); val on = s.hazard == z
-                press(this, if (on) R.color.pale else R.color.mist, 16, if (on) R.color.blue else null, 2.5) { what = false; hub.amend { it.copy(hazard = z, depth = if (z == Hazard.FLOOD || z == Hazard.CYCLONE) it.depth else Depth.UNKNOWN) }; step = open(); update() }; addView(icon(sign, 32, R.color.ink)); addView(words(hazard(z), 13, 700, R.color.ink, true).apply { maxLines = 1; setAutoSizeTextTypeUniformWithConfiguration(8, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP) }, LinearLayout.LayoutParams(MATCH, dp(20))); contentDescription = getString(hazard(z)); isSelected = on }, fill(1f, dp(88))) })
-            talk()?.let { addView(button(getString(R.string.talk), R.drawable.i_microphone, Look.Kind.SOFT, act = it)) }
+                press(this, if (on) R.color.pale else R.color.mist, 16, if (on) R.color.brand else null, 2.5) { what = false; hub.amend { it.copy(hazard = z, depth = if (z == Hazard.FLOOD || z == Hazard.CYCLONE) it.depth else Depth.UNKNOWN) }; step = open(); update() }; addView(icon(sign, 32, R.color.ink)); addView(words(hazard(z), 13, 700, R.color.ink, true).apply { maxLines = 1; setAutoSizeTextTypeUniformWithConfiguration(8, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP) }, LinearLayout.LayoutParams(MATCH, dp(20))); contentDescription = getString(hazard(z)); isSelected = on }, fill(1f, dp(88))) })
+            talk()?.let { addView(button(getString(if (web()) R.string.speak else R.string.talk), R.drawable.i_microphone, Look.Kind.SOFT, act = it)) }
             addView(note())
         } }
         private fun LinearLayout.line(sign: Int, name: Int, state: String, on: Boolean, act: (() -> Unit)?) = with(look) { addView(row(14) {
             minimumHeight = dp(48); act?.let { a -> press(this, null, 12, act = a) }
-            addView(icon(sign, 26, if (on) R.color.teal else R.color.grey)); addView(words(name, 16, 700), LinearLayout.LayoutParams(dp(96), WRAP)); addView(words(state, 15, if (act != null) 700 else 500, if (act != null) R.color.blue else if (on) R.color.ink else R.color.grey).apply { gravity = Gravity.END }, fill(1f)) }) }
+            addView(icon(sign, 26, if (on) R.color.teal else R.color.grey)); addView(words(name, 16, 700), LinearLayout.LayoutParams(dp(96), WRAP)); addView(words(state, 15, if (act != null) 700 else 500, if (act != null) R.color.brand else if (on) R.color.ink else R.color.grey).apply { gravity = Gravity.END }, fill(1f)) }) }
     }
     private fun hazard(z: Hazard) = when (z) { Hazard.EARTHQUAKE -> R.string.earthquake; Hazard.CYCLONE -> R.string.cyclone; Hazard.LANDSLIDE -> R.string.landslide; else -> R.string.flood }
     private fun name(w: Where) = when (w) { Where.ROOF -> R.string.roof; Where.UPSTAIRS -> R.string.upstairs; Where.GROUND -> R.string.groundfloor; Where.STREET -> R.string.street; Where.VEHICLE -> R.string.vehicle; Where.TREE -> R.string.tree; Where.UNKNOWN -> null }?.let { getString(it) }
@@ -420,7 +451,7 @@ class MainActivity : Activity() {
             addView(column(2) { addView(words(name, 17, 700)); why?.let { addView(words(it, 15, 500, R.color.grey)) } }, fill(1f)); addView(w); setOnClickListener { w.toggle() } })
         title(R.string.language); addView(languages())
         switch("helps", R.string.help_others, R.string.help_others_why, true) { hub.relay.helps = it; hub.changed(true) }
-        if (!getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)) addView(press(row(12) { minimumHeight = dp(64); setPadding(dp(14), dp(10), dp(14), dp(10)); addView(column(2) { addView(words(R.string.keep_awake, 17, 700, R.color.blue)); addView(words(R.string.keep_awake_why, 15, 500, R.color.grey)) }, fill(1f)) }, R.color.ground, 16, R.color.line) { @SuppressLint("BatteryLife") val i = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")); runCatching { startActivity(i) } })
+        if (!getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)) addView(press(row(12) { minimumHeight = dp(64); setPadding(dp(14), dp(10), dp(14), dp(10)); addView(column(2) { addView(words(R.string.keep_awake, 17, 700, R.color.brand)); addView(words(R.string.keep_awake_why, 15, 500, R.color.grey)) }, fill(1f)) }, R.color.ground, 16, R.color.line) { @SuppressLint("BatteryLife") val i = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")); runCatching { startActivity(i) } })
         title(R.string.for_desk)
         val fields = listOf("desk" to R.string.desk_address, "number" to R.string.desk_number, "agent" to R.string.agent_number).map { (key, name) ->
             val f = EditText(context).apply { setText(hub.prefs.getString(key, "")); textSize = 17f; typeface = face(500); setTextColor(color(R.color.ink)); setHintTextColor(color(R.color.grey)); hint = if (key == "desk") "https://" else "+91"; inputType = if (key == "desk") InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_CLASS_TEXT else InputType.TYPE_CLASS_PHONE; background = shape(R.color.mist, 14, R.color.line); setPadding(dp(14), dp(14), dp(14), dp(14)); setSingleLine(); id = View.generateViewId() }
@@ -429,7 +460,7 @@ class MainActivity : Activity() {
         addView(button(getString(R.string.save), null, Look.Kind.MAIN) {
             val desk = fields[0].second; val a = desk.text.toString().trim()
             if (a.isNotEmpty() && !a.startsWith("https://") && !a.startsWith("http://127.0.0.1") && !a.startsWith("http://localhost")) { desk.error = getString(R.string.bad_address); desk.requestFocus(); return@button }
-            hub.prefs.edit().apply { fields.forEach { (k, f) -> putString(k, f.text.toString().trim()) } }.apply(); hub.changed(true); go(if (hub.relay.mine != null) Page.CALL else Page.HOME, -1)
+            hub.prefs.edit().apply { fields.forEach { (k, f) -> putString(k, f.text.toString().trim()) } }.apply(); hub.changed(true); go(before, -1)
         })
     } }
 }
