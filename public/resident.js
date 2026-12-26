@@ -26,7 +26,8 @@ const state = { delivered: "Received by the desk", acknowledged: "Reviewed by th
   accepted: "Crew accepted", in_progress: "Rescue in progress", rescued: "Rescue complete" };
 const query = new URLSearchParams(location.search);
 // Inside the Android app the page has no header of its own, and the large buttons come first.
-document.documentElement.classList.toggle("app", query.get("app") === "1");
+const inApp = query.get("app") === "1", asked = location.hash;
+document.documentElement.classList.toggle("app", inApp);
 let key = [query.get("pehara"), query.get("kavach") /* old name, in saved links and in the first app */, localStorage.residentShield].find(k => shields.includes(k)) || "jal";
 let city = cityOf(query.get("city")) || cityOf(localStorage.residentCity) || cityOf("hyderabad");
 let point = null, accuracy, nearbyText = "", page, clip, controller, sending = false, locating = false, locationTicket = 0;
@@ -73,11 +74,24 @@ function changeCity(next) {
   atlas.configure(city, key, null);
   showLocation();
 }
+// The bar at the bottom of the app opens parts of the page by their address, and reads there which one is open.
+let shown = "home", part = "home";
+const parts = { home: () => home(), reports: () => mine(), speak: () => reportForm(false, true) };
+function follow(name = location.hash.slice(1)) {
+  if (name === shown || !Object.hasOwn(parts, name)) return;
+  if (!canLeave()) return history.replaceState(null, "", "#" + shown);
+  controller?.abort();
+  clip?.reset();
+  clip = null;
+  parts[name]();
+}
 function render(next, ...children) {
+  part = next === "mine" ? "reports" : next === "form" ? (children[1]?.textContent === "Speak to report" ? "speak" : "report") : "home";
   for (const url of links) URL.revokeObjectURL(url);
   links.clear();
   atlas.collapse();
   page = next;
+  if (inApp) history.replaceState(null, "", "#" + (shown = part));
   $("resident").replaceChildren(connection, ...children.flat().filter(Boolean));
   status();
   $("panel").scrollTop = 0;
@@ -424,6 +438,7 @@ function receipt(item) {
 }
 header();
 home();
+if (inApp) { addEventListener("hashchange", () => follow()); follow(asked.slice(1)); }
 status();
 void prepare();
 void refresh().then(() => { if (outbox.length) void retry(); });

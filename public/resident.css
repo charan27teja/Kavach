@@ -244,3 +244,4 @@ html.app #resident :is(.speak,.resident-actions) {order:-2}
 html.app #resident :is(.scene,.disclaimer .i) {display:none}
 html.app body[data-role=resident]:is(.picking,.wide) #panel {display:none}
 html.app body[data-role=resident]:is(.picking,.wide) #atlas {flex:1;height:auto;margin:0;border-radius:0}
+html.app #resident #mineLink>.link,html.app #resident:has(>#receipts)>.back {display:none}
