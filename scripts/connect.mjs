@@ -10,7 +10,8 @@ import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 
 const file = process.env.PEHARA_ENV_FILE || fileURLToPath(new URL("../.env", import.meta.url));
-const parse = (text) => Object.fromEntries(text.split(/\r?\n/).filter((l) => /^[A-Z_]+=/.test(l)).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1).trim()]));
+const own = (name) => name.replace(/^KAVACH_/, "PEHARA_"); // old name
+const parse = (text) => Object.fromEntries(text.split(/\r?\n/).filter((l) => /^[A-Z_]+=/.test(l)).map((l) => [own(l.slice(0, l.indexOf("="))), l.slice(l.indexOf("=") + 1).trim()]));
 const now = () => (existsSync(file) ? readFileSync(file, "utf8") : "");
 /** Changes single lines and leaves the rest of the file exactly as it is. */
 function save(values) {
@@ -53,7 +54,7 @@ async function checkTelegram(token) {
   const call = async (method, body = {}) => (await get("https://api.telegram.org/bot" + token + "/" + method, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
   const me = await call("getMe");
   if (!me.ok) throw Error("Telegram did not accept this token.");
-  await call("setMyDescription", { description: "Pehara, a practice disaster desk for India. Write or say what happened, where, and how many people need help. This is a simulation: no real rescue team will come. In a real emergency, call 112." });
+  await call("setMyDescription", { description: "Pehara, a practice disaster desk for Hyderabad. Write or say what happened, where, and how many people need help. This is a simulation: no real rescue team will come. In a real emergency, call 112." });
   await call("setMyShortDescription", { short_description: "Practice disaster desk. In a real emergency, call 112." });
   return me.result;
 }

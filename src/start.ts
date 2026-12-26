@@ -1,3 +1,4 @@
+import "./old-name.ts";
 import { createLiveGateway, hedged } from "./ai/gateway.ts";
 import { Channels } from "./channels.ts";
 import { speaker } from "./speech.ts";
@@ -11,7 +12,7 @@ const hosted = !!process.env.RENDER || process.env.NODE_ENV === "production";
 if (hosted && process.argv.includes("--demo")) throw Error("The phone demo is local only.");
 const demo = !hosted && !process.argv.includes("--desk") &&
   (process.argv.includes("--demo") || (!process.env.JALKAVACH_ADMIN_KEY && !process.env.JALKAVACH_DB && !process.env.HOST));
-const file = demo ? ":memory:" : process.env.JALKAVACH_DB || "var/jalpehara.sqlite";
+const file = demo ? ":memory:" : process.env.JALKAVACH_DB || "var/jalkavach.sqlite"; // old name, it holds the data of the first flood desk
 if (file !== ":memory:") mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
 const port = Number(process.env.PORT || 3000);
 const host = demo ? "127.0.0.1" : process.env.HOST || (hosted ? "0.0.0.0" : "127.0.0.1");

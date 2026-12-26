@@ -2,6 +2,8 @@
 
 **Integrated Disaster Intelligence & Response System**
 
+Called Kavach until 26 December 2026 (old name). *Pehara* means standing guard. Branches from before: commit, run `node scripts/rename-pehara.mjs`, commit, then merge.
+
 Pehara is a proposed 24/7 disaster monitoring and response platform for India. It builds on JalKavach, a flood rescue coordination project, to help district officers anticipate hazards, detect unexpected incidents and coordinate rescue teams.
 
 **Project status** — This repository includes the JalKavach flood app, a local exercise API and the [master plan (PDF)](Kavach-Master.pdf). The resident and desk screens accept multi-hazard reports. The original planning engine remains flood-specific. Pehara is not an operational emergency service.

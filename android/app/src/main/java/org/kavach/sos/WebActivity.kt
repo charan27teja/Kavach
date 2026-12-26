@@ -10,7 +10,7 @@ import android.os.Bundle
 import android.webkit.*
 import android.widget.FrameLayout
 
-/** With internet: the normal Kavach page with the map, the full report and the voice agent. Only the desk's own address gets the microphone. */
+/** With internet: the normal Pehara page with the map, the full report and the voice agent. Only the desk's own address gets the microphone. */
 class WebActivity : Activity() {
     private lateinit var web: WebView
     private var waiting: PermissionRequest? = null
@@ -20,7 +20,7 @@ class WebActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
-        home = Uri.parse(Hub.of(this).reach.address + "/resident?city=hyderabad&kavach=jal")
+        home = Uri.parse(Hub.of(this).reach.address + "/resident?city=hyderabad&pehara=jal")
         web = WebView(this).apply {
             settings.javaScriptEnabled = true; settings.domStorageEnabled = true; settings.setGeolocationEnabled(true); settings.mediaPlaybackRequiresUserGesture = false
             settings.allowFileAccess = false; settings.allowContentAccess = false

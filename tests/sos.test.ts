@@ -129,6 +129,11 @@ test("an SOS sent as a text message is the same case, and the answers are in wor
   assert.equal(desk.bySms("Six people on a roof, please help", "sender"), null);
   assert.equal(desk.newsBySms("nobody"), null);
   assert.match(desk.newsBySms(first.incident)!, /^PEHARA OK A1B2C3D4 1/);
+  // A phone with the first version of the app understands only the old name, so it is answered with that.
+  const old = desk.bySms(smsOf(base).replace("PEHARA", "KAVACH"), "sender")!; // old name
+  assert.equal(items().length, 1);
+  assert.match(old.answer, /^KAVACH OK A1B2C3D4 1\./); // old name
+  assert.match(desk.newsBySms(first.incident)!, /^KAVACH OK A1B2C3D4 1/); // old name
   store.db.close();
 });
 test("one address can bring a whole street: known calls always get an answer, only a flood of new ones waits", async () => {

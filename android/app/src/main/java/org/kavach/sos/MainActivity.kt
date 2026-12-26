@@ -108,7 +108,7 @@ class MainActivity : Activity() {
     /** 3 internet, 2 text message, 1 only Bluetooth because there is nothing else, 0 only Bluetooth because the app does not know the desk. A way counts only when it really leads to the desk. */
     private fun ways() = if (web()) 3 else if (hub.reach.signal() && hub.reach.number.isNotEmpty()) 2 else if (hub.reach.internet() || hub.reach.signal()) 0 else 1
     private fun web() = hub.reach.address.isNotEmpty() && (hub.reach.internet() || hub.reach.address.startsWith("http://127.0.0.1"))
-    /** The voice agent: on the Kavach page with internet, otherwise through a normal call, which needs only a signal. */
+    /** The voice agent: on the Pehara page with internet, otherwise through a normal call, which needs only a signal. */
     private fun talk(): (() -> Unit)? { val n = hub.prefs.getString("agent", "")!!; return if (web()) ({ startActivity(Intent(this, WebActivity::class.java)) }) else if (n.isNotBlank() && hub.reach.signal()) ({ phone(n) }) else null }
     private fun phone(n: String) { runCatching { startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$n"))) } }
     private fun wanted() = (SosService.needed() + listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.SEND_SMS, Manifest.permission.RECEIVE_SMS) + if (Build.VERSION.SDK_INT >= 33) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList()).distinct()
@@ -124,8 +124,8 @@ class MainActivity : Activity() {
     private fun head(title: String?, back: Boolean = false, gear: Boolean = false, tint: Int = R.color.ink) = look.row(10) {
         minimumHeight = dp(52)
         if (back) addView(look.press(look.icon(R.drawable.i_prev, 48, tint).apply { setPadding(dp(11), dp(11), dp(11), dp(11)); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES }, null, 24) { @Suppress("DEPRECATION") onBackPressed() }.apply { contentDescription = getString(R.string.back) })
-        else addView(ImageView(context).apply { setImageResource(R.drawable.kavach); layoutParams = LinearLayout.LayoutParams(dp(36), dp(38)) })
-        addView(look.words(title ?: "Kavach", 22, 850, tint).apply { if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true }, look.fill(1f))
+        else addView(ImageView(context).apply { setImageResource(R.drawable.pehara); layoutParams = LinearLayout.LayoutParams(dp(36), dp(38)) })
+        addView(look.words(title ?: "Pehara", 22, 850, tint).apply { if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true }, look.fill(1f))
         if (gear) addView(look.press(look.icon(R.drawable.i_gear, 48, R.color.grey).apply { setPadding(dp(11), dp(11), dp(11), dp(11)); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES }, null, 24) { go(Page.SETTINGS) }.apply { contentDescription = getString(R.string.settings) })
     }
     private fun note() = look.words(R.string.practice, 14, 500, R.color.grey, true)
@@ -234,7 +234,7 @@ class MainActivity : Activity() {
         val view: View = run {
                 field.apply { addView(look.column {
                     setPadding(dp(20), dp(if (short) 4 else 12), dp(20), dp(if (short) 36 else 44))
-                    addView(look.row(8) { minimumHeight = dp(40); addView(ImageView(context).apply { setImageResource(R.drawable.kavach); layoutParams = LinearLayout.LayoutParams(dp(30), dp(32)) }); addView(look.words("Kavach", 19, 850, R.color.on), look.fill(1f)); addView(look.words(getString(R.string.code, hub.relay.mine?.sos?.code ?: ""), 17, 700, R.color.on)) })
+                    addView(look.row(8) { minimumHeight = dp(40); addView(ImageView(context).apply { setImageResource(R.drawable.pehara); layoutParams = LinearLayout.LayoutParams(dp(30), dp(32)) }); addView(look.words("Kavach", 19, 850, R.color.on), look.fill(1f)); addView(look.words(getString(R.string.code, hub.relay.mine?.sos?.code ?: ""), 17, 700, R.color.on)) })
                     addView(journey, LinearLayout.LayoutParams(MATCH, dp(if (short) 74 else 114)))
                     addView(title.apply { minLines = 1; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE; if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true })
                     addView(sub.apply { setPadding(0, dp(6), 0, 0); accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE })

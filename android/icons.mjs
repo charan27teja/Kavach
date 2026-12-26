@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 const out = new URL("./app/src/main/res/drawable/", import.meta.url), root = new URL("../public/", import.meta.url);
 const want = {
   "icons.svg": ["people", "water", "care", "pin", "sms", "call", "check", "close", "prev", "microphone", "map-flood"],
-  "kavach/glyphs.svg": ["help", "signal", "follow", "crack", "mobile"],
+  "pehara/glyphs.svg": ["help", "signal", "follow", "crack", "mobile"],
 };
 const attr = (tag, name) => new RegExp(`(?:^|\\s)${name}="([^"]*)"`).exec(tag)?.[1];
 const circle = (x, y, r) => `M${x - r},${y}a${r},${r} 0 1,0 ${2 * r},0a${r},${r} 0 1,0 ${-2 * r},0Z`;
