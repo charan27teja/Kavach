@@ -3,6 +3,7 @@ package org.kavach.sos
 import android.app.Application
 import android.bluetooth.BluetoothAdapter
 import android.content.Context
+import android.net.Uri
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
@@ -27,10 +28,13 @@ import java.util.concurrent.TimeUnit
 class ScreensTest {
     private val app get() = RuntimeEnvironment.getApplication() as Application
     private val hub get() = Hub.of(app)
-    @Before fun set() { Hub.drop(); shadowOf(app).grantPermissions(*(SosService.needed() + listOf(android.Manifest.permission.ACCESS_FINE_LOCATION)).toTypedArray()); @Suppress("DEPRECATION") shadowOf(BluetoothAdapter.getDefaultAdapter()).setEnabled(true); app.getSharedPreferences("kavach", Context.MODE_PRIVATE).edit().clear().putBoolean("welcomed", true).commit() }
+    @Before fun set() { Hub.drop(); shadowOf(app).grantPermissions(*(SosService.needed() + listOf(android.Manifest.permission.ACCESS_FINE_LOCATION)).toTypedArray()); @Suppress("DEPRECATION") shadowOf(BluetoothAdapter.getDefaultAdapter()).setEnabled(true); app.getSharedPreferences("kavach", Context.MODE_PRIVATE).edit().clear().putString("desk", NOWHERE).putBoolean("welcomed", true).commit(); hub.reach.ask = { false } }
     @After fun drop() = Hub.drop()
 
-    private fun open(): MainActivity = Robolectric.buildActivity(MainActivity::class.java).setup().get().also { rest() }
+    private fun start(): MainActivity = Robolectric.buildActivity(MainActivity::class.java).setup().get().also { rest(6000) }
+    /** Most of these tests are about the SOS. */
+    private fun open() = start().also { a -> if (all(a.window.decorView).any { it.isShown && it.contentDescription == a.getString(R.string.open_sos) }) touch(a, R.string.open_sos) }
+    private companion object { const val NOWHERE = "http://127.0.0.1:9" }
     private fun rest(ms: Long = 1600) = shadowOf(Looper.getMainLooper()).idleFor(ms, TimeUnit.MILLISECONDS)
     /** Wet fingers need big targets, and a screen reader needs a name for each. */
     private fun check(a: MainActivity, page: String) {
@@ -64,7 +68,7 @@ class ScreensTest {
         app.getSharedPreferences("kavach", Context.MODE_PRIVATE).edit().putBoolean("welcomed", false).commit()
         var a = open(); rest(3500); shot(a, "$tag-1-welcome")
         app.getSharedPreferences("kavach", Context.MODE_PRIVATE).edit().putBoolean("welcomed", true).commit()
-        a = open(); shot(a, "$tag-2-home")
+        a = open(); shot(a, "$tag-2-home"); touch(a, R.string.my_reports); shot(a, "$tag-2-no-desk"); touch(a, a.getString(R.string.open_sos))
         touch(a, R.string.sos_action); assertNotNull(hub.relay.mine); shot(a, "$tag-3-people")
         val people = a.resources.getQuantityString(R.plurals.people, 6, 6); touch(a, people); assertEquals(6, hub.relay.mine!!.sos.people); shot(a, "$tag-4-where")
         hub.relay.hear(Packet.encode(hub.relay.mine!!.sos.copy(hops = 1)), "n1", -60); hub.relay.hear(Packet.encode(hub.relay.mine!!.sos.copy(hops = 2)), "n2", -60); hub.changed()
@@ -129,16 +133,53 @@ class ScreensTest {
     @Test fun `the page never promises a way that does not lead to the desk`() {
         val c = app.getSystemService(android.net.ConnectivityManager::class.java); val n = org.robolectric.shadows.ShadowNetworkCapabilities.newInstance(); shadowOf(n).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED); shadowOf(c).setNetworkCapabilities(c.activeNetwork, n)
         var a = open(); assertFalse(says(a, a.getString(R.string.way3))); assertTrue(says(a, a.getString(R.string.way0))); shot(a, "more-9-no-desk")
-        app.getSharedPreferences("kavach", Context.MODE_PRIVATE).edit().putString("desk", "https://desk.example").commit(); a = open(); assertTrue(says(a, a.getString(R.string.way3))); shot(a, "more-10-internet")
+        app.getSharedPreferences("kavach", Context.MODE_PRIVATE).edit().putString("desk", "https://desk.example").commit(); a = open(); assertFalse("An address alone is no way to the desk", says(a, a.getString(R.string.way3)))
+        hub.reach.ask = { true }; hub.reach.saw(); rest(); assertTrue(says(a, a.getString(R.string.way3))); shot(a, "more-10-internet")
     }
     @Test fun `Bluetooth off is said and can be fixed`() { @Suppress("DEPRECATION") shadowOf(BluetoothAdapter.getDefaultAdapter()).setEnabled(false); val a = open(); shot(a, "more-7-off"); touch(a, R.string.turn_on); assertEquals(BluetoothAdapter.ACTION_REQUEST_ENABLE, shadowOf(a).nextStartedActivityForResult.intent.action) }
     @Test fun `settings keep only a safe address`() {
         val a = open(); touch(a, R.string.settings); shot(a, "more-8-settings"); val f = all(a.window.decorView).filterIsInstance<android.widget.EditText>().first()
-        f.setText("http://evil.example"); touch(a, R.string.save); assertEquals("", hub.reach.address); assertNotNull(f.error)
+        f.setText("http://evil.example"); touch(a, R.string.save); assertEquals(NOWHERE, hub.reach.address); assertNotNull(f.error)
         f.setText("https://desk.example/"); touch(a, R.string.save); assertEquals("https://desk.example", hub.reach.address)
+        app.getSharedPreferences("kavach", Context.MODE_PRIVATE).edit().putString("desk", " ").commit(); assertEquals("Without a setting it is the computer on the cable", Reach.CABLE, hub.reach.address)
     }
     @Test fun `a call survives a restart of the app`() {
         var a = open(); touch(a, R.string.sos_action); touch(a, a.resources.getQuantityString(R.plurals.people, 3, 3)); val id = hub.relay.mine!!.sos.id
         Hub.drop(); a = open(); assertEquals(id, hub.relay.mine!!.sos.id); assertEquals(3, hub.relay.mine!!.sos.people); assertTrue(says(a, a.getString(R.string.q_where)))
+    }
+    private fun web(a: MainActivity) = all(a.window.decorView).filterIsInstance<android.webkit.WebView>().single()
+    @Test fun `the residents' page is part of the app, and a call is one touch away and stays in sight`() {
+        hub.reach.ask = { true }; hub.reach.saw(); val a = start(); val w = web(a); val s = shadowOf(w)
+        assertEquals("$NOWHERE/resident?city=hyderabad&pehara=jal&app=1#home", s.lastLoadedUrl)
+        s.webViewClient.onPageCommitVisible(w, s.lastLoadedUrl); rest(); shot(a, "more-13-residents")
+        s.webViewClient.doUpdateVisitedHistory(w, s.lastLoadedUrl.replace("#home", "#reports"), false); rest(); assertTrue(find(a, a.getString(R.string.my_reports)).isSelected)
+        assertTrue("Another address never opens inside", s.webViewClient.shouldOverrideUrlLoading(w, Uri.parse("https://evil.example/resident").let { u -> object : android.webkit.WebResourceRequest { override fun getUrl() = u; override fun isForMainFrame() = true; override fun isRedirect() = false; override fun hasGesture() = true; override fun getMethod() = "GET"; override fun getRequestHeaders() = emptyMap<String, String>() } }))
+        touch(a, R.string.open_sos); assertTrue(says(a, a.getString(R.string.hold))); touch(a, R.string.sos_action); val id = hub.relay.mine!!.sos.id
+        for (x in listOf(R.string.unknown, R.string.unknown, R.string.unknown, R.string.move_yes)) touch(a, x)
+        touch(a, R.string.speak); assertEquals("location.hash='#speak'", s.lastEvaluatedJavascript); assertTrue("The call stays in sight", says(a, a.getString(R.string.calling))); shot(a, "more-14-calling")
+        touch(a, R.string.home); touch(a, R.string.my_reports); touch(a, R.string.calling); assertEquals("The same call goes on", id, hub.relay.mine!!.sos.id); assertTrue(says(a, a.getString(R.string.tips)))
+    }
+    @Test fun `without the desk the app opens on the SOS, and the page says so`() {
+        val a = start(); val w = web(a); val s = shadowOf(w)
+        val r = object : android.webkit.WebResourceRequest { override fun getUrl() = Uri.parse(s.lastLoadedUrl); override fun isForMainFrame() = true; override fun isRedirect() = false; override fun hasGesture() = false; override fun getMethod() = "GET"; override fun getRequestHeaders() = emptyMap<String, String>() }
+        s.webViewClient.onReceivedHttpError(w, r, android.webkit.WebResourceResponse("text/html", "utf-8", 530, "Dead", null, null)); rest(); assertTrue(says(a, a.getString(R.string.hold)))
+        touch(a, R.string.home); rest(21_000); assertTrue(says(a, a.getString(R.string.no_desk))); shot(a, "more-15-no-desk"); touch(a, R.string.try_again); assertFalse(says(a, a.getString(R.string.no_desk))); rest(6000); assertTrue(says(a, a.getString(R.string.weak)))
+        assertTrue("A lost page never takes the app down", s.webViewClient.onRenderProcessGone(web(a), object : android.webkit.RenderProcessGoneDetail() { override fun didCrash() = false; override fun rendererPriorityAtExit() = 0 })); rest(); assertTrue(says(a, a.getString(R.string.no_desk)))
+    }
+    /** The opening, picture by picture, on the way to the residents' page and to the SOS of a dark phone. */
+    private fun opened(tag: String, web: Boolean) {
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true); org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+        try {
+            val a = Robolectric.buildActivity(MainActivity::class.java).setup().get(); fun flying() = all(a.window.decorView).any { it is Opening }
+            assertTrue(flying()); if (web) web(a).let { w -> shadowOf(w).run { webViewClient.onPageCommitVisible(w, lastLoadedUrl) } }
+            var n = 0; while (flying() && n < 60) { repeat(6) { shadowOf(Looper.getMainLooper()).idleFor(16, TimeUnit.MILLISECONDS) }; draw(a, "open-$tag-%02d".format(++n)) }
+            assertFalse("It ends", flying()); assertTrue("It is short: ${n * 96} ms", n * 96 < 3200); println("opening $tag $n")
+            assertEquals("The logo is in its place", 1f, a.window.decorView.findViewWithTag<View>("logo").alpha)
+        } finally { org.robolectric.shadows.ShadowChoreographer.setPaused(false) }
+    }
+    @Test @Config(qualifiers = "w360dp-h780dp-night-mdpi") fun `the opening leads to the residents' page`() { hub.reach.ask = { true }; hub.reach.saw(); opened("web", true) }
+    @Test @Config(qualifiers = "w360dp-h780dp-night-mdpi") fun `the opening leads to the SOS, and a call for help does not wait for it`() {
+        app.getSharedPreferences("kavach", Context.MODE_PRIVATE).edit().putString("desk", "https://desk.example").commit(); opened("sos", false)
+        hub.call(Hazard.FLOOD); val a = Robolectric.buildActivity(MainActivity::class.java).setup().get(); assertFalse(all(a.window.decorView).any { it is Opening })
     }
 }

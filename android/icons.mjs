@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 const out = new URL("./app/src/main/res/drawable/", import.meta.url), root = new URL("../public/", import.meta.url);
 const want = {
-  "icons.svg": ["people", "water", "care", "pin", "sms", "call", "check", "close", "prev", "microphone", "map-flood"],
+  "icons.svg": ["people", "water", "care", "pin", "sms", "call", "check", "close", "prev", "next", "house", "reports", "microphone", "map-flood"],
   "pehara/glyphs.svg": ["help", "signal", "follow", "crack", "mobile"],
 };
 const attr = (tag, name) => new RegExp(`(?:^|\\s)${name}="([^"]*)"`).exec(tag)?.[1];
@@ -41,3 +41,19 @@ for (const f of readdirSync(new URL("./pictograms/", import.meta.url))) {
 }
 // The person of the control room's water picture.
 writeFileSync(new URL("figure.xml", out), drawable("0 0 32 32", `<circle cx="16" cy="4.2" r="3.3"/><path d="M12.6 8.700h6.800q3 0 3 3v6.500q0 2.400-2.200 1V13h-.6v16.500q0 2.400-3 1V20.500h-1.200v10q-3 1.400-3-1V13h-.6v6.200q-2.200 1.400-2.200-1v-6.500q0-3 3-3Z"/>`));
+// The logo. Its groups only move and scale, so they become groups of the drawable. Dark letters follow day and night.
+const brand = { "#075273": "@color/logo_sea", "#00A79D": "@color/logo_flag", "#0C213D": "@color/ink" };
+function logo(name, file, { inks = brand, place, only } = {}) {
+  const all = readFileSync(new URL("pehara/" + file, root), "utf8"), [, , w, h] = attr(/<svg[^>]*>/.exec(all)[0], "viewBox").split(" ").map(Number);
+  let body = "";
+  for (const [tag, close, kind] of all.matchAll(/<(\/?)(g|path)\b[^>]*>/g)) {
+    if (kind === "g") { const [x, y, s] = close ? [] : /translate\(([-\d.]+) ([-\d.]+)\) scale\(([\d.]+)\)/.exec(tag).slice(1); body += close ? "</group>" : `<group android:translateX="${x}" android:translateY="${y}" android:scaleX="${s}" android:scaleY="${s}">`; continue; }
+    body += `<path android:pathData="${attr(tag, "d")}" android:fillColor="${typeof inks === "string" ? inks : inks[attr(tag, "fill").toUpperCase()]}"${attr(tag, "fill-rule") ? ' android:fillType="evenOdd"' : ""}/>`;
+  }
+  const [vw, vh, s] = place ? [108, 108, place / w] : [w, h, 1];
+  if (place) body = `<group android:translateX="${(108 - w * s) / 2}" android:translateY="${(108 - h * s) / 2}" android:scaleX="${s}" android:scaleY="${s}">${body}</group>`;
+  const dp = place ? [108, 108] : [w / h * 32, 32];
+  writeFileSync(new URL(name + ".xml", out), `<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="${dp[0].toFixed(1)}dp" android:height="${dp[1]}dp" android:viewportWidth="${vw}" android:viewportHeight="${vh}">\n${body}\n</vector>\n`);
+}
+logo("logo", "flag.svg"); logo("logo_white", "flag.svg", { inks: "#FFFFFFFF" }); logo("wordmark", "wordmark.svg");
+logo("ic_front", "flag.svg", { place: 58 }); logo("ic_mono", "flag.svg", { place: 58, inks: "#FFFFFFFF" }); // the launcher shows the middle 72 of 108

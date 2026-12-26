@@ -262,12 +262,6 @@ body[data-tab=monitoring][data-one=true].wide #stage #watch {display:none}
 #stage #watch .watch-foot {text-align:left;font-size:13px;padding:20px 0;color:var(--muted)}
 #stage #watch>.watch-card>.replay {grid-column:1/-1}
 #stage #watch>#liveButton {margin-bottom:16px;align-self:start}
-body[data-view=desk][data-tab=analysis] #stage #panel {grid-area:1/1/-1/-1}
-body[data-tab=analysis] #atlas {visibility:hidden}
-body[data-view=desk] #stage #panel .analysis-page {display:grid;gap:26px;padding:26px clamp(18px,4vw,84px) 40px}
-.analysis-grid {display:grid;grid-template-columns:1.2fr 1fr;gap:24px 48px;border-top:2px solid #243d52;padding-top:22px}
-.analysis-grid>section {min-width:0}
-.analysis-grid>section:nth-child(n+3) {border-top:1px solid var(--line);padding-top:18px}
 #panel .age-analysis {gap:4px}
 .age-analysis p {font-size:13px;color:var(--muted)}
 .age-chart {margin-top:12px}
@@ -532,10 +526,6 @@ body[data-role=admin] {
   --ocean:linear-gradient(135deg,#138b85,#006c72);
   background:#e3efee;
 }
-body #loader {background:#eaf4f2}
-.pehara-loader {display:grid;justify-items:center;gap:16px;color:#45616b}
-.pehara-loader img {animation:drift 1.5s ease-in-out infinite alternate}
-@keyframes drift {to{transform:translateY(-4px)}}
 .clay-icon {flex:none;display:block}
 body[data-role=admin] #top {height:74px;background:transparent;color:var(--navy);padding:0 22px;gap:15px}
 #top .brand img {display:block;object-fit:contain;width:128px;height:39px}

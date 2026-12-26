@@ -1,6 +1,14 @@
-# Offline SOS
+# The Pehara app: reports, and an SOS without a network
 
-An Android app that gets a call for help to the desk with internet, with only a phone signal, or with nothing at all. Practice only: fictional calls, no real rescue service hears them.
+One Android app for residents. A bar at the bottom has three parts:
+
+| Part | What it is |
+| --- | --- |
+| **Home** | The residents' page of the desk (`/resident?app=1`) inside the app: Speak to report, Request rescue, Report flooding, the map |
+| **SOS** | Drawn by the app itself. It gets a call for help to the desk with internet, with only a phone signal, or with nothing at all |
+| **My reports** | The own reports and what the desk answered |
+
+Without a connection the app opens on the SOS. A running SOS stays in sight above the bar, whatever part is open. No real rescue service hears the calls.
 
 ```
 SOS pressed ─┬─ internet ............ straight to the desk
@@ -14,7 +22,7 @@ The ways do not wait for each other. Bluetooth starts at once, because signal ba
 ## Start it
 
 1. `npm run pehara`. With Bluetooth on, it prints `Offline SOS: this computer listens by Bluetooth.` On Windows the small receiver (`src/sos-radio.cs`) is built on the first start with the compiler that Windows has. Nothing to install. `PEHARA_BLUETOOTH=off` switches it off.
-2. Open the control room and switch to **Simulation**. An SOS appears as **Offline SOS**.
+2. Open the control room. An SOS appears as **Offline SOS**.
 3. Build the app with `sh android/build.sh`, then `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`. The first page asks for Bluetooth, location, SMS and notifications.
 4. In airplane mode, switch Bluetooth on again and hold the SOS button until it is full.
 
@@ -24,7 +32,7 @@ Only one phone? `node scripts/sos-phone.ts 5 roof waist` on a second Windows com
 
 | Setting in the app | Needed for |
 | --- | --- |
-| Desk address | Internet, and the voice agent page. For a phone on the USB cable: `adb reverse tcp:3217 tcp:3217`, then `http://127.0.0.1:3217`. Other addresses must be HTTPS |
+| Desk address | Internet: Home, My reports and the fast way of an SOS. Empty means the computer on the USB cable: the desk connects a phone that is plugged in by itself (`src/cable.ts`, needs Android's `adb` and USB debugging, `PEHARA_CABLE=off` switches it off). Other addresses must be HTTPS |
 | Desk number | SMS. It is the number of the desk's own phone |
 | This phone receives SMS for the desk | Only on the desk's own phone. It hands every SOS to the computer by Bluetooth and texts the answer back |
 | Voice agent number | A normal call when there is no internet. It stays empty until the phone line has a number (`docs/phone-line.md`) |
@@ -61,6 +69,7 @@ Looked at and left out: Google Nearby Connections (needs connections and Play se
 | --- | --- |
 | `Packet.kt`, `Relay.kt` | The 20 bytes, and the rules of who repeats what. No Android in them |
 | `Air.kt`, `Reach.kt`, `SosService.kt` | Bluetooth, then internet and SMS, and the service that keeps them running with the screen off |
+| `Site.kt`, `Dock.kt` | The residents' page inside the app, and the bar at the bottom. Only the desk's own address opens inside and may ask for the microphone and the location |
 | `Hub.kt` | The call and everything heard, kept in a file, so a restart loses nothing |
 | `MainActivity.kt` | The pages. `SosButton.kt`, `Journey.kt` and `Look.kt` are its parts |
 
@@ -69,6 +78,8 @@ Looked at and left out: Google Nearby Connections (needs connections and Play se
 - **Honest.** The line at the top shows only what this phone knows: nobody has heard it, two phones repeat it, the desk has it, a crew is on the way.
 - **Motion with a reason.** Water rises in the button while it is held. The red of the button becomes the page. Teal spreads from the desk when it answers. All of it is off when the phone's animations are off.
 - **For everybody.** English, Hindi and Telugu (`android/texts.py`), day and night, letters up to 130 %, targets of at least 48 dp, names for screen readers. `ScreensTest.kt` checks this on every page and draws all pages into `android/app/build/screens`.
-- **Icons** come from the control room: `node android/icons.mjs` converts them.
+- **Icons and the logo** come from the control room: `node android/icons.mjs` converts them.
+- **An address is not a connection.** Internet counts as a way only while the desk really answers.
+- The app's ID is still `org.kavach.sos`, the old name. With a new one it would be a second app without the permissions that were given.
 
 Checks: `node --test tests/sos.test.ts` and `sh android/look.sh`. With `PEHARA_TEST_DESK=http://127.0.0.1:3217` the app test also talks to a running desk.

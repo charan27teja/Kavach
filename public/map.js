@@ -624,6 +624,8 @@ export async function createMap(box, on) {
     follow,
     /** Whether the camera is riding along right now. */
     riding: () => !!chase && !chase.free,
+    /** Takes the new size at once. `x` moves the view so that the same place stays where it is on the screen. */
+    fitBox(x = 0) { if (!GL) return; map.resize(); if (x) map.panBy([x, 0], { duration: 0 }); },
     pad(next) {
       pads = { ...pads, ...next };
       if (GL) map.setPadding(pads);

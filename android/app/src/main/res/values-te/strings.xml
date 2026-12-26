@@ -19,6 +19,14 @@
     <string name="way1_how">అయినా మీ SOS బ్లూటూత్ ద్వారా ఫోన్ నుంచి ఫోన్‌కు వెళ్తుంది.</string>
     <string name="turn_on">బ్లూటూత్ ఆన్ చేయండి</string>
     <string name="need_bluetooth">బ్లూటూత్ లేకుండా ఇతర ఫోన్లు మీ SOS వినలేవు.</string>
+    <string name="home">హోమ్</string>
+    <string name="my_reports">నా రిపోర్టులు</string>
+    <string name="open_sos">SOS తెరవండి</string>
+    <string name="speak">మాట్లాడి చెప్పండి</string>
+    <string name="try_again">మళ్ళీ ప్రయత్నించండి</string>
+    <string name="no_desk">Peharaతో కనెక్షన్ లేదు</string>
+    <string name="weak">కనెక్షన్ నెమ్మదిగా ఉంది</string>
+    <string name="no_desk_why">SOS అయినా పనిచేస్తుంది, SMS ద్వారా లేదా ఫోన్ నుంచి ఫోన్‌కు.</string>
     <string name="talk">వాయిస్ ఏజెంట్</string>
     <string name="call_112">112కు కాల్</string>
     <string name="practice">ప్రాణాపాయం ఉంటే 112 కు కాల్ చేయండి.</string>

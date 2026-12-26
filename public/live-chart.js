@@ -12,9 +12,9 @@ const sweep = (d) => s("g", {}, ...["sweep", "sweep head"].map((cls) =>
   s("path", { class: cls, d, pathLength: 100, style: "animation-delay:-" + Date.now() % 4200 + "ms" })));
 /** The next round number, so the scale is easy to read and leaves room above the highest point. */
 const roundUp = (v) => { const ten = 10 ** Math.floor(Math.log10(v)); return +([1, 2, 5, 10].find((n) => n * ten >= v) * ten).toPrecision(3); };
-/** `size` is "mini" on a card, "wide" in the strip above the map, and otherwise a full chart that can be inspected. */
+/** `size` is "line" for the bare line on the first screen, "mini" on a card, "wide" in the strip above the map, and otherwise a full chart that can be inspected. */
 export function chart(row, size) {
-  const mini = size === "mini", wide = size === "wide";
+  const mini = size === "mini" || size === "line", wide = size === "wide";
   const { times, values, bars, unit } = row;
   if (!values?.some(Number.isFinite)) return h("div", { class: "empty-plot" },
     row.feed.status === "loading" ? "Connecting…" : row.feed.reason === "limit" ? "The weather services are not answering right now. Trying again soon." : "No data available");
@@ -69,7 +69,7 @@ export function chart(row, size) {
       ? s("rect", { x: x(i) - step * .36, y: y(v), width: step * .72, height: floor-y(v), rx: mini ? .5 : 2 })
       : s("circle", { cx: x(i), cy: y(v), r: mini ? daily && i===7 ? 4.5 : 2.6 : daily && i === 7 ? 6 : 3.5 }));
   });
-  if (wide) return svg;
+  if (wide || size === "line") return svg;
   if (!mini) inspect(daily ? 7 : unit === "events" ? 23 : 0);
   times.forEach((t, i) => {
     const start = Math.max(0,x(i)-step/2);

@@ -19,6 +19,14 @@
     <string name="way1_how">Your SOS still goes out by Bluetooth, from phone to phone.</string>
     <string name="turn_on">Turn on Bluetooth</string>
     <string name="need_bluetooth">Without Bluetooth, other phones cannot hear your SOS.</string>
+    <string name="home">Home</string>
+    <string name="my_reports">My reports</string>
+    <string name="open_sos">Open SOS</string>
+    <string name="speak">Speak to report</string>
+    <string name="try_again">Try again</string>
+    <string name="no_desk">No connection to Pehara</string>
+    <string name="weak">The connection is slow</string>
+    <string name="no_desk_why">SOS still works, by text message or from phone to phone.</string>
     <string name="talk">Voice agent</string>
     <string name="call_112">Call 112</string>
     <string name="practice">If life is in danger, call 112.</string>

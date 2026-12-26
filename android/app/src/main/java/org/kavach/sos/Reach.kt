@@ -34,7 +34,28 @@ class Reach(private val ctx: Context, private val relay: Relay, private val pref
     private var busy = false
     private var askedAt = 0L
 
-    val address get() = prefs.getString("desk", "")!!.trim().trimEnd('/')
+    /** Without a setting it is the computer on the USB cable. */
+    val address get() = prefs.getString("desk", "")!!.trim().trimEnd('/').ifEmpty { CABLE }
+    /** The address that answered, and when. An address alone promises nothing: the cable may be out, or the link dead. */
+    private var seen = "" to 0L
+    fun desk() = seen.first == address && System.currentTimeMillis() - seen.second < 30_000
+    fun reachable() = internet() || local
+    internal fun saw(where: String = address) { val news = !desk(); seen = where to System.currentTimeMillis(); if (news) changed() }
+    private val look = Executors.newSingleThreadExecutor()
+    private var looking = false
+    /** Tests answer here instead of the network. */
+    internal var ask: (String) -> Boolean = { where -> (URL("$where/resident.webmanifest").openConnection() as HttpURLConnection).run { connectTimeout = 5000; readTimeout = 5000; instanceFollowRedirects = false; try { responseCode == 200 } finally { disconnect() } } }
+    private var lookedAt = 0L
+    /** Asks for a small file of the desk. Runs only while the app is on the screen. */
+    fun look() {
+        val now = System.currentTimeMillis(); val where = address
+        if (looking || !reachable() || now - lookedAt < (if (desk()) 10_000 else 3000)) return
+        looking = true; lookedAt = now
+        look.execute {
+            val ok = runCatching { ask(where) }.getOrDefault(false)
+            main.post { looking = false; if (ok) saw(where) else if (desk()) { seen = "" to 0L; changed() } }
+        }
+    }
     val number get() = prefs.getString("number", "")!!.filter { it.isDigit() || it == '+' }
     fun internet(): Boolean {
         val c = ctx.getSystemService(ConnectivityManager::class.java) ?: return false
@@ -51,7 +72,7 @@ class Reach(private val ctx: Context, private val relay: Relay, private val pref
     /** Brings my own SOS and the ones I carry to the desk. Runs often, and asks again only when something is open. */
     fun tick() {
         text()
-        if (busy || address.isEmpty() || !(internet() || local)) return
+        if (busy || !reachable()) return
         val all = listOfNotNull(relay.mine) + if (relay.helps) relay.held.values else emptyList()
         val fresh = all.filter { it.brought < it.sos.update }
         // Also after the desk said "safe": whether that is true is the one thing it still has to hear.
@@ -59,13 +80,13 @@ class Reach(private val ctx: Context, private val relay: Relay, private val pref
         val now = System.currentTimeMillis()
         if (fresh.isEmpty() && (open.isEmpty() || now - askedAt < 20_000) || now - askedAt < 3000) return
         val send = (fresh + open).distinct().take(50).map { it to it.sos }
-        busy = true; askedAt = now
+        busy = true; askedAt = now; val where = address
         work.execute {
             val got = runCatching { post(send.map { Packet.hex(Packet.encode(it.second)) }) }
             main.post {
                 busy = false
                 got.onSuccess { list ->
-                    deskAt = System.currentTimeMillis()
+                    deskAt = System.currentTimeMillis(); seen = where to deskAt
                     send.forEachIndexed { i, (h, s) ->
                         val a = list.getOrNull(i) ?: Answer.NONE
                         if (a != Answer.NONE) { h.brought = maxOf(h.brought, s.update); h.answerAt = deskAt; if (a > h.answer) { h.answer = a; h.newsAt = deskAt } }
@@ -97,7 +118,7 @@ class Reach(private val ctx: Context, private val relay: Relay, private val pref
     private fun text() {
         val h = relay.mine ?: return
         val now = System.currentTimeMillis()
-        if (h.texted >= h.sos.update || h.answer != Answer.NONE && h.texted >= 0 || deskReachable() || internet() && address.isNotEmpty() && now - h.firstAt < 12_000 || !signal()) return
+        if (h.texted >= h.sos.update || h.answer != Answer.NONE && h.texted >= 0 || deskReachable() || (desk() || internet() && !local) && now - h.firstAt < 12_000 || !signal()) return
         if (number.isEmpty()) { sms = Sms.NO_NUMBER; return }
         if (ctx.checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) { sms = Sms.NOT_ALLOWED; return }
         // The first message leaves at once, with whatever is known. A change waits until nobody has typed for 20 seconds.
@@ -123,7 +144,7 @@ class Reach(private val ctx: Context, private val relay: Relay, private val pref
     fun reply(to: String, text: String) {
         if (ctx.checkSelfPermission(Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED) runCatching { manager().sendTextMessage(to, null, text, null, null) }
     }
-    companion object { private const val SENT = "org.kavach.sos.SMS_SENT" }
+    companion object { private const val SENT = "org.kavach.sos.SMS_SENT"; const val CABLE = "http://127.0.0.1:3217" }
 }
 
 /**

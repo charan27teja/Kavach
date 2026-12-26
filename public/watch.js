@@ -40,7 +40,7 @@ function flowChange(row) {
   return delta === 0 ? "Unchanged since yesterday" :
     (delta > 0 ? "Up " : "Down ")+Math.abs(delta)+" m³/s since yesterday";
 }
-export function watchPanel({ request, say, switchTo, locate, reports, meters, setMeter, endTests, localMaps = false, acknowledged, moving = () => {} }) {
+export function watchPanel({ after = "", request, say, switchTo, locate, reports, meters, setMeter, endTests, localMaps = false, acknowledged, moving = () => {} }) {
   const root = document.getElementById("watch");
   const end = document.getElementById("liveButton");
   end.remove();
@@ -262,7 +262,7 @@ export function watchPanel({ request, say, switchTo, locate, reports, meters, se
         !current && currentFeeds.jal.feed.status==="loading" ? "Connecting" :
         current+" of "+profiles.length+" feeds current"+(current===profiles.length && !fresh ? " · GDACS unavailable" : ""))),
       ...profiles.map((p,i)=>card(p,currentFeeds[p.key],readings[i],currentCounts[p.key])),
-      el("watch-foot","Colours follow the rain and wind classes of the India Meteorological Department. They are not official warnings. Move a slider to try a test. Crossing its threshold creates test reports on this desk only."));
+      after, el("watch-foot","Colours follow the rain and wind classes of the India Meteorological Department. They are not official warnings. Move a slider to try a test. Crossing its threshold creates test reports on this desk only."));
     (root.querySelector(".strip-test") ?? root).append(end);
     if (shape !== active) {
       root.scrollTop = 0;

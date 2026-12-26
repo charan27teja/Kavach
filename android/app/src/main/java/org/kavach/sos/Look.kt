@@ -77,12 +77,12 @@ class Look(val c: Context) {
     fun LinearLayout.push() = spring().let { (v, p) -> addView(v, p) }
     fun scroll(gap: Int, side: Int = 20, build: LinearLayout.() -> Unit) = ScrollView(c).apply { isFillViewport = true; isVerticalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER; isVerticalFadingEdgeEnabled = true; setFadingEdgeLength(dp(28)); addView(column(gap, build).apply { setPadding(dp(side), dp(12), dp(side), dp(20)) }) }
 
-    enum class Kind { MAIN, SOFT, LINE, SAFE }
+    enum class Kind { MAIN, SOFT, LINE, SAFE, ALARM }
     fun button(text: String, sign: Int?, kind: Kind, height: Int = 58, act: () -> Unit): LinearLayout {
-        val tint = when (kind) { Kind.MAIN -> R.color.on; Kind.SOFT -> R.color.blue; Kind.LINE -> R.color.ink; Kind.SAFE -> R.color.teal }
+        val tint = when (kind) { Kind.MAIN, Kind.ALARM -> R.color.on; Kind.SOFT -> R.color.brand; Kind.LINE -> R.color.ink; Kind.SAFE -> R.color.teal }
         return row(10) {
             gravity = Gravity.CENTER; minimumHeight = dp(height); setPadding(dp(12), dp(8), dp(12), dp(8))
-            press(this, when (kind) { Kind.MAIN -> R.color.action; Kind.SOFT -> R.color.pale; else -> R.color.ground }, 16, when (kind) { Kind.LINE -> R.color.line; Kind.SAFE -> R.color.teal; else -> null }, act = act)
+            press(this, when (kind) { Kind.MAIN -> R.color.action; Kind.ALARM -> R.color.alarm; Kind.SOFT -> R.color.pale; else -> R.color.ground }, 16, when (kind) { Kind.LINE -> R.color.line; Kind.SAFE -> R.color.teal; else -> null }, act = act)
             sign?.let { addView(icon(it, 24, tint)) }; addView(words(text, 17, 700, tint, true), LinearLayout.LayoutParams(WRAP, WRAP)); contentDescription = text
         }
     }

@@ -1,0 +1,203 @@
+/* The opening. The canvas paints its own ground, so the wave can leave the page open behind it. */
+#loader {background:linear-gradient(#f3faf8,#dcebe9)}
+#loader.leaving {background:none;pointer-events:none}
+#loader canvas {position:absolute;inset:0;width:100%;height:100%}
+#loader p {position:absolute;top:calc(43% + min(620px,74vw) * .14 + 46px);left:0;right:0;text-align:center;font-size:16px;font-weight:560;color:#3f5f6c;animation:words .5s .9s both}
+.covered #loader p {visibility:hidden}
+#loader.leaving p {animation:words-off .22s both}
+#loader.failed {align-content:center;gap:120px 0}
+#loader.failed p {animation:none;color:#8f2331}
+#loader button {position:absolute;top:calc(43% + min(620px,74vw) * .14 + 92px);left:50%;translate:-50%;min-height:44px;padding:0 22px;border-radius:14px;color:#fff;font-weight:650;background:var(--ocean)}
+@keyframes words {from{opacity:0;transform:translateY(8px)}}
+@keyframes words-off {to{opacity:0}}
+body.arriving #top .brand img {opacity:0}
+body:is(.waiting,.arriving) #stage :is(#panel,#atlas,.door) {will-change:transform,opacity}
+@media (prefers-reduced-motion:no-preference) {
+  body.arriving #top>:not(.brand) {animation:arrive-down .55s .62s cubic-bezier(.22,1,.36,1) both}
+  body.arriving #stage :is(#panel,#atlas,.door,#drawer) {animation:arrive-up .78s .34s cubic-bezier(.16,1,.3,1) both}
+  body.arriving #stage :is(#atlas,#operationsDoor) {animation-delay:.42s}
+  body.arriving #stage #monitoringDoor {animation-delay:.47s}
+}
+@keyframes arrive-up {from{opacity:0;transform:translateY(72px)}}
+@keyframes arrive-down {from{opacity:0;transform:translateY(-16px)}}
+
+#top#top .workspaces button[aria-current]:is(*,:hover) {color:#00635f;background:var(--paper);box-shadow:var(--raise)}
+
+/* The first screen: the analysis, and beside it the live map and the live readings as two large cards. */
+.door,#fold {display:none}
+body[data-view=desk][data-tab=analysis] .door {display:flex}
+body[data-view=desk][data-tab=analysis] #stage #panel {overflow:hidden}
+body[data-view=desk] #stage #panel .analysis-page {display:flex;flex-direction:column;gap:30px;padding:34px clamp(22px,2.6vw,46px) 44px;background:none}
+#panel .analysis-page>* {flex:none}
+body[data-role=admin] #stage :is(#panel .page,#watch,.queue-items,.lanes) {scrollbar-width:thin;scrollbar-color:#a6c6c2 transparent}
+#panel .analysis-page>.flow {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 34px;align-items:end;border:0;padding:0}
+#panel .analysis-page .hero {display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;font-size:clamp(27px,2.5vw,38px);line-height:1.05;font-weight:700;letter-spacing:-.036em;color:var(--navy)}
+#panel .analysis-page .hero strong {font-size:clamp(58px,6vw,92px);font-weight:760;letter-spacing:-.04em;line-height:.86;font-variant-numeric:tabular-nums}
+#panel .analysis-page .hero strong[data-n="0"] {display:none}
+#panel .analysis-page .gist {grid-column:1;font-size:16px;line-height:1.5;color:var(--muted);max-width:66ch;margin-top:6px}
+#panel .analysis-page .flow .key {grid-column:2;grid-row:1/3;display:flex;gap:26px;margin:0;align-self:center}
+#panel .analysis-page .flow .key li {display:flex;gap:11px;align-items:center}
+#panel .analysis-page .flow .key i {width:38px;height:38px;border-radius:13px;box-shadow:inset 0 2px 2px #ffffff59,inset 0 -2px 3px #0b203a33}
+#panel .analysis-page .flow .key b {font-size:23px}
+#panel .analysis-page .flow .bar {grid-column:1/-1;height:12px;margin-top:14px;gap:3px}
+#panel .analysis-page .flow .unknown {grid-column:1/-1}
+#panel .calm-day :is(.flow .bar,.flow .key,.analysis-grid) {display:none}
+#panel .calm-day .hero span {font-size:clamp(38px,3.7vw,58px);font-weight:720;letter-spacing:-.04em;line-height:1}
+#panel .calm-day>.outlook {order:0;border:0;padding:0}
+#panel .calm-day>.flow {order:-2}
+#panel .calm-day>.outlook {order:-1}
+.course {display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+.course[hidden] {display:none}
+.course-box {position:relative}
+.course-plot {min-height:170px}
+.course-plot svg {display:block;touch-action:pan-y}
+.course-plot text {font:560 12px Archivo,system-ui;fill:var(--muted);font-variant-numeric:tabular-nums}
+.course-plot .guide {stroke:#d3e2e0;stroke-width:1}
+.course-plot .cross {stroke:var(--navy);stroke-width:1.5}
+.course-plot .band {stroke:var(--paper);stroke-width:2;stroke-linejoin:round}
+.course-plot .none {fill:var(--none)} .course-plot .sent {fill:var(--sent)} .course-plot .safe {fill:var(--done)}
+.course-tip {position:absolute;top:6px;display:grid;gap:3px;min-width:142px;padding:10px 13px;border-radius:13px;background:#fff;box-shadow:var(--lift);font-size:13px;color:var(--muted);pointer-events:none}
+.course-tip[hidden] {display:none}
+.course-tip strong {color:var(--navy);font-size:14px}
+.course-tip span {display:flex;align-items:center;gap:7px}
+.course-tip span::before {content:"";width:9px;height:9px;border-radius:3px;background:var(--none)}
+.course-tip .sent::before {background:var(--sent)} .course-tip .safe::before {background:var(--done)}
+.course-tip b {color:var(--navy);min-width:18px}
+.analysis-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px clamp(24px,2.4vw,40px)}
+.analysis-grid>section {min-width:0;align-content:start}
+.analysis-grid>.age-analysis p {display:none}
+#panel .analysis-page :is(.tiles,.origins) {margin-top:12px}
+#panel .analysis-page .tiles {grid-template-columns:minmax(0,1fr);grid-auto-rows:auto;align-content:start;gap:8px}
+#panel .analysis-page .tile {display:grid;grid-template-columns:26px minmax(0,1fr);gap:12px;align-items:center;height:auto;min-height:48px;padding:7px 14px 7px 12px;border-radius:14px}
+#panel#panel .analysis-page .tile .ping {width:26px;height:26px;background:none;box-shadow:none}
+#panel#panel .analysis-page .tile .ping svg {display:block}
+#panel .analysis-page .tile>span:last-child {display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:baseline;font-size:14px}
+#panel .analysis-page .tile strong {font-size:21px}
+#panel .analysis-page .origins {grid-template-columns:repeat(3,minmax(0,1fr))}
+#panel .analysis-page .age-row {grid-template-columns:92px minmax(0,1fr) 22px;gap:10px}
+#panel .analysis-page :is(.dash,.row-of) {gap:26px clamp(24px,2.4vw,40px)}
+#panel .analysis-page .lanes {max-height:322px;overflow:auto;scrollbar-width:thin}
+#panel .analysis-page .row-of.three {grid-template-columns:minmax(0,1.45fr) minmax(0,1fr) minmax(0,1.1fr)}
+#panel .analysis-page .lane small {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* A card is a button. The map in it is the real one, live, and grows out of the card when it is pressed. */
+.door {
+  position:relative;flex-direction:column;gap:10px;min-width:0;min-height:0;padding:18px 20px;text-align:left;overflow:hidden;
+  border-radius:24px;color:var(--navy);background:var(--paper);box-shadow:var(--raise);border:1px solid #ffffffc9;
+  transition:box-shadow .3s cubic-bezier(.22,1,.36,1),transform .3s cubic-bezier(.22,1,.36,1);
+}
+.door:hover {box-shadow:var(--lift);transform:translateY(-2px)}
+.door:active {transform:scale(.992)}
+body[data-role=admin] .door:focus-visible {outline:3px solid #107c99;outline-offset:3px}
+.door-head {display:flex;align-items:center;gap:13px;flex:none}
+.door-head>i {display:grid;place-items:center;width:44px;height:44px;border-radius:15px;background:#fff;box-shadow:var(--raise)}
+.door-head>span:nth-child(2) {display:grid;gap:1px;margin-right:auto;min-width:0}
+.door-head strong {font-size:24px;font-weight:700;letter-spacing:-.032em;line-height:1.1}
+.door-head small {font-size:14px;color:var(--muted)}
+.door-head>b {font-size:14px;font-weight:680;white-space:nowrap;color:#fff;background:#0b304c;border-radius:11px;padding:6px 11px}
+.door-head>b:empty {display:none}
+.door-head>em {display:grid;place-items:center;width:42px;height:42px;border-radius:14px;color:#fff;background:var(--ocean);box-shadow:inset 1px 2px 2px #8ff9d963,inset -1px -2px 4px #04463f66,0 3px 6px #005a5733;transition:transform .3s cubic-bezier(.22,1,.36,1)}
+.door:hover .door-head>em {transform:translateX(4px)}
+.door-alert {font-size:13px;font-weight:680;color:#fff;background:#ae3c1e;border-radius:11px;padding:6px 11px;white-space:nowrap}
+.door-alert[hidden] {display:none}
+#operationsDoor {justify-content:space-between;background:linear-gradient(#f4fbf9 0,#f4fbf9e6 74px,#f4fbf900 122px);box-shadow:inset 0 0 0 3px #fbfffd}
+#operationsDoor:hover {transform:none}
+body[data-tab=analysis] #stage #atlas {box-shadow:inset 0 0 0 2px white,0 4px 10px #47717b24;transition:box-shadow .3s}
+body[data-tab=analysis] #stage #desk:has(#operationsDoor:hover) #atlas {box-shadow:var(--lift)}
+.door-list {display:grid;gap:8px}
+.door-case {display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:15px;background:#fbfffef5;box-shadow:0 1px 1px #0b354126,0 5px 14px #17465c2e;color:var(--navy);min-width:0}
+.door-case>svg {flex:none;color:var(--signal,var(--action))}
+.door-case>span {display:grid;gap:1px;min-width:0}
+.door-case strong {font-size:16px;font-weight:660;letter-spacing:-.012em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.door-case small {font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.door-feeds {display:grid;flex:1;min-height:0;align-content:space-evenly}
+.door-feed {display:grid;grid-template-columns:30px minmax(0,1.25fr) minmax(70px,1fr) auto;align-items:center;gap:13px;min-height:0;padding:3px 2px}
+.door-feed+.door-feed {border-top:1px solid var(--line)}
+.door-feed>.hazard-sign {color:var(--ink)}
+.door-feed .hazard-sign {color:var(--ink)}
+.door-feed>span {display:grid;min-width:0;line-height:1.25}
+.door-feed strong {font-size:15px;font-weight:660;color:var(--navy)}
+.door-feed small {font-size:12.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.door-feed .trace {width:100%;height:38px;color:var(--ink);pointer-events:none}
+.door-feed .empty-plot {font-size:12px;color:var(--muted)}
+.door-feed b {font-size:16px;font-weight:700;letter-spacing:-.02em;color:var(--navy);white-space:nowrap;font-variant-numeric:tabular-nums;min-width:78px;text-align:right}
+body[data-tab=analysis] #stage #atlas>:not(#map,.credits),body[data-tab=analysis] #stage #atlas .pin .name {display:none!important}
+body[data-tab=analysis] #stage #atlas .pin.crew {--s:32px}
+body[data-tab=analysis] #stage #atlas .pin.report:not(.chosen) {--s:30px}
+body[data-tab=analysis] #stage #atlas .credits {right:12px;top:78px;bottom:auto}
+body[data-tab=analysis] .map-position {visibility:hidden}
+
+@media (min-width:1001px) {
+  /* The rail belongs to the operations. The first screen and the monitoring use the whole width. */
+  body[data-role=admin]:is([data-tab=analysis],[data-tab=monitoring]) {--rail-width:2px}
+  body[data-role=admin]:is([data-tab=analysis],[data-tab=monitoring]) #stage #drawer {display:none}
+  body[data-view=desk][data-tab=analysis] #stage #desk {grid-template-columns:minmax(0,1fr) clamp(384px,33vw,640px);grid-template-rows:minmax(0,1.28fr) minmax(0,1fr)}
+  body[data-view=desk][data-tab=analysis] #stage #panel {grid-area:1/1/-1/2}
+  body[data-view=desk][data-tab=analysis] #stage :is(#atlas,#operationsDoor) {grid-area:1/2/2/3}
+  body[data-view=desk][data-tab=analysis] #stage #monitoringDoor {grid-area:2/2/3/3}
+  #operationsDoor {z-index:2}
+
+  /* The list beside the map closes. */
+  body[data-view=desk]:not(.wide,.picking,[data-tab=analysis],[data-tab=monitoring]) #fold {
+    display:flex;align-items:center;justify-content:center;gap:9px;position:absolute;z-index:5;left:calc(var(--records) - 8px);top:50%;translate:0 -50%;
+    width:30px;height:66px;border-radius:12px;color:#fff;background:linear-gradient(160deg,#00877e,#005862);box-shadow:inset 1px 2px 2px #a4fff55c,0 3px 9px #002b4147;font-size:14px;font-weight:640;
+  }
+  #fold span {position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
+  #fold svg {rotate:180deg;transition:transform .2s}
+  #fold:hover {background:linear-gradient(160deg,#009b90,#006a75)!important}
+  #fold:hover svg {transform:translateX(2px)}
+  body[data-view=desk].folded:not(.wide,[data-tab=analysis],[data-tab=monitoring]) #fold {left:14px;width:auto;height:46px;padding:0 17px 0 13px;border-radius:15px}
+  .folded #fold svg {rotate:0deg}
+  .folded #fold span {position:static;width:auto;height:auto;clip-path:none}
+  body[data-view=desk].folded:not([data-tab=analysis],[data-tab=monitoring]) #stage #desk {grid-template-columns:0 minmax(0,1fr);column-gap:0}
+  body[data-view=desk]:not([data-tab=analysis]) #stage #panel {width:var(--records);z-index:1}
+  body.folded:not(.folding,[data-tab=analysis]) #panel {visibility:hidden}
+  body.folding #stage #panel {z-index:3}
+}
+@media (max-width:1240px) and (min-width:1001px) {
+  .analysis-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #panel .analysis-page>.flow {grid-template-columns:minmax(0,1fr)}
+  #panel .analysis-page .flow .key {grid-column:1;grid-row:auto;margin-top:12px}
+}
+@media (max-width:1000px) {
+  body[data-view=desk][data-tab=analysis] #stage #desk {display:flex;flex-direction:column;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+  body[data-view=desk][data-tab=analysis] #stage :is(#panel,.door,#atlas) {flex:none}
+  body[data-view=desk][data-tab=analysis] #stage #panel {overflow:visible}
+  body[data-view=desk][data-tab=analysis] #panel .page {position:static;overflow:visible}
+  body[data-view=desk] #stage #panel .analysis-page {padding:22px 18px 28px;gap:24px}
+  body[data-view=desk][data-tab=analysis] #stage #atlas {order:2;height:350px}
+  #operationsDoor {order:3;height:350px;margin-top:-364px;z-index:2}
+  #monitoringDoor {order:4;min-height:330px}
+  #panel .analysis-page>.flow {grid-template-columns:minmax(0,1fr)}
+  #panel .analysis-page .flow .key {grid-column:1;grid-row:auto;gap:18px;flex-wrap:wrap;margin-top:12px}
+  .analysis-grid {grid-template-columns:minmax(0,1fr)}
+  /* Everything below has a page of its own, and the two cards should not be far away. */
+  #panel .analysis-page>:not(.flow,.course,.analysis-grid,.outlook) {display:none}
+}
+@media (max-width:760px) {
+  #operationsDoor {margin-top:-357px}
+  .door-head strong {font-size:21px}
+  .door-feed {grid-template-columns:28px minmax(0,1.4fr) minmax(56px,.8fr) auto;gap:10px}
+  .door-feed b {min-width:64px;font-size:15px}
+}
+
+/* Monitoring: the readings, then what is expected next. */
+#stage #watch>.outlook {border:0;padding:26px 0 6px}
+#stage #watch>.outlook .ahead {background:#fff;border-color:#dbe8e6}
+
+/* The map grows out of its card. Names are set only while it moves. */
+html[data-pass] #atlas {view-transition-name:city}
+html[data-pass] #panel {view-transition-name:records}
+html[data-pass] #drawer {view-transition-name:rail}
+html[data-pass] :is(#watch,#monitoringDoor) {view-transition-name:feeds}
+html[data-pass] #operationsDoor {view-transition-name:door}
+::view-transition-group(*) {animation-duration:.56s;animation-timing-function:cubic-bezier(.22,1,.36,1)}
+::view-transition-old(root),::view-transition-new(root) {animation-duration:.3s}
+::view-transition-image-pair(city) {isolation:auto}
+::view-transition-old(city),::view-transition-new(city) {height:100%;object-fit:cover;overflow:clip;border-radius:24px}
+::view-transition-old(records),::view-transition-new(records),::view-transition-old(feeds),::view-transition-new(feeds) {width:auto;height:100%;object-fit:none;object-position:0 0;overflow:clip;animation-duration:.34s}
+::view-transition-old(door) {animation-duration:.18s}
+::view-transition-new(rail) {animation:rail-in .5s cubic-bezier(.22,1,.36,1) both}
+::view-transition-old(rail) {animation:rail-out .26s ease-in both}
+@keyframes rail-in {from{transform:translateX(-110%)}}
+@keyframes rail-out {to{transform:translateX(-110%)}}

@@ -1,5 +1,5 @@
 import { h } from "./dom.js";
-import { brand, face, icon, picture, wear } from "./command-art.js";
+import { face, icon, picture } from "./command-art.js";
 import { cityOf, cities } from "./command-cities.js";
 import { artOf, carded, desks, keyFor, residentKey } from "./hazard-desks.js";
 import { hazardSign, signs } from "./hazard-signs.js";
@@ -27,6 +27,9 @@ const urgency = [["critical", "Critical · immediate danger"], ["urgent", "High 
 const state = { delivered: "Received by the desk", acknowledged: "Reviewed by the desk", assigned: "Crew assigned",
   accepted: "Crew accepted", in_progress: "Rescue in progress", rescued: "Rescue complete" };
 const query = new URLSearchParams(location.search);
+// Inside the Android app the page has no header of its own, and the large buttons come first.
+const inApp = query.get("app") === "1", asked = location.hash;
+document.documentElement.classList.toggle("app", inApp);
 let key = residentKey(query.get("pehara"), query.get("kavach") /* old name, in saved links and in the first app */, localStorage.residentShield);
 let city = cityOf(query.get("city")) || cityOf(localStorage.residentCity) || cityOf("hyderabad");
 let point = null, accuracy, nearbyText = "", page, clip, controller, sending = false, locating = false, locationTicket = 0;
@@ -71,16 +74,13 @@ const atlas = residentMap({ notify, changeCity, onPin: setPoint, nearby: message
   nearbyText = message;
   if ($("nearby")) $("nearby").textContent = message;
 } });
-const brandOf = k => artOf(k) === k ? k : "pehara";
-const logo = brand(brandOf(key));
 document.querySelector(".emergency")?.prepend(icon("call", 18));
 document.querySelector(".end .plain")?.prepend(icon("shield", 19));
 function header() {
   document.body.dataset.pehara = key;
   document.title = "Pehara · " + words[key][0];
-  document.querySelector("link[rel=icon]").href = face(brandOf(key));
-  wear(logo, brandOf(key));
-  $("switch").replaceChildren(h("summary", { "aria-label": signs[key].name + ", change disaster" }, logo, icon("down", 17)),
+  document.querySelector("link[rel=icon]").href = face(artOf(key) === key ? key : "pehara");
+  $("switch").replaceChildren(h("summary", { "aria-label": signs[key].name + ", change disaster" }, hazardSign(key, 21), h("span", {}, signs[key].name), icon("down", 17)),
     h("div", { class: "drop shields" }, carded.map(k => h("button", { type: "button", "data-pehara": k,
       "aria-current": String(k === key), onclick: () => {
         $("switch").open = false;
@@ -110,11 +110,24 @@ function changeCity(next) {
   void checkTests();
   showLocation();
 }
+// The bar at the bottom of the app opens parts of the page by their address, and reads there which one is open.
+let shown = "home", part = "home";
+const parts = { home: () => home(), reports: () => mine(), speak: () => entry ? reportForm(false, true) : void speak() };
+function follow(name = location.hash.slice(1)) {
+  if (name === shown || !Object.hasOwn(parts, name)) return;
+  if (!canLeave()) return history.replaceState(null, "", "#" + shown);
+  controller?.abort();
+  clip?.reset();
+  clip = null;
+  parts[name]();
+}
 function render(next, ...children) {
+  part = next === "mine" ? "reports" : next === "form" ? (children[1]?.textContent === "Speak to report" ? "speak" : "report") : "home";
   for (const url of links) URL.revokeObjectURL(url);
   links.clear();
   atlas.collapse();
   page = next;
+  if (inApp) history.replaceState(null, "", "#" + (shown = part));
   $("resident").replaceChildren(connection, ...children.flat().filter(Boolean));
   status();
   $("panel").scrollTop = 0;
@@ -331,7 +344,7 @@ function status() {
   connection.hidden = !attention && page !== "mine";
   connection.classList.toggle("attention", attention);
   connection.textContent = [
-    offline ? "Desk offline. Live updates unavailable." : deskStatus,
+    offline ? "Desk offline. Live updates unavailable." : deskStatus.replace(/\w$/, "$&."),
     storageError ? "Cannot read saved reports." : offlineKit,
     outbox.length && (outbox.length + " unconfirmed on this device."),
     failed && (failed + " need review in My reports."),
@@ -499,6 +512,7 @@ function receipt(item) {
 }
 header();
 home();
+if (inApp) { addEventListener("hashchange", () => follow()); follow(asked.slice(1)); }
 status();
 void prepare();
 void forecast();

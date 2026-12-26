@@ -91,10 +91,10 @@ class SosService : Service() {
     }
 
     // ---- Notifications ----
-    private fun touch() = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+    private fun touch() = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).putExtra("news", true), PendingIntent.FLAG_IMMUTABLE)
     private fun note(): Notification {
         val mine = hub.relay.mine
-        return Notification.Builder(this, QUIET).setSmallIcon(R.drawable.i_help).setColor(getColor(R.color.blue)).setContentIntent(touch()).setOngoing(true).setOnlyAlertOnce(true)
+        return Notification.Builder(this, QUIET).setSmallIcon(R.drawable.i_help).setColor(getColor(R.color.brand)).setContentIntent(touch()).setOngoing(true).setOnlyAlertOnce(true)
             .setContentTitle(getString(if (mine == null) R.string.listening else title(mine.answer)))
             .setContentText(if (mine == null) getString(R.string.listening_why) else getString(R.string.your_code, mine.sos.code)).build()
     }
