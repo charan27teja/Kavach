@@ -22,7 +22,8 @@ export function publicAlerts(store: SqliteIncidents, o: { clock?: () => number }
   const now = o.clock ?? Date.now, db = store.db, listeners = new Set<() => void>();
   db.exec("CREATE TABLE IF NOT EXISTS public_alerts(id INTEGER PRIMARY KEY, until INTEGER NOT NULL, body TEXT NOT NULL)");
   // Which phones have a warning. Only counted: the marks of the phones stay in memory and are never shown.
-  const online = new Map<number, Set<string>>(), nearby = new Map<number, Set<string>>();
+  // By Bluetooth nobody can be counted: a phone changes its address all the time, so one would soon look like twenty.
+  const online = new Map<number, Set<string>>(), nearby = new Set<number>();
   const mark = (all: Map<number, Set<string>>, id: number, who: string) => { const set = all.get(id) ?? all.set(id, new Set()).get(id)!; if (set.size < 5000) set.add(who); };
   const read = (row: unknown) => JSON.parse(String((row as { body: string }).body)) as PublicAlert;
   /** Everything that is still said: running warnings, and for an hour those that are over. */
@@ -33,7 +34,7 @@ export function publicAlerts(store: SqliteIncidents, o: { clock?: () => number }
     for (const run of listeners) run();
     return a;
   }
-  const shown = (a: PublicAlert) => ({ ...a, phones: { online: online.get(a.id)?.size ?? 0, nearby: nearby.get(a.id)?.size ?? 0 } });
+  const shown = (a: PublicAlert) => ({ ...a, phones: { online: online.get(a.id)?.size ?? 0, nearby: nearby.has(a.id) } });
 
   const router = express.Router(); // mounted behind the officer check of the desk
   router.get("/", (_req, res) => { res.json({ warnings: all().map(shown) }); });
@@ -63,12 +64,12 @@ export function publicAlerts(store: SqliteIncidents, o: { clock?: () => number }
     },
     /** The packets for the desk's Bluetooth, the most urgent first. */
     hex: () => all().sort((a, b) => b.level - a.level || b.sentAt - a.sentAt).slice(0, 4).map((a) => toHex(encodeWarning({ ...a, hops: 0 }))),
-    /** True for a warning in the air. One of ours that has passed a phone proves that this phone has it. */
-    echo(hex: string, from: string) {
+    /** True for a warning in the air. One of ours that has passed a phone proves that at least one phone has it. */
+    echo(hex: string) {
       const w = decodeWarning(fromHex(hex), now());
       if (!w) return false;
       const a = w.hops > 0 ? get(w.id) : null;
-      if (a && reachByte(a.km) === reachByte(w.km) && a.hazard === w.hazard) mark(nearby, w.id, from);
+      if (a && reachByte(a.km) === reachByte(w.km) && a.hazard === w.hazard) nearby.add(w.id);
       return true;
     },
     list: all,

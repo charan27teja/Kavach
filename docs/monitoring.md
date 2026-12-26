@@ -38,7 +38,7 @@ Residents can report floods, earthquakes, cyclones and landslides. Opening an ol
 The monitoring page notices a danger, an officer decides, and every phone with the app is told. A bar over the map appears as soon as a public reading reaches "Watch" or "Danger", or a test passes its limit. **Warn all phones** opens a small form with the area already filled in. The officer checks how serious it is, the area and how long it lasts, and sends it. Nothing is ever sent without that press. **It is over** takes a warning back.
 
 - A warning leaves in two ways at once. Phones that reach the desk ask `GET /api/v1/alerts` every few seconds. All others hear it by Bluetooth from the desk's computer and pass it on, over up to ten phones, like an SOS. The format has 20 bytes and is described in `src/alert-packet.ts`. The desk and the app are checked against the same `data/alert-vectors.txt`.
-- The bar counts the phones that fetched it, and those whose own broadcast the computer heard. More phones may have it.
+- The bar counts the phones that fetched it over the internet. By Bluetooth it only says that phones pass it on, because a phone changes its Bluetooth address all the time and cannot be counted.
 - The app shows a notification, which rings like an alarm when the danger is within 5 km or the place is unknown. **Warnings** says whether the reader stands in the area, how far its edge is and what to do, in English, Hindi and Telugu, without internet. The phone's place stays on the phone.
 - **Map** shows the satellite ground, clouds, wind, the path of a storm, water, the area of the warning and the reader. It needs a connection to the desk.
 - A warning from a test carries the word Test everywhere.

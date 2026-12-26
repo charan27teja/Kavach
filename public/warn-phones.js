@@ -7,7 +7,7 @@ import { hazardOf, keyOf, kmText, levelWords, ring, steps, strength, untilText }
 
 const HOURS = [[1, "1 hour"], [3, "3 hours"], [6, "6 hours"], [12, "12 hours"], [24, "1 day"], [48, "2 days"]];
 const people = (n, word) => n + " " + word + (n === 1 ? "" : "s");
-export const reachedText = ({ online, nearby }) => !online && !nearby ? "Sending now" : [online && people(online, "phone") + " by internet", nearby && people(nearby, "phone") + " by Bluetooth"].filter(Boolean).join(", ");
+export const reachedText = ({ online, nearby }) => !online && !nearby ? "Sending now" : [online && people(online, "phone") + " by internet", nearby && (online ? "phones pass it on by Bluetooth" : "Phones pass it on by Bluetooth")].filter(Boolean).join(", ");
 
 /** The slider of the area is finer for small ones: 0 to 100 becomes 0.3 to 300 km. */
 export const kmOf = (n) => { const km = 0.3 * 1000 ** (n / 100); return km < 10 ? Math.round(km * 10) / 10 : Math.round(km); };

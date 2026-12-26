@@ -53,10 +53,12 @@ test("only an officer can warn, and every phone can read it", async (t) => {
   const [hex] = alerts.hex();
   assert.equal(decodeWarning(fromHex(hex), d.at.now)?.id, sent.id);
   const passed = fromHex(hex); passed[17] |= 0x10;
-  assert.equal(alerts.echo(toHex(passed), "f00001"), true);
-  assert.equal(alerts.echo(hex, "f00002"), true, "our own broadcast proves nothing");
-  assert.equal(alerts.echo("4b11", "f00003"), false);
-  assert.deepEqual((await d.officer("warnings")).body.warnings[0].phones, { online: 3, nearby: 1 });
+  assert.equal(alerts.echo(hex), true);
+  assert.equal((await d.officer("warnings")).body.warnings[0].phones.nearby, false, "our own broadcast proves nothing");
+  assert.equal(alerts.echo(toHex(passed)), true);
+  for (let i = 0; i < 20; i++) alerts.echo(toHex(passed)); // the same phone under twenty addresses
+  assert.equal(alerts.echo("4b11"), false);
+  assert.deepEqual((await d.officer("warnings")).body.warnings[0].phones, { online: 3, nearby: true });
 });
 
 test("a change keeps its number, an end is still said for an hour, and time ends it by itself", async (t) => {
@@ -103,5 +105,5 @@ test("nobody is called safe without a place, and the nearest edge counts", async
   for (const hazard of ["flood", "cyclone", "earthquake", "landslide"]) for (const level of [1, 2]) assert.ok(steps[hazard][level].length >= 3);
   const { kmOf, stepOf, reachedText } = await import(warn);
   for (const km of [0.5, 3.5, 45, 300]) assert.ok(Math.abs(kmOf(stepOf(km)) - km) / km < 0.05, km + "");
-  assert.equal(reachedText({ online: 2, nearby: 1 }), "2 phones by internet, 1 phone by Bluetooth");
+  assert.equal(reachedText({ online: 2, nearby: true }), "2 phones by internet, phones pass it on by Bluetooth");
 });

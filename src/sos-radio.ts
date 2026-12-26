@@ -44,7 +44,7 @@ export function startRadio(desk: SosDesk, log: (text: string) => void = console.
         if (kind === "I") { state.on = true; tries = 0; state.note = "Listening"; log("Offline SOS: this computer listens by Bluetooth."); say(); }
         else if (kind === "E") { if (state.note !== rest.join(" ")) log("Offline SOS: " + rest.join(" ") + " Switch it on, it starts again by itself."); state.note = rest.join(" "); }
         else if (kind === "R") {
-          if (alerts?.echo(rest[2], rest[1])) return; // a phone that passes our warning on
+          if (alerts?.echo(rest[2])) return; // a phone that passes our warning on
           const [signal, from, hex] = rest, wish = decodeWish(fromHex(hex)), part = desk.piece(fromHex(hex));
           if (wish) return callMe(wish);
           if (part) {
