@@ -57,3 +57,31 @@
 @media (max-width:760px) {#atlas #dive {bottom:64px;min-height:38px;padding:7px 14px;font-size:13px}}
 #stage #watch .feed-select .city-tile .picture .map-says {color:#143542}
 #stage #watch .feed-select .city-tile .picture .map-says.test {color:#9a3f0a}
+/* The key of the contour bands on a card, and the list of affected areas beside the large map. */
+#stage #watch .city-tile .map-key {position:absolute;z-index:1;right:36px;top:8px;display:flex;border-radius:6px;overflow:hidden;box-shadow:0 1px 3px #0b334440;pointer-events:none}
+#stage #watch .city-tile .map-key:empty,#stage #watch .city-tile[data-picture=model] .map-key {display:none}
+#stage #watch .city-tile .map-key i {background:var(--c);color:#14262d;font:720 9.5px/17px Archivo,sans-serif;min-width:23px;padding:0 3px;text-align:center}
+#atlas #affected {position:absolute;z-index:3;left:20px;top:128px;width:236px;max-height:calc(100% - 196px);overflow:auto;scrollbar-width:thin;background:#fffffff5;border-radius:14px;box-shadow:var(--shadow);padding:10px 12px;color:#143542;font-size:13px;line-height:1.35}
+#atlas #affected[hidden],body.riding #affected,body.picking #affected,#atlas:has(.urban-menu[open]) #affected {display:none}
+#affected .head {display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;padding:0 0 7px;cursor:pointer;color:inherit;font-size:15px;text-align:left}
+#affected .head::after {content:"";margin-left:auto;width:7px;height:7px;border:solid #55717c;border-width:0 2px 2px 0;transform:rotate(45deg)}
+#affected .head[aria-expanded=true]::after {transform:translateY(3px) rotate(225deg)}
+#affected .head span {background:#ffe7d1;color:#8f3d08;border-radius:20px;padding:1px 9px;font-size:11.5px;font-weight:700}
+#affected .bands {display:flex;list-style:none;margin:0;padding:0;border-radius:6px;overflow:hidden}
+#affected .bands li {flex:1;background:var(--c);color:#14262d;text-align:center;font:720 11px/19px Archivo,sans-serif}
+#affected .bands li:last-child::after {content:"+"}
+#affected .bands li:nth-last-child(1):nth-child(n+4),#affected .bands li:nth-child(4) {color:#fff}
+#affected section {margin-top:7px}
+#affected .group {display:flex;align-items:center;justify-content:space-between}
+#affected h3 {margin:0;font-size:13px;font-weight:720}
+#affected .group button {border:0;border-radius:8px;background:#e3f1ee;color:#0b5c56;font-size:12px;font-weight:700;padding:3px 9px;cursor:pointer}
+#affected small,#affected p {color:#4f6872;font-size:11.5px}
+#affected p {margin:6px 0 0}
+#affected ul {list-style:none;margin:3px 0 0;padding:0}
+#affected li button {display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;padding:3px 4px;border-radius:7px;cursor:pointer;color:inherit;font-size:13px;text-align:left}
+#affected li button:hover {background:#eaf4f2}
+#affected li i {flex:none;width:11px;height:11px;border-radius:50%;background:var(--c);box-shadow:0 0 0 1px #0b334433}
+#affected li span {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#affected li b {font-weight:700;white-space:nowrap}
+@media (max-width:760px) {#atlas #affected {left:10px;top:112px;width:200px;max-height:46%}}
+#stage #watch .city-tile .map-key i:nth-child(4) {color:#fff}

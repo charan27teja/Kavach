@@ -1,4 +1,5 @@
 import { h, mount } from "./dom.js";
+import { readerName } from "./assistant.js";
 import { practiceSync } from "./practice-sync.js";
 import { exerciseEnvelope, sendDelivery } from "./practice-delivery.js";
 import { breakdown, dispatch, explanation, reviewFields } from "./rescue-review.js";
@@ -178,7 +179,7 @@ function processing(id) {
       "existing-report":"Earlier submission", "mismatched-reading":"Reading did not match", interrupted:"Interrupted" };
     result.replaceChildren(h("p", {}, [state[job.status], reason[job.reason], "Attempts " + job.attempts].filter(Boolean).join(" · ")));
     if (job.reading && job.reading.by !== "rules") {
-      result.append(h("p", {}, "Unverified " + (job.reading.model || job.reading.by) + " reading · " + job.reading.english));
+      result.append(h("p", {}, "Unverified " + readerName(job.reading,job.reading.by) + " reading · " + job.reading.english));
       for (const doubt of job.reading.doubts) result.append(h("p", {}, doubt));
     }
     if (job.status === "manual") result.append(button("Retry processing", () => check(job.revision)));

@@ -141,7 +141,7 @@
   body[data-role="admin"] main { grid-template-columns: clamp(365px, 30vw, 445px) 1fr; }
   body[data-role="admin"] #content { --g: 22px; padding-top: 22px; gap: 15px; }
   body.entry[data-role="admin"] #content { padding: 0; }
-  .gemini { padding: 12px; border-radius: 15px; }
+  .crew-suggestions { padding: 12px; border-radius: 15px; }
 }
 @media (max-width: 930px) {
   .directory { padding-inline: 26px; gap: 26px; grid-template-columns: .95fr 1.05fr; }

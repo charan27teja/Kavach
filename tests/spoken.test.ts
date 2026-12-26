@@ -8,8 +8,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pehara } from "../src/pehara.ts";
 import { KINDS } from "../src/spoken.ts";
+import { voicePass } from "../src/voice.ts";
 // @ts-expect-error Browser code has no type file.
 import { spokenReport } from "../public/voice-report.js";
+// @ts-expect-error Browser code has no type file.
+import { callLocations } from "../public/voice-location.js";
 
 let dir: string, on: { base: string; close(): Promise<void>; app: any }, off: typeof on;
 const asked: any[] = [], fake = (async (_url: string, init: any) => { asked.push(JSON.parse(init.body)); return Response.json({ name: "auth_tokens/one-call" }); }) as unknown as typeof fetch;
@@ -34,10 +37,27 @@ test("the resident page gets a pass that works once, without the key, for the di
   assert.match(pass.near, /^Near /);
   const { uses, bidiGenerateContentSetup: setup } = asked.at(-1), text: string = setup.systemInstruction.parts[0].text;
   assert.deepEqual([uses, setup.generationConfig.speechConfig.languageCode], [1, "te-IN"]);
-  assert.match(text, /^You are Pehara, an automated/);
+  assert.match(text, /^You are the automated Pehara desk for disaster reporting/);
+  assert.doesNotMatch(text, /\bgemma\b/i);
+  assert.match(text, /from the first words/);
+  assert.doesNotMatch(text, /Should I use your location or a different location/);
+  assert.ok(setup.inputAudioTranscription.customVocabulary.includes("Shaikpet"));
+  assert.ok(setup.inputAudioTranscription.customVocabulary.length <= 100);
   assert.ok(/Never bring up practice, simulation/.test(text) && /asks whether this is a real emergency service, say truthfully/.test(text) && !text.includes("Say it is practice") && text.includes(pass.near) && /Never say that help, a boat or a team is coming/.test(text) && /Never tell the caller to wait for rescue/.test(text));
   assert.deepEqual(setup.tools[0].functionDeclarations[0].parameters.properties.hazard.enum, KINDS);
   assert.doesNotMatch(text, /\nfire:|forest fire|Kavach/, "there is no fire desk"); // the last word is the old name
+});
+
+test("when the first voice is at its limit, the backup voice gets the call, and one refusal by both ends it", async () => {
+  const models: string[] = [], refuse = (some: (model: string) => boolean) => (async (_url: string, init: any) => {
+    const model = JSON.parse(init.body).bidiGenerateContentSetup.model;
+    models.push(model);
+    return some(model) ? Response.json({ error: { message: "quota" } }, { status: 429 }) : Response.json({ name: "auth_tokens/backup" });
+  }) as unknown as typeof fetch;
+  const pass = await voicePass("key", "en", null, true, { names: [] }, refuse((m) => m.endsWith("live-1")), "gemini-live-1");
+  assert.deepEqual([pass.model, models], ["models/gemini-4-live", ["models/gemini-live-1", "models/gemini-4-live"]]);
+  await assert.rejects(voicePass("key", "en", null, true, { names: [] }, refuse(() => true), "gemini-live-1"), /429/);
+  assert.equal(models.length, 4);
 });
 
 test("one person cannot start many calls, and other sites cannot start any", async () => {
@@ -61,6 +81,69 @@ test("a named place is found in the city that was chosen, and never made up", as
   assert.equal(here.name, "Chaderghat");
   assert.equal((await api(on, "v1/place", { place: "Nungambakkam", city: "chennai" })).name, "Nungambakkam");
   assert.deepEqual(await api(on, "v1/place", { place: "Moon base", city: "hyderabad" }), {});
+  for (const place of ["Shakepe", "Shakepet", "Sheikhpet", "शेकपेट", "షేక్‌పేట్"]) {
+    assert.equal((await api(on, "v1/place", { place, city: "hyderabad" })).name, "Shaikpet");
+  }
+  assert.deepEqual(await api(on, "v1/place", { place: "Shakepe", city: "chennai" }), {});
+});
+
+const pin = { lat: 17.3727, lng: 78.4988 };
+function conversation(where: () => typeof pin | null = () => pin) {
+  const facts = {}, lookups: string[] = [];
+  const location = callLocations(facts, { where, city: () => "hyderabad", lookup: (body: { place: string }) => {
+    lookups.push(body.place);
+    return api(on, "v1/place", { ...body, city: "hyderabad" });
+  } });
+  return { facts, lookups, ...location };
+}
+
+test("an opening location survives the next answer and reaches the desk as an approximate pin", async () => {
+  const call = conversation();
+  const first = await call.save({ place: "Shakepe" }, "I'm in Shakepe");
+  assert.deepEqual(first.missing, ["hazard", "people"]);
+  assert.equal(first.place, "Shaikpet");
+  const next = await call.save({ hazard: "flood", people: 2, danger: "urgent" }, "Two people here need help");
+  assert.equal(next.ready, true);
+  const reused = await call.save({ somewhere_else: false, place: "Shared location" }, "Use the location I shared.");
+  assert.equal(reused.place, "Shaikpet");
+  assert.deepEqual(call.lookups, ["Shaikpet"]);
+  const body = spokenReport(call.facts, call.placed(), "hyderabad", randomUUID());
+  const got = await api(on, "v1/resident/reports", body, 201, other());
+  assert.equal(got.resident.approx, true);
+  assert.equal(got.report.landmark, "Shaikpet");
+  assert.deepEqual(got.report.point, { lat: 17.4058, lng: 78.40065 });
+});
+
+test("a place in the transcript or area field works even when the voice tool leaves place blank", async () => {
+  for (const text of ["I'm in Shakepe, water is rising", "Use the location I shared, like Shakepe", "Shaikpet", "We are stuck at Uppal."]) {
+    const result = await conversation().save({ hazard: "flood", people: 2 }, text);
+    assert.equal(result.place, text.includes("Uppal") ? "Uppal" : "Shaikpet");
+    assert.equal(result.ready, true);
+  }
+  assert.equal((await conversation(() => null).save({ area: "Shaikpet" })).place, "Shaikpet");
+  for (const text of ["I am not in Shaikpet", "I'm between Shaikpet and Uppal", "I came from Shaikpet", "I need help"]) {
+    assert.equal((await conversation().save({ hazard: "flood" }, text)).place, "");
+  }
+});
+
+test("a shared pin needs permission, late GPS works and a correction never uses the old location", async () => {
+  let point: typeof pin | null = null;
+  const call = conversation(() => point);
+  await call.save({ hazard: "cyclone", danger: "critical" });
+  point = pin;
+  assert.equal(call.placed(), null);
+  const shared = await call.save({}, "Use the location I shared");
+  assert.equal(shared.ready, true);
+  assert.deepEqual(call.placed().point, pin);
+  assert.equal(call.placed().approx, undefined);
+  assert.equal((await call.save({ place: "Shakepe" })).place, "Shaikpet");
+  const corrected = await call.save({ place: "Moon base" });
+  assert.equal(corrected.custom_pending, true);
+  assert.equal(call.placed(), null);
+  assert.deepEqual(corrected.missing, ["place or landmark"]);
+  assert.equal((await call.save({ place: "Uppal" })).place, "Uppal");
+  assert.equal((await call.save({ somewhere_else: false }, "Use my GPS", "Near Charminar")).place, "Near Charminar");
+  assert.deepEqual(call.placed().point, pin);
 });
 
 test("a conversation becomes one report, and a place that was only named waits for the officer", async () => {

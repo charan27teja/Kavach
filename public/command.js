@@ -12,7 +12,8 @@ import { breakdown, explanation, reconcile, reviewFields } from "./rescue-review
 import { testMeters, exerciseDesk, openByHazard, profiles } from "./test-meters.js";
 import { riverView } from "./musi-water.js";
 import { watchPanel } from "./watch.js";
-import { land, shapes } from "./city-maps.js";
+import { land, loadCityGround, shapes, underWaterAt } from "./city-maps.js";
+import { affectedCard } from "./affected.js";
 import { follow } from "./live-trace.js";
 import { outlookSection } from "./outlook.js";
 import { hazardSign, signs } from "./hazard-signs.js";
@@ -985,13 +986,20 @@ function updateRiver(focus = false) {
   if (visible && focus && !sending?.picking) map.musi.focus();
 }
 /** While one hazard is monitored, the large map shows how it reaches this city. The same picture as on its card. */
-let affecting = "", trying = null; // the test value while its slider is still being moved
+let affecting = "", grounded = false, trying = null; // the test value while its slider is still being moved
 const watching = () => tab === "monitoring" && shield !== "all" && !selected;
 /** The camera is down in the city, not over the region. */
 const inside = () => (map?.zoomLevel?.() ?? 0) >= 12;
 const distant = () => watching() && shield !== "jal" && !inside();
 const diveButton = h("button", { type: "button", id: "dive", hidden: true, onclick: () => inside() ? surface() : dive() });
 let dived = false, far = null;
+/** The places the watched disaster reaches. Hidden while it reaches none. */
+const reachedBy = affectedCard({
+  go: (p, near) => map?.focus(p, near ? 13.4 : 8.2, 2200),
+  look: () => map?.focus(city.center, 9.4, 2200),
+});
+const epicentre = () => sceneOf("bhu").quakes[0]?.point ?? null;
+const spread = (key, row, value) => shapes(key, row, city, value, { epicentre: key === "bhu" ? epicentre() : null, water: key === "jal" && city.id === "hyderabad" ? underWaterAt(value, showEffect) : null });
 /** One flight from the storm over the sea to the streets of the city. In Hyderabad it ends beside the Musi. */
 function dive() {
   if (!city || !map?.dive?.(city.id === "hyderabad" ? { lng: 78.49225, lat: 17.3798 } : city.center)) return;
@@ -1000,7 +1008,7 @@ function dive() {
 }
 function surface() {
   dived = false;
-  map.rise(shield === "jal" ? [city.center, ...cases().filter(open).map(point).filter(Boolean)] : shapes(shield, monitor.feeds[shield], city, trying ?? meters.get(city.id, shield).value).focus);
+  map.rise(shield === "jal" ? [city.center, ...cases().filter(open).map(point).filter(Boolean)] : spread(shield, monitor.feeds[shield], trying ?? meters.get(city.id, shield).value).focus);
 }
 function showDive() {
   diveButton.hidden = !watching() || !map?.dive || map.viewMode() === "network";
@@ -1011,8 +1019,10 @@ function showDive() {
 function showEffect() {
   if (!map?.affect) return;
   showDive();
-  const on = tab === "monitoring" && shield !== "all" && !selected, row = on && monitor.feeds[shield], value = on ? trying ?? meters.get(city.id, shield).value : 0, spec = on ? shapes(shield, row, city, value) : null;
-  const next = spec ? city.id + shield + (value > 0) : "", key = JSON.stringify([next, value, spec && [spec.areas.length, spec.lines.length, spec.dots.map((d) => [d.point, d.r])]]);
+  const on = tab === "monitoring" && shield !== "all" && !selected, row = on && monitor.feeds[shield], value = on ? trying ?? meters.get(city.id, shield).value : 0, spec = on ? spread(shield, row, value) : null;
+  if (on) void loadCityGround(city).then((fresh) => { if (fresh && !grounded) { grounded = true; affecting = affecting.replace("[", "[ "); showEffect(); } });
+  reachedBy.show(spec?.reached ?? null);
+  const next = spec ? city.id + shield + (value > 0) : "", key = JSON.stringify([next, value, spec && [spec.areas.length, spec.lines.length, spec.dots.map((d) => [d.point, d.r, d.large])]]);
   if (key === affecting) return;
   const before = affecting && JSON.parse(affecting)[0];
   affecting = key;
@@ -1450,7 +1460,7 @@ const entrance = doors({ go: navigate, place, waiting, status: (i) => state(i)[1
 $("desk").append(entrance.operations, entrance.monitoring, foldButton);
 fold(false, false);
 const inbox = arrivalsPanel({open:openReport, place, waiting, keyOf, simulated:isMadeUp, ago, available, popup:false});
-const watches = watchPanel({ after: future.node, dive,
+const watches = watchPanel({ after: future.node, dive, epicentre,
   request, say, meters, setMeter, localMaps, acknowledged:render, endTests: goLive, moving(value, key) {
     showMode(value > 0);
     trying = key === shield ? value : null;
@@ -1496,7 +1506,7 @@ $("mapTools").append(
   fitMap,
 );
 $("atlas").querySelector(".credits summary").replaceChildren(mapIcon("map-info", 21));
-$("atlas").append(rideBox, river.button, river.node, diveButton);
+$("atlas").append(rideBox, river.button, river.node, diveButton, reachedBy.node);
 $("picking").append("Tap the place on the map", button("soft", null, "Cancel", () => { aim(false); render(); }));
 document.addEventListener("pointerdown", (e) => { for (const d of menus()) if (!d.contains(e.target)) d.open = false; });
 document.addEventListener("keydown", (e) => {

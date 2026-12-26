@@ -1,5 +1,6 @@
-import { hazardName, readiness, saveFacts, voiceReport } from "./voice-report.js";
-// Talk instead of typing. Gemini asks the questions and the report fills in on screen while you speak.
+import { hazardName, voiceReport } from "./voice-report.js";
+import { callLocations } from "./voice-location.js";
+export { voiceLocation } from "./voice-location.js";
 import { h, icon, s } from "./dom.js";
 
 const WORDS = {
@@ -62,6 +63,7 @@ class Call {
     ws.onmessage = async (e) => this.read(JSON.parse(typeof e.data === "string" ? e.data : await e.data.text()));
     ws.onclose = () => this.close(!this.ready);
     this.timer = setTimeout(() => this.close(), LIMIT);
+    setTimeout(() => { if (!this.ready) this.close(true); }, 10_000); // a silent line makes way for the backup voice
   }
   send(m) {
     if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(m));
@@ -71,7 +73,7 @@ class Call {
     if (m.setupComplete) {
       this.ready = true;
       this.on.ready();
-      this.send({ realtimeInput: { text: "(The caller just connected. In one short sentence, introduce the automated " + this.on.name + " disaster line and ask what happened. Follow the session language and rules.)" } });
+      this.send({ realtimeInput: { text: "(The caller just connected. Introduce the automated " + this.on.name + " desk and ask what happened in the session language. Do not use a personal or model name.)" } });
     }
     const c = m.serverContent;
     if (c?.interrupted) this.hush();
@@ -133,22 +135,22 @@ class Call {
 
 /**
  * `where()` gives the phone's position or null. `done(id)` runs when the caller wants to follow the report.
- * `form(facts)` opens the written form with whatever was collected.
+ * `form(facts)` opens the written form with whatever was collected. A line that does not answer leads there too, so the report is never lost.
  */
 export function talk(api, { where, city, done, form, notify, demo, submit, name = "Pehara" }) {
   if (document.getElementById("voice")) return;
-  let call = null, frame = 0, facts = {}, spot = null, reference = "", lines = [], language = "en", near = null, starting = false;
+  let call = null, frame = 0, facts = {}, heard = "", reference = "", lines = [], language = "en", near = null, starting = false;
   const box = h("dialog", { id: "voice", "aria-labelledby": "voice-title" });
   const close = () => h("button", { type: "button", class: "link voice-close", "aria-label": "Close", onclick: () => box.close() }, icon("close", 22));
   const t = () => WORDS[language];
-  const placed = () => voiceLocation(facts, where(), near, spot);
-  const customPending = () => facts.somewhere_else === true && !spot;
+  const locations = callLocations(facts, { where, city, lookup: body => api.request("place", body) });
+  const placed = () => locations.placed(near);
   function choose() {
     box.replaceChildren(close(), div("voice-art", tide()),
-      h("h2", { id: "voice-title" }, "Tell us what is happening"),
+      h("h2", { id: "voice-title" }, "Speak to report"),
       div("voice-languages", ...Object.entries(WORDS).map(([k, w]) => h("button", { type: "button", lang: k, onclick: () => begin(k) }, icon("microphone", 22), w.hello))),
       button("Use the written form", "list", openForm, "soft"),
-      h("small", {}, "Google Gemini listens and answers. In danger, call ", h("a", { href: "tel:112" }, "112"), "."));
+      h("small", {}, "Google processes your audio during this call. In danger, call ", h("a", { href: "tel:112" }, "112"), "."));
   }
   async function begin(k, again = false) {
     if (starting) return;
@@ -159,18 +161,19 @@ export function talk(api, { where, city, done, form, notify, demo, submit, name 
       if (!navigator.mediaDevices?.getUserMedia) throw Error("Voice needs the secure link (https). Use the form here.");
       // Both must start inside the tap, or phones keep them silent.
       audio = new AudioContext();
-      void audio.resume();
+      audio.resume().catch(() => {}); // it may be closed again before it has started
       stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
         .catch(() => { throw Error("Allow the microphone to talk, or use the form."); });
       screen();
-      const point = where(), pass = await api.request("voice", { language, ...(point ? { point } : {}), ...(again ? { retry: true } : {}) });
+      const point = where(), pass = await api.request("voice", { language, ...(point ? { point } : {}), ...(again ? { retry: true } : {}) }).catch(() => null);
+      if (!pass) throw null;
       near = pass.near;
       if (!box.open) throw Error("");
       call = new Call({ name, ready: show, said, tool, over: (failed) => {
         cancelAnimationFrame(frame);
         if (!box.open) return;
         if (failed && !again) return void begin(k, true);
-        if (failed) notify("The voice line did not answer. Use the form.");
+        if (failed) return written();
         finished();
       } });
       const mine = call;
@@ -180,6 +183,7 @@ export function talk(api, { where, city, done, form, notify, demo, submit, name 
     } catch (error) {
       stream?.getTracks().forEach((x) => x.stop());
       void audio?.close();
+      if (!error) return void written();
       if (box.open) choose();
       if (error.message) notify(error.message);
     } finally {
@@ -190,7 +194,7 @@ export function talk(api, { where, city, done, form, notify, demo, submit, name 
   captions.setAttribute("aria-live", "polite");
   function screen() {
     lines = [];
-    box.replaceChildren(close(), div("voice-art", art), h("h2", { id: "voice-title" }, state), captions, list, actions);
+    box.replaceChildren(close(), div("voice-art", art), h("h2", { id: "voice-title" }, name + " desk · ", state), captions, list, actions);
     show();
   }
   function draw(time = 0) {
@@ -204,6 +208,7 @@ export function talk(api, { where, city, done, form, notify, demo, submit, name 
   function said(who, text) {
     const last = lines.at(-1);
     if (!who) { if (last) last.full = true; return; }
+    if (who === "you") heard = (heard + (heard && (last?.who !== who || last.full) ? ", " : "") + text).slice(-400);
     if (last?.who === who && !last.full) last.text += text;
     else lines = [...lines, { who, text }].slice(-3);
     captions.replaceChildren(...lines.map((l) => h("p", { class: l.who }, l.text.trim())));
@@ -212,43 +217,34 @@ export function talk(api, { where, city, done, form, notify, demo, submit, name 
     const at = placed(), fact = (symbol, label, value) => div("fact" + (value ? " known" : ""), icon(value ? "check" : symbol, 17), h("small", {}, label), h("strong", {}, value || "…"));
     list.replaceChildren(
       fact("reports", { en: "Hazard", hi: "आपदा", te: "విపత్తు" }[language], facts.hazard && hazardName(facts.hazard, language)),
-      fact("pin", t().place, customPending() ? facts.place || "Custom location" : at?.name),
+      fact("pin", t().place, at?.name),
       fact("people", t().people, facts.people > 0 ? String(facts.people) : ""),
       ...(facts.hazard === "flood" ? [fact("water", t().depth, facts.depth ? t()[facts.depth] : "")] : []),
     );
     const live = call && !call.ended;
     actions.replaceChildren(...[
-      reference ? live && div("voice-sent", icon("check", 22), t().sent) : (at || !live) && (facts.hazard || facts.what || facts.people) && button(t().send, "send", () => void send(!live, true).then((r) => r.sent ? (call?.ended ? finished() : call?.send({ realtimeInput: { text: "(The caller pressed Send. The report was sent. Tell them what happens next.)" } })) : notify(r.reason)), "primary"),
+      reference ? live && div("voice-sent", icon("check", 22), t().sent) : (at || !live) && (facts.hazard || facts.what || facts.people) && button(t().send, "send", () => void send(!live).then((r) => r.sent ? (call?.ended ? finished() : call?.send({ realtimeInput: { text: "(The caller pressed Send. The report was sent. Tell them what happens next.)" } })) : notify(r.reason)), "primary"),
       live && div("pair", button(call.muted ? t().unmute : t().mute, "microphone", () => { call.muted = !call.muted; show(); }, "secondary" + (call.muted ? " on" : "")), button(t().end, "call", () => call.close(), "hangup")),
     ].filter(Boolean));
   }
   async function tool(name, args) {
     if (name === "save_details") {
       if (reference) return { already_sent: true };
-      const { place } = args;
-      const previousChoice = facts.somewhere_else;
-      const area = typeof args.area === "string" ? args.area.trim().slice(0, 200) : undefined;
-      saveFacts(facts, args);
-      if (previousChoice !== facts.somewhere_else) spot = null;
-      if (typeof place === "string" && place && !/^(custom|different|other|current|my|your)( location)?$/i.test(place.trim()) && (place !== facts.place || area !== facts.area)) {
-        Object.assign(facts, { place: place.slice(0, 80), area });
-        spot = null;
-        const found = await api.request("place", { place: place.slice(0, 200), ...(area ? { area: String(area).slice(0, 200) } : {}) }).catch(() => ({}));
-        if (facts.place === place.slice(0, 80) && facts.area === area) spot = found.point ? { ...found, approx: true } : null;
-      }
+      const words = heard;
+      heard = "";
+      const saved = await locations.save(args, words, near);
       show();
-      return { ...readiness(facts, placed()), hazard: facts.hazard, custom_pending: customPending(),
-        already_sent: !!reference, place: placed()?.name ?? "" };
+      return { ...saved, already_sent: !!reference };
     }
     if (name === "send_report") return send(args.without_place === true);
     if (name === "end_call") { call.finish(); return { ok: true }; }
     return { error: "unknown" };
   }
   let sending = null;
-  function send(lost = false, manual = false) {
+  function send(lost = false) {
     return (sending ??= (async () => {
       if (reference) return { sent: true };
-      const at = lost && !manual ? null : placed();
+      const at = placed();
       if (!facts.hazard && !facts.what && !facts.people) return { sent: false, reason: "Ask what happened." };
       if (!at && !lost) return { sent: false, reason: "Ask for a place or use without_place if unavailable." };
       try {
@@ -265,6 +261,11 @@ export function talk(api, { where, city, done, form, notify, demo, submit, name 
     box.close();
     form({ ...facts, place: placed()?.name ?? facts.place ?? "" });
   }
+  function written() {
+    if (!box.open) return;
+    openForm();
+    notify("Write your report here. In danger, call 112.", true);
+  }
   function finished() {
     const any = facts.hazard || facts.what || facts.people || facts.place;
     if (!reference && !any) return choose();
@@ -278,10 +279,4 @@ export function talk(api, { where, city, done, form, notify, demo, submit, name 
   document.body.append(box);
   choose();
   box.showModal();
-}
-
-export function voiceLocation(facts, point, near, spot) {
-  if (facts.somewhere_else === undefined) return null;
-  if (facts.somewhere_else || !point) return spot;
-  return { point, name: near || "Shared location" };
 }

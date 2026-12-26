@@ -1,5 +1,6 @@
 // What our own text model understood from each report, next to the original words. It only reads: the officer decides.
 import { h } from "./dom.js";
+import { readerName } from "./assistant.js";
 import { icon } from "./command-art.js";
 import { priorities } from "./hazards.js";
 
@@ -9,7 +10,7 @@ const why = { "reader-failed": "did not answer.", "permission-required": "is not
 
 export function modelReader({ request, changed, say }) {
   let all = new Map(), model = null, last = "", asking = false;
-  const name = () => model?.model ?? "Our model";
+  const name = () => readerName(model ?? {}, "Our model");
   async function sync() {
     if (asking) return;
     asking = true;
@@ -32,7 +33,7 @@ export function modelReader({ request, changed, say }) {
     badge() {
       if (!model) return null;
       const done = [...all.values()].filter((r) => r.reading?.by === "local").length, off = model.online === false || !model.allowed;
-      return h("span", { class: "reader" + (off ? " off" : ""), title: "Reads the text of every report" }, h("i"), h("strong", {}, model.model), off ? (model.allowed ? "offline" : "not allowed") : done + " read");
+      return h("span", { class: "reader" + (off ? " off" : ""), title: "Reads the text of every report" }, h("i"), h("strong", {}, name()), off ? (model.allowed ? "offline" : "not allowed") : done + " read");
     },
     card(i) {
       const job = all.get(i.id), r = job?.reading;
@@ -48,7 +49,7 @@ export function modelReader({ request, changed, say }) {
           } }, icon("again", 17), "Read it now"));
       }
       return h("section", { class: "reading" },
-        h("header", {}, h("strong", {}, "What " + (r.by === "gemini" ? "Gemini" : r.model ?? "the model") + " understood"), h("small", {}, r.seconds.toFixed(1) + " s")),
+        h("header", {}, h("strong", {}, "What " + readerName(r) + " understood"), h("small", {}, r.seconds.toFixed(1) + " s")),
         !/^english$/i.test(r.language) && h("p", {}, r.english),
         h("dl", {}, row("Kind", kinds[r.about]), row("People", r.people ?? "Not given"), row("Place", r.place ?? "Not given"), row("Level", priorities[r.priority].label, r.priority), row("Language", r.language)),
         r.doubts.length > 0 && h("ul", {}, r.doubts.map((d) => h("li", {}, icon("warning", 16), d))));

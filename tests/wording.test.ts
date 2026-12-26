@@ -8,6 +8,33 @@ import { say, type Line } from "../src/replies.ts";
 const word = /\b(simulat\w*|practi[cs]e|drills?|exercises?|fictional|synthetic)\b|अभ्यास|ప్రాక్టీస్/i;
 const at = (path: string) => new URL("../public/" + path, import.meta.url);
 
+test("the resident offers Speak to report and connects to the Pehara desk", () => {
+  assert.match(readFileSync(at("resident.js"), "utf8"), /class: "speak"[^]*?h\("span", \{\}, "Speak to report"/);
+  const voice = readFileSync(at("voice.js"), "utf8");
+  assert.match(voice, /id: "voice-title" \}, "Speak to report"/);
+  assert.match(voice, /id: "voice-title" \}, name \+ " desk · "/);
+  assert.doesNotMatch(voice, /assistantName|\bgemma\b/i);
+});
+
+test("AI service labels use Gemma and keep local reader names", async t => {
+  Object.assign(globalThis, { matchMedia: () => ({ matches: false }) });
+  t.after(() => Reflect.deleteProperty(globalThis, "matchMedia"));
+  const { assistantName, readerName } = await import(at("assistant.js").href);
+  const { origin } = await import(at("command-advice.js").href);
+  assert.equal(assistantName, "Gemma");
+  assert.equal(readerName({ by: "gemini" }), "Gemma");
+  assert.equal(readerName({ model: "models/gemini-live-1" }), "Gemma");
+  assert.equal(readerName({ by: "local", model: "Local reader" }), "Local reader");
+  assert.equal(readerName({ by: "rules" }, "Local review"), "Local review");
+  assert.deepEqual(origin({ on: true }, []), ["Gemma suggests", "Live", "Gemma"]);
+  assert.equal(origin({ on: false }, [{ source: "rules" }])[2], "Rules");
+  for (const file of readdirSync(at("")).filter(f => /\.(html|webmanifest|js|css)$/.test(f))) {
+    const code = readFileSync(at(file), "utf8");
+    // The internal service keys are still required for API compatibility.
+    if (file !== "assistant.js") assert.doesNotMatch(code.replaceAll(".gemini.", "."), /\bgemini\b/i, file);
+  }
+});
+
 test("no page says simulation or practice", () => {
   const found: string[] = [];
   for (const file of readdirSync(at("")).filter((f) => /\.(html|webmanifest)$/.test(f))) {

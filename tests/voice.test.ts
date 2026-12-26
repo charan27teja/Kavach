@@ -88,7 +88,10 @@ test("the voice is told what it may not promise, and where the phone is only whe
   assert.match(near, /Start in Hindi/);
   assert.match(near, /Do not ask where they are/);
   for (const prompt of [near, without]) {
-    assert.ok(prompt.includes("Should I use your location or a different location?"));
+    assert.doesNotMatch(prompt, /Should I use your location or a different location/);
+    assert.match(prompt, /A named area or landmark is a location choice/);
+    assert.match(prompt, /Do not ask for location again/);
+    assert.match(prompt, /only with explicit permission/);
     assert.ok(prompt.includes("Never use the phone pin for a different location"));
   }
   assert.match(near, /Golnaka/);
@@ -157,7 +160,7 @@ const { names, hazardName, readiness, saveFacts, voiceReport } =
 const { voiceLocation } = await import(new URL("../public/voice.js", import.meta.url).href);
 const pin = { lat: 17.385, lng: 78.4867 };
 
-test("Gemini Live locks all hazard values and localized labels into the same contract", async t => {
+test("the call introduces the Pehara desk and keeps the hazard labels in every language", async t => {
   const setups: any[] = [];
   const get: typeof fetch = async (_url, init) => {
     setups.push(JSON.parse(String(init?.body)).bidiGenerateContentSetup);
@@ -172,6 +175,9 @@ test("Gemini Live locks all hazard values and localized labels into the same con
     assert.deepEqual(fields.hazard.enum, [...hazards]);
     assert.equal(setup.generationConfig.speechConfig.languageCode, language + "-IN");
     const prompt = setup.systemInstruction.parts[0].text;
+    assert.match(prompt, /^You are the automated Pehara desk/);
+    assert.match(prompt, /This is the automated Pehara desk\. What happened\?/);
+    assert.doesNotMatch(prompt, /\b(?:gemma|gemini)\b/i);
     for (const hazard of hazards) {
       assert.ok(hazardName(hazard, language));
       assert.ok(prompt.includes(followUps[hazard]));

@@ -684,22 +684,34 @@ export async function createMap(box, on) {
     affect(spec) {
       if (!GL) return;
       const feature = (type, coordinates, properties) => ({ type: "Feature", properties, geometry: { type, coordinates } });
-      const data = collection(!spec ? [] : [...(spec.land ?? []).map((r) => feature("Polygon", [[...r, r[0]]], { kind: "land" })), ...spec.areas.map((a) => feature("Polygon", [[...a.ring, a.ring[0]]], { kind: "area", color: a.color, opacity: a.opacity })),
+      const data = collection(!spec ? [] : [...(spec.land ?? []).map((r) => feature("Polygon", [[...r, r[0]]], { kind: "land" })), ...spec.areas.flatMap((a) => { const rings = (a.rings ?? [a.ring]).map((r) => [...r, r[0]]), near = a.near ? 1 : 0; return [feature("Polygon", rings, { kind: "area", near, color: a.color, opacity: a.opacity }), ...(a.edge ? rings.map((r) => feature("LineString", r, { kind: "edge", near, color: a.color, width: a.thin ? (near ? 1.3 : 0.8) : 2.2, faint: a.thin ? (near ? 0.8 : 0.55) : 0.95, label: a.edge.trim() })) : [])]; }),
         ...spec.lines.map((l) => feature("LineString", l.points.map(xy), { kind: l.dash || l.faint ? "dash" : "line", color: l.color, width: l.width * 1.4, faint: l.faint ? 0.5 : 1, label: l.note ?? l.ring ?? "" })),
-        ...spec.dots.map((d) => feature("Point", xy(d.point), { kind: "dot", color: d.color, r: d.r * 1.5, opacity: d.soft ? 0.65 : 1, label: d.large ?? d.label ?? "" }))]);
+        ...spec.dots.map((d) => feature("Point", xy(d.point), { kind: "dot", near: d.near ? 1 : 0, sort: d.place ? 0 : 1, color: d.color, r: d.r * 1.5, opacity: d.soft ? 0.65 : 1, label: d.large ?? d.label ?? "" }))]);
       const source = map.getSource("affect");
-      if (source) return source.setData(data);
+      // The region's bands make way for the city's own ones on the way down. Without those they stay.
+      const near = !!spec?.areas.some((a) => a.near), wide = !!spec?.areas.some((a) => !a.near && a.edge);
+      const ranges = () => { for (const id of ["affect-area", "affect-edge", "affect-value"]) { map.setLayerZoomRange(id, 0, near ? 8.6 : 24); map.setLayerZoomRange(id + "-near", wide ? 8.6 : 0, 24); } for (const id of ["affect-dot-near", "affect-name-near"]) map.setLayerZoomRange(id, wide ? 8.6 : 0, 24); };
+      if (source) { source.setData(data); if (spec) ranges(); return; }
       if (!spec) return;
       map.addSource("affect", { type: "geojson", data });
-      const only = (kind) => ["==", ["get", "kind"], kind], words = { "text-field": ["get", "label"], "text-font": ["Noto Sans Regular"], "text-size": 13 }, ink = { "text-color": "#1c3340", "text-halo-color": "#ffffff", "text-halo-width": 1.6 };
+      const only = (kind) => ["==", ["get", "kind"], kind], of = (kind, near) => ["all", only(kind), ["==", ["get", "near"], near]], words = { "text-field": ["get", "label"], "text-font": ["Noto Sans Regular"], "text-size": 13 }, ink = { "text-color": "#1c3340", "text-halo-color": "#ffffff", "text-halo-width": 1.6 };
       // Under every street and name: from far away the bundled city map is only a small part of the picture.
       map.addLayer({ id: "affect-land", type: "fill", source: "affect", maxzoom: 9, filter: only("land"), paint: { "fill-color": "#f1f3e6", "fill-outline-color": "#9fb5ad" } }, map.getStyle().layers.find((l) => l.type !== "background")?.id);
-      map.addLayer({ id: "affect-area", type: "fill", maxzoom: 11, source: "affect", filter: only("area"), paint: { "fill-color": ["get", "color"], "fill-opacity": ["get", "opacity"] } });
+      const above = map.getStyle().layers.find((l) => ["fill-extrusion", "custom", "symbol"].includes(l.type))?.id; // below the buildings and every name
+      for (const near of [0, 1]) {
+        const end = near ? "-near" : "", fade = (full) => ["interpolate", ["linear"], ["zoom"], near ? 12.5 : 6.2, full, near ? 15 : 8.6, ["*", near ? 0.25 : 0.4, full]];
+        map.addLayer({ id: "affect-area" + end, type: "fill", source: "affect", filter: of("area", near), paint: { "fill-color": ["get", "color"], "fill-opacity": fade(["get", "opacity"]), "fill-antialias": false } }, above);
+        map.addLayer({ id: "affect-edge" + end, type: "line", source: "affect", filter: of("edge", near), layout: { "line-join": "round" }, paint: { "line-color": ["get", "color"], "line-width": ["get", "width"], "line-opacity": ["get", "faint"] } }, above);
+        map.addLayer({ id: "affect-value" + end, type: "symbol", source: "affect", filter: of("edge", near), layout: { ...words, "text-size": 11.5, "symbol-placement": "line", "symbol-spacing": 420, "text-max-angle": 40 }, paint: { ...ink, "text-halo-width": 2 } });
+      }
       map.addLayer({ id: "affect-line", type: "line", maxzoom: 11, source: "affect", filter: only("line"), layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": ["get", "color"], "line-width": ["get", "width"] } });
       map.addLayer({ id: "affect-dash", type: "line", maxzoom: 11, source: "affect", filter: only("dash"), paint: { "line-color": ["get", "color"], "line-width": ["get", "width"], "line-opacity": ["get", "faint"], "line-dasharray": [2.4, 1.8] } });
-      map.addLayer({ id: "affect-dot", type: "circle", maxzoom: 11, source: "affect", filter: only("dot"), paint: { "circle-color": ["get", "color"], "circle-radius": ["get", "r"], "circle-opacity": ["get", "opacity"], "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.5 } });
+      map.addLayer({ id: "affect-dot", type: "circle", maxzoom: 11, source: "affect", filter: of("dot", 0), paint: { "circle-color": ["get", "color"], "circle-radius": ["get", "r"], "circle-opacity": ["get", "opacity"], "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.5 } });
       map.addLayer({ id: "affect-note", type: "symbol", maxzoom: 11, source: "affect", filter: ["any", only("dash"), only("line")], layout: { ...words, "symbol-placement": "line-center" }, paint: ink });
-      map.addLayer({ id: "affect-name", type: "symbol", maxzoom: 11, source: "affect", filter: only("dot"), layout: { ...words, "text-anchor": "left", "text-offset": [1, 0], "text-optional": true }, paint: ink });
+      map.addLayer({ id: "affect-name", type: "symbol", maxzoom: 11, source: "affect", filter: of("dot", 0), layout: { ...words, "symbol-sort-key": ["get", "sort"], "text-anchor": "left", "text-justify": "left", "text-offset": [1, 0], "text-optional": true }, paint: ink });
+      map.addLayer({ id: "affect-dot-near", type: "circle", source: "affect", filter: of("dot", 1), paint: { "circle-color": ["get", "color"], "circle-radius": 7, "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 } });
+      map.addLayer({ id: "affect-name-near", type: "symbol", source: "affect", filter: of("dot", 1), layout: { ...words, "text-anchor": "left", "text-justify": "left", "text-offset": [0.9, 0], "text-optional": true }, paint: { ...ink, "text-halo-width": 2.2 } });
+      ranges();
     },
     /** Lets the Musi stand some metres above its usual level. Only Hyderabad has the ground for it. */
     water(level) {

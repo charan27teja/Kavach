@@ -13,6 +13,7 @@
     "desktop": "node desktop/install.mjs",
     "connect": "node scripts/connect.mjs",
     "gemma": "node models/gemma/connect.mjs",
+    "gemini": "node --env-file-if-exists=.env scripts/check-gemini.ts",
     "phone": "node --env-file-if-exists=.env src/pehara.ts --phone",
     "phone:voice": "node --env-file-if-exists=.env scripts/phone-voice.ts",
     "exercise": "node src/exercise.ts",

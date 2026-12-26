@@ -17,7 +17,8 @@ export const CONFIG = {
   MAX_SESSIONS: 40, SESSION_TTL_MS: 1800000, PROMPT_VERSION: 1,
   ASK_BACK_FALLBACK: "Please share your area and the nearest landmark.",
   // The first model also identifies the answers shipped in data/ai-cache.json.
-  MODELS: models?.length ? models : ["gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-3.1-flash-lite"],
+  // On a free key the first two allow 500 requests a day each, the last only 20.
+  MODELS: models?.length ? models : ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-4-hydrogen"],
   EMBED_MODEL: "gemini-embedding-001", EMBED_DIMS: 768,
   MAX_CALLS_PER_MIN: Number.isSafeInteger(rate) && rate > 0 ? rate : 8,
   CACHE_FILE: "data/ai-cache.json"

@@ -10,6 +10,8 @@ import type { Hazard } from "./shared/contracts.ts";
 import { SPEECH, voicePass, type Speech } from "./voice.ts";
 // @ts-expect-error Shared browser directory.
 import { cityOf } from "../public/command-cities.js";
+// @ts-expect-error Shared speech spelling corrections.
+import { spokenPlace } from "../public/voice-location.js";
 
 /** What a resident can report here. Anything else is written down as Other, never refused. */
 export const KINDS: Hazard[] = ["flood", "earthquake", "cyclone", "landslide", "other"];
@@ -30,7 +32,7 @@ class Spots {
   }
   names(id: string): string[] { return id === HOME ? this.#places().names : this.#list(id).map((s) => s.name); }
   find(id: string, place: string, area = ""): Spot | null {
-    if (id === HOME) return this.#places().find(place, area);
+    if (id === HOME) return this.#places().find(spokenPlace(place, id), spokenPlace(area, id));
     const said = [place, area].map(sound).filter((s) => s.length > 3);
     return this.#list(id).filter((s) => said.some((t) => t.includes(sound(s.name)))).sort((a, b) => b.name.length - a.name.length)[0] ?? null;
   }

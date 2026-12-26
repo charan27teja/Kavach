@@ -8,7 +8,7 @@ export class AiUnavailableError extends Error {
   override name = "AiUnavailableError";
 }
 export interface AiGateway {
-  generateJson<T>(req: { task: "understand" | "reconcile" | "explain"; system: string; input: string | InputPart[]; schema: z.ZodType<T> }): Promise<T>;
+  generateJson<T>(req: { task: "understand" | "reconcile" | "explain"; system: string; input: string | InputPart[]; schema: z.ZodType<T>; second?: boolean }): Promise<T>; // `second` starts with the backup model
   embed(texts: string[]): Promise<number[][]>; // one vector per text, same order
   stats(): AiStats;
 }
@@ -20,6 +20,7 @@ export type GeminiSdk = {
 const ATTEMPTS = 3;
 const WINDOW_MS = 60_000;
 const REQUEST_TIMEOUT_MS = 30_000;
+const DAY_REST_MS = 30 * 60_000; // how long a model is left alone once its limit for the day is reached
 
 function statusOf(error: unknown): number | null {
   const status = (error as { status?: unknown } | null)?.status;
@@ -41,6 +42,7 @@ export function createGeminiGateway(opts: { sdk: GeminiSdk; models: string[]; em
   const now = opts.now ?? Date.now;
   const stats: AiStats = { live_calls: 0, failures: 0, last_model: null, degraded: false };
   let sent: number[] = []; // start times of requests inside the window
+  const resting = new Map<string, number>(); // models that reached their limit, and until when they are not asked
 
   async function takeSlot(): Promise<void> {
     for (;;) {
@@ -51,10 +53,11 @@ export function createGeminiGateway(opts: { sdk: GeminiSdk; models: string[]; em
     }
   }
 
-  /** Tries each model up to ATTEMPTS times. Errors that a retry cannot fix are thrown at once. */
+  /** Tries each model up to ATTEMPTS times. Errors that a retry cannot fix are thrown at once. A model at its limit makes way for the next. */
   async function withRetry<R>(models: string[], call: (model: string) => Promise<R>): Promise<{ model: string; result: R }> {
     let last: unknown;
-    for (const model of models) {
+    const ready = models.filter((m) => (resting.get(m) ?? 0) <= now()), order = ready.length ? ready : models;
+    for (const [n, model] of order.entries()) {
       for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
         if (attempt > 0) await sleep(1000 * 2 ** (attempt - 1) + Math.random() * 250);
         await takeSlot();
@@ -63,6 +66,9 @@ export function createGeminiGateway(opts: { sdk: GeminiSdk; models: string[]; em
         } catch (error) {
           if (!isRetryable(error)) throw error;
           last = error;
+          if (statusOf(error) !== 429) continue;
+          resting.set(model, now() + (/per ?day/i.test(describe(error)) ? DAY_REST_MS : WINDOW_MS));
+          if (n < order.length - 1) break;
         }
       }
     }
@@ -78,7 +84,7 @@ export function createGeminiGateway(opts: { sdk: GeminiSdk; models: string[]; em
     } catch (error) {
       stats.failures++;
       stats.degraded = true;
-      throw new AiUnavailableError(`Gemini ${what} failed: ${describe(error)}`);
+      throw new AiUnavailableError(`AI ${what} failed: ${describe(error)}`);
     }
   }
 
@@ -93,7 +99,8 @@ export function createGeminiGateway(opts: { sdk: GeminiSdk; models: string[]; em
       const parse = (text: string | null | undefined) => {
         try { return req.schema.safeParse(JSON.parse(text ?? "")); } catch { return null; }
       };
-      let { model, result } = await withRetry(opts.models, request);
+      const [first, backup, ...rest] = opts.models;
+      let { model, result } = await withRetry(req.second && backup ? [backup, first, ...rest] : opts.models, request);
       let answer = parse(result.output_text);
       if (!answer?.success) { // one more try on the model that answered badly
         ({ model, result } = await withRetry([model], request));
@@ -117,7 +124,7 @@ export function createGeminiGateway(opts: { sdk: GeminiSdk; models: string[]; em
 }
 
 /** The SDK with its own retries off: they would multiply ours and bypass the rate budget. */
-function liveSdk(): GeminiSdk {
+export function liveSdk(): GeminiSdk {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     const noKey = async (): Promise<never> => { throw Object.assign(new Error("GEMINI_API_KEY is not set"), { status: 401 }); };
@@ -132,16 +139,16 @@ function liveSdk(): GeminiSdk {
   };
 }
 
-/** Asks again on the side when an answer is slow, and takes whichever comes first. A weak connection often loses one request, not two. */
+/** Asks the backup model on the side when an answer is slow, and takes whichever comes first. A weak connection often loses one request, not two. */
 export function hedged(ai: AiGateway, after: number, give = 14_000): AiGateway {
   return {
     ...ai,
     generateJson: (req) => new Promise((done, fail) => {
       let open = 1, over = false;
       const end = (f: () => void) => { if (!over) { over = true; clearTimeout(second); clearTimeout(stop); f(); } };
-      const ask = () => void ai.generateJson(req).then((x) => end(() => done(x)), (error) => { if (--open === 0) end(() => fail(error)); });
-      const second = setTimeout(() => { open++; ask(); }, after);
-      const stop = setTimeout(() => end(() => fail(new AiUnavailableError("Gemini took too long"))), give);
+      const ask = (second = false) => void ai.generateJson(second ? { ...req, second } : req).then((x) => end(() => done(x)), (error) => { if (--open === 0) end(() => fail(error)); });
+      const second = setTimeout(() => { open++; ask(true); }, after);
+      const stop = setTimeout(() => end(() => fail(new AiUnavailableError("The assistant took too long"))), give);
       ask();
     }),
   };

@@ -213,15 +213,15 @@ function refreshLink() {
     outbox.length ? h("small", {}, outbox.length + " waiting to send") : h("small", {}, disconnected ? "Desk offline" : deskStatus));
 }
 
-/** Talks to Gemini, as in JalPehara: it asks the questions and the report fills in on screen. Without it there is still the recording. */
+/** The assistant fills the report during a call. A recording remains available if the connection fails. */
 async function speak() {
   const line = !entry && navigator.onLine && await request("v1/voice").catch(() => null);
-  if (!line?.on) { notify("Live voice is unavailable. Record a message or write instead."); return reportForm(false, true); }
+  if (!line?.on) { notify("Record a message or write your report."); return reportForm(false, true); }
   const { talk } = await import("./voice.js"), { spokenReport } = await import("./voice-report.js"), id = crypto.randomUUID();
   if (!point) locate(); // asks for the position now, so that it is there when the caller agrees to share it
   let receipt = null;
   talk({ request: (path, body) => request("v1/" + path, { ...body, city: city.id }) }, {
-    demo: false, name: "Pehara", notify: text => notify(text, true), city: () => city.id,
+    demo: false, name: "Pehara", notify: (text, calm) => notify(text, !calm), city: () => city.id,
     where: () => point && { ...point, ...(accuracy === undefined ? {} : { accuracy }) },
     async submit(facts, at) {
       receipt = await deliver(spokenReport(facts, at, city.id, id));
@@ -235,6 +235,7 @@ async function speak() {
       notify("Received by the desk.");
     },
     form(facts) {
+      if (facts.somewhere_else) clearPoint(); // A named incident must not inherit the caller's GPS.
       const next = keyFor(facts.hazard);
       if (carded.includes(next) && next !== key) { key = next; header(); }
       reportForm(facts.people > 0 || (!!facts.danger && facts.danger !== "standard"), false, facts);

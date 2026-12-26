@@ -37,8 +37,7 @@ export function saveFacts(facts, args) {
 export function readiness(facts, at) {
   const missing = [];
   if (!facts.hazard) missing.push("hazard");
-  if (facts.somewhere_else === undefined) missing.push("current or different location");
-  else if (!at) missing.push("place or landmark");
+  if (!at) missing.push("place or landmark");
   if (!facts.people && !facts.unknown && !["standard", "critical"].includes(facts.danger)) missing.push("people");
   if (facts.hazard === "other" && !facts.what) missing.push("what happened");
   return { missing, ready: !missing.length };

@@ -39,14 +39,42 @@ test("generateJson sends the documented request and validates the answer", async
   assert.equal("$schema" in a.response_format.schema, false);
   assert.deepEqual(g.stats(), { live_calls: 1, failures: 0, last_model: "m1", degraded: false });
 });
-test("429 is retried with backoff, then the next model is tried", async () => {
+test("a server error is retried with backoff, then the next model is tried", async () => {
   const sleeps: number[] = [];
-  const s = sdk([429, 429, 429, '{"ok":true}']);
+  const s = sdk([503, 503, 503, '{"ok":true}']);
   const g = gw(s, { models: ["m1", "m2"], sleep: async (ms) => { sleeps.push(ms); } });
   await ask(g);
   assert.deepEqual(s.calls.map((c) => c.model), ["m1", "m1", "m1", "m2"]);
   assert.ok(sleeps[0] >= 1000 && sleeps[0] < 1300 && sleeps[1] >= 2000 && sleeps[1] < 2300);
   assert.equal(g.stats().last_model, "m2");
+});
+test("a model at its limit makes way for the next at once and rests, and the last one is asked again", async () => {
+  let t = 0; const ok = '{"ok":true}', sleeps: number[] = [];
+  const s = sdk([429, ok, ok, ok]), g = gw(s, { models: ["m1", "m2"], now: () => t, sleep: async (ms) => { sleeps.push(ms); } });
+  await ask(g);
+  await ask(g);
+  t = 61_000;
+  await ask(g);
+  assert.deepEqual([s.calls.map((c) => c.model), sleeps], [["m1", "m2", "m2", "m1"], []]);
+  const only = sdk([429, 429, ok]);
+  await ask(gw(only));
+  assert.equal(only.calls.length, 3);
+});
+test("a limit for the day keeps a model resting for longer", async () => {
+  let t = 0; const asked: string[] = [];
+  const s: GeminiSdk = { ...sdk([]), interactions: { create: async ({ model }) => {
+    asked.push(model as string);
+    if (model === "m1") throw Object.assign(new Error("requests per day limit exceeded"), { status: 429 });
+    return { output_text: '{"ok":true}' };
+  } } };
+  const g = gw(s, { models: ["m1", "m2"], now: () => t });
+  for (t of [0, 5 * 60_000, 31 * 60_000]) await ask(g);
+  assert.deepEqual(asked, ["m1", "m2", "m2", "m1", "m2"]);
+});
+test("the second request of a slow answer goes to the backup model", async () => {
+  const s = sdk(['{"ok":true}']), g = gw(s, { models: ["m1", "m2", "m3"] });
+  await g.generateJson({ task: "explain", system: "SYS", input: "IN", schema: Out, second: true });
+  assert.equal(s.calls[0].model, "m2");
 });
 test("400 fails at once; bad JSON is retried once then fails; a success clears degraded", async () => {
   const s = sdk([400, '{"ok":true}']);

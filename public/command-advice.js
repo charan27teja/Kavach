@@ -1,15 +1,15 @@
-// Who could go next. The same panel as in JalPehara: the desk picks the crews, Gemini says why, the officer sends them.
+// The desk picks the crews, the assistant explains why and the officer sends them.
+import { assistantName } from "./assistant.js";
 import { h, icon } from "./dom.js";
 import { picture } from "./command-art.js";
 import { kit } from "./hazards.js";
 import { listed } from "./crew-plan.js";
 
 const SHOWN = 3;
-/** Where the words come from. A saved answer is never called live. */
+/** Only an active connection gets a live badge. */
 export function origin(a, list) {
-  if (a.on && !a.down) return ["Gemini suggests", a.pending ? "Thinking" : "Live", "Gemini"];
-  if (list.some((s) => s.source !== "rules")) return ["Gemini suggests", "Saved answers", "Gemini"];
-  return ["Suggested next", a.on ? "Gemini is busy, using rules" : "Rules, no Gemini key", "Rules"];
+  if (a.on && !a.down) return [assistantName+" suggests", a.pending ? "Thinking" : "Live", assistantName];
+  return list.length && list.every((s) => s.source !== "rules") ? [assistantName+" suggests", "", assistantName] : ["Suggested next", "", "Rules"];
 }
 export function advicePanel(a, list, { report, unit, place, short, sure, send, sendAll, inspect, all, showAll, folded, fold }) {
   const [title, state, by] = origin(a, list), ready = list.filter((s) => sure(report(s.incident)));
@@ -17,7 +17,7 @@ export function advicePanel(a, list, { report, unit, place, short, sure, send, s
   return h("details", { class: "advice", open: !folded, ontoggle: (e) => fold(!e.currentTarget.open) },
     h("summary", {}, icon("chip", 20), h("strong", {}, "Dispatch suggestions" + (list.length ? " (" + list.length + ")" : "")), h("small", {}, by), icon("down", 16)),
     h("section", { "aria-label": "Suggested next moves" },
-      h("div", { class: "title" }, h("h2", {}, title), h("small", { class: state === "Live" ? "on" : "" }, state)),
+      h("div", { class: "title" }, h("h2", {}, title), state && h("small", { class: state === "Live" ? "on" : "" }, state)),
       !list.length && h("p", {}, a.pending ? "Reading the reports." : "No crew to suggest right now."),
       (all ? list : list.slice(0, SHOWN)).map((s) => {
         const i = report(s.incident), far = Math.max(...s.crews.map((c) => c.km));
