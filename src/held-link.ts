@@ -1,9 +1,8 @@
 // The public link lives in a small program of its own (npm run hold-link), so that restarting the desk does not change it. The SMS app
 // on the phone keeps the old address for a while after every change, and texts are lost meanwhile. Without that program the desk opens a link itself.
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { request } from "node:https";
 import { fileURLToPath } from "node:url";
-import { openLink } from "./tunnel.ts";
+import { openLink, passes } from "./tunnel.ts";
 
 const FILE = fileURLToPath(new URL("../var/public-link.json", import.meta.url));
 /** The link that is held for this port right now, or null. */
@@ -27,12 +26,6 @@ export function publicLink(port: number, on: { ready(url: string): void; down(wh
   look.unref();
   return () => { clearInterval(look); own?.(); };
 }
-/** Whether Cloudflare really passes calls on. A new link needs up to two minutes, and asking for its name too early makes this computer
- *  remember a "not found". So one of Cloudflare's own addresses is asked directly. 530 means that the link is not there. */
-export const passes = (url: string) => new Promise<boolean>((done) => {
-  const host = new URL(url).hostname, ask = request({ host: "104.16.230.132", servername: host, path: "/hooks/none", headers: { host }, timeout: 7000 }, (res) => { res.resume(); done(res.statusCode !== 530); });
-  ask.on("error", () => done(false)).on("timeout", () => ask.destroy()).end();
-});
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.argv[2] ?? 3100), file = process.argv[3] ?? FILE, forget = () => rmSync(file, { force: true });
   let current = "";
