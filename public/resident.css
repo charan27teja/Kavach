@@ -258,3 +258,60 @@ html.app #resident .report-form>small+.voice-note .recording {display:flex;flex-
 html.app #resident .report-form>small+.voice-note .recording :is(small,time) {color:#fff}
 html.app #resident .report-form>small+.voice-note .recording time {font-size:46px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
 html.app .report-form audio {width:100%}
+
+/* ---------- Clay: the desk's sea green, thicker and softer ----------
+   Colours and shapes only. Speaking stays blue and rescue stays red. */
+body[data-role=resident] {
+  --paper:#ecf9f3;--line:#c4e1d7;--muted:#3f6262;--action:#00675a;
+  --raise:inset 2px 3px 4px #ffffffeb,inset -3px -5px 9px #6fb39f47,0 7px 15px #2a6f5b26,0 2px 3px #2a6f5b1f;
+  --pressed:inset 2px 4px 8px #24705a38,inset -2px -3px 5px #ffffffe0;
+  --lift:0 14px 30px #1c5f4c38,0 3px 6px #1c5f4c24,inset 2px 3px 4px #fff,inset -3px -5px 9px #6fb39f3d;
+  --ocean:linear-gradient(140deg,#1aa08c,#00746a 70%);
+  background:linear-gradient(165deg,#dff3ea,#c5e5d9);
+}
+#top #switch>summary,#top .end>a {border-radius:19px}
+#top #switch>summary {color:#0c4a45}
+#top .end>a {color:#0c4a45}
+#top .end>a.emergency {box-shadow:inset 2px 3px 4px #fff,inset -3px -5px 9px #e7a08a4d,0 7px 15px #a5371321,0 2px 3px #a537131a}
+body[data-role=resident] #panel {border:0;border-radius:32px;box-shadow:var(--raise)}
+body[data-role=resident] #atlas {border:5px solid #f1fbf6;border-radius:32px;box-shadow:0 8px 20px #2a6f5b30,0 2px 4px #2a6f5b21}
+#resident .scene {border-radius:32px 32px 0 0}
+#connection:not([hidden])+.scene {border-radius:24px}
+#resident .scene::after {background:linear-gradient(#ecf9f300,var(--paper))}
+#connection {border-radius:18px;box-shadow:inset 2px 3px 4px #ffffffb3,inset -2px -4px 7px #d9a34b38}
+#location {border-radius:24px;background:#d8eee5;box-shadow:var(--pressed)}
+#resident .soft {min-height:48px;border-radius:18px;color:#07504a;background:#f4fcf8;box-shadow:var(--raise)}
+#resident .speak {border-radius:27px;box-shadow:inset 3px 4px 6px #a9d0ff80,inset -4px -7px 12px #05307070,0 12px 22px #1059b640,0 3px 5px #1059b633}
+#resident .rescue-button {border-radius:23px;box-shadow:inset 3px 4px 6px #ffc6ad80,inset -4px -6px 11px #7d210478,0 9px 18px #a537133b,0 2px 4px #a5371330}
+#resident .report-button {border-radius:23px;color:#07504a;background:#d3f0e4;box-shadow:inset 2px 3px 5px #ffffffe6,inset -4px -6px 11px #4fa58c4d,0 8px 16px #2a6f5b2b,0 2px 3px #2a6f5b21}
+#resident .report-button:hover {background:#c6eadb}
+#resident .go {border-radius:23px;box-shadow:inset 3px 4px 6px #9ff5da75,inset -4px -6px 11px #03453c7a,0 9px 18px #00675a38,0 2px 4px #00675a30}
+#resident :is(.soft,.report-button,.rescue-button,.speak,.go):active {box-shadow:inset 3px 5px 10px #0b3d3447,inset -2px -2px 4px #ffffff4d}
+.report-form :is(input:not([type=checkbox],[type=radio]),select,textarea) {border-color:#7fb3a4;border-radius:18px;background:#f8fefb;box-shadow:var(--pressed)}
+#receipts article {border-radius:24px;background:#f4fcf8}
+.journey i {background:#c9e4da}
+/* What the forecast says, in clay of its own colour. */
+body[data-role=resident] .safety {border-radius:24px;background:#cdefdf;box-shadow:inset 2px 3px 5px #ffffffd9,inset -4px -6px 11px #4fa58c42,0 7px 15px #2a6f5b24}
+body[data-role=resident] .safety.lx {background:#dfece8;color:#234640}
+body[data-role=resident] .safety.l1 {background:#ffeccb;box-shadow:inset 2px 3px 5px #ffffffd9,inset -4px -6px 11px #d99a3542,0 7px 15px #8a5a1224}
+body[data-role=resident] .safety.l2 {background:#fddcd6;box-shadow:inset 2px 3px 5px #ffffffd9,inset -4px -6px 11px #d2645042,0 7px 15px #8f2a1a24}
+body[data-role=resident] .hazard-chip {border-radius:15px;box-shadow:inset 1px 2px 3px #ffffffcc,inset -2px -3px 5px #24705a29}
+/* Map controls */
+body[data-role=resident] #atlas :is(#region,#layers,.urban-menu,.map-north,.credits,#legend>span,#picking) {border-radius:18px;background:#f0fbf6;color:#0f443f;box-shadow:var(--raise)}
+body[data-role=resident] #atlas :is(#region,#layers,.urban-menu)>summary {border-radius:18px}
+body[data-role=resident] #atlas :is(#region,#layers,.urban-menu)[open]>summary {border-radius:18px 18px 0 0}
+body[data-role=resident] #atlas :is(#mapTools,.map-depth) {border-radius:20px;background:linear-gradient(145deg,#159a85,#00695f 70%);box-shadow:inset 2px 3px 5px #a9ffe370,inset -3px -5px 9px #02382f66,0 8px 16px #0b4d3f3d,0 0 0 2px #effbf5}
+@media (max-width:820px) {
+  body[data-role=resident] #atlas {border-radius:26px}
+  body[data-role=resident] #panel {border-radius:32px 32px 0 0;box-shadow:0 -8px 24px #1c5f4c33,inset 0 4px 5px #fff}
+  #top .end>a {border-radius:17px}
+  body[data-role=resident] .safety dl div {box-shadow:none}
+  body[data-role=resident] #resident .rescue-button {box-shadow:inset 3px 4px 6px #ffc6ad80,inset -4px -6px 11px #7d210478,0 0 0 5px var(--paper),0 8px 18px 4px #6c260f33}
+}
+/* Inside the Android app the ground meets the bars of the phone, which keep their colour. */
+html.app body[data-role=resident] {background:linear-gradient(#e3efee,#cfe9de 110px calc(100% - 90px),#e3efee)}
+html.app body[data-role=resident] #panel {border-radius:0;background:none;box-shadow:none}
+html.app body[data-role=resident] #atlas {border-radius:28px}
+html.app body[data-role=resident] #resident .rescue-button {box-shadow:inset 3px 4px 6px #ffc6ad80,inset -4px -6px 11px #7d210478,0 9px 18px #a537133b,0 2px 4px #a5371330}
+html.app body[data-role=resident]:is(.picking,.wide) #atlas {border:0;border-radius:0}
+html.app #resident .report-form>small+.voice-note>button {border-radius:32px;box-shadow:inset 3px 4px 7px #a9d0ff80,inset -5px -8px 14px #05307070,0 12px 22px #1059b640}
