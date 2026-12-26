@@ -8,7 +8,7 @@ import { haversineKm } from "./geo.ts";
 import { VIAS, type Ask, type Incoming, type Need, type Sender, type Via } from "./intake.ts";
 import type { Facts as ModelFacts } from "./ai/text-model.ts";
 import { practiceReport } from "./practice-report.ts";
-import { say, type Lang, type Line } from "./replies.ts";
+import { say, type Lang, type Line, levelNames, precautions } from "./replies.ts";
 import type { PracticeReaders } from "./report-queue.ts";
 import { reportInput, type Hazard, type Incident, type Point, type ReportInput } from "./shared/contracts.ts";
 import type { SqliteIncidents } from "./shared/sqlite-incidents.ts";
@@ -256,7 +256,7 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
     log({ id: randomUUID(), thread: t.key, via: t.via, incident, at: now(), who, kind: "text", text });
     return out(t.chat, text, ask, !!t.aloud && who === "pehara", later).then(() => true, (error) => { console.error("A " + VIAS[t.via] + " answer was not sent: " + (error as Error).message.slice(0, 160)); return false; });
   }
-  const tell = (key: string, line: Line, facts: { place?: string; crew?: string; then?: Line; bare?: boolean; heard?: string } = {}, ask: Ask = false, later = false, incident?: string) => {
+  const tell = (key: string, line: Line, facts: { place?: string; crew?: string; level?: string; then?: Line; bare?: boolean; heard?: string } = {}, ask: Ask = false, later = false, incident?: string) => {
     const t = thread(key)!, said = say(line, t.lang, { ...facts, demo: true }), text = said && (facts.heard ? say("understood", t.lang, { place: facts.heard, bare: true }) + "\n\n" : "") + said;
     // Somebody who writes "ok" three times does not need the same sentence three times.
     const last = db.prepare("SELECT text,at,who FROM message_log WHERE thread=? AND who<>'resident' ORDER BY rowid DESC LIMIT 1").get(key);
@@ -279,15 +279,23 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
     return i.status === "accepted" || i.status === "in_progress" ? tell(key, there ? "arrived" : "sent", { crew }) : tell(key, "standing");
   }
   /** Says what the desk has now and asks for the one thing it needs most. `before` is what it had understood until now. */
-  function reply(key: string, i: Incident, first: boolean, exact = false, before = "") {
+  async function reply(key: string, i: Incident, first: boolean, exact = false, before = "") {
+    const sent = await answered(key, i, first, exact, before), t = thread(key)!, text = known(i.id)?.guess ? null : precautions(i.report.hazard, t.lang);
+    // Then the precautions, in a message of their own. Not on a call, and not again and again.
+    if (!text || (t.via !== "sms" && t.via !== "telegram") || i.unitId || db.prepare("SELECT 1 FROM message_log WHERE thread=? AND who='pehara' AND text=? AND at>?").get(key, text, now() - 10 * 60_000)) return sent;
+    await send(t, text, t.via === "telegram" && (!i.report.point || known(i.id)!.radius > 300) ? { pin: true } : false, "pehara", true);
+    return sent;
+  }
+  function answered(key: string, i: Incident, first: boolean, exact: boolean, before: string) {
     const t = thread(key)!, info = known(i.id)!, r = i.report, place = r.landmark ?? "", now = heardOf(i, t.lang), heard = now !== before ? now : "", bare = !first, lead: Line = first ? (heard ? "noted" : "got") : exact ? "exact" : "added", ask = (asked: string | null) => set(key, { asked });
     if (i.unitId) return tell(key, "added", { bare: true, heard });
     if (!r.point) { ask("place"); return tell(key, "where", { bare, heard }, { pin: true }); }
     if (info.guess) { ask("hazard"); return tell(key, lead, { place, bare, heard, then: "kind" }, { keys: kinds[t.lang] }); }
-    if (info.radius > 300 && !info.hinted) { mark(i.id, { hinted: 1 }); ask(r.people === null ? "people" : "place"); return tell(key, heard ? "exactly" : "closer", { place, bare, heard, ...(r.people === null ? { then: "many" as const } : {}) }, { pin: true, ...(r.people === null ? { keys: counting } : {}) }); }
-    if (r.people === null) { ask("people"); return tell(key, lead, { place, bare, heard, then: "many" }, { keys: counting }); }
+    const formal = t.via === "sms" || t.via === "telegram", whole = { place: now, level: levelNames[r.priority][t.lang], bare }, form: Line = first ? "alert" : "update";
+    if (info.radius > 300 && !info.hinted) { mark(i.id, { hinted: 1 }); ask(r.people === null ? "people" : "place"); if (formal) return tell(key, form, { ...whole, then: r.people === null ? "many" : "exactly" }, { pin: true, ...(r.people === null ? { keys: counting } : {}) }); return tell(key, heard ? "exactly" : "closer", { place, bare, heard, ...(r.people === null ? { then: "many" as const } : {}) }, { pin: true, ...(r.people === null ? { keys: counting } : {}) }); }
+    if (r.people === null) { ask("people"); return formal ? tell(key, form, { ...whole, then: "many" }, { keys: counting }) : tell(key, lead, { place, bare, heard, then: "many" }, { keys: counting }); }
     ask(null);
-    return tell(key, lead, { place, bare, heard });
+    return formal ? tell(key, form, whole) : tell(key, lead, { place, bare, heard });
   }
 
   const elsewhereInIndia = (key: string) => tell(key, here.length === 1 && here[0].id === "hyderabad" ? "outside" : "far");
@@ -390,7 +398,6 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
     const made = create(thread(key)!, id, words, alone, exact, clip);
     if (!made) return void db.prepare("UPDATE message_log SET waits=1 WHERE id=?").run(id);
     await reply(key, made, true);
-    if (made.report.hazard === "flood" && !known(made.id)!.guess && m.via === "telegram") await tell(key, "tips", {}, !made.report.point || known(made.id)!.radius > 300 ? { pin: true } : false, true);
   }
   /** The message is about another rescue: another kind of danger, or a place that is clearly not where the open report is. */
   function elsewhere(open: Incident, f: Facts, text: string): boolean {

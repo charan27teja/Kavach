@@ -1,7 +1,7 @@
 // Every automatic reply, word for word. Gemini never writes to the public: a reply must not
 // promise a rescue that nobody has sent. A native speaker should check the Hindi and Telugu.
 export type Lang = "en" | "hi" | "te";
-export type Line = "hello" | "where" | "closer" | "got" | "many" | "pin" | "exact" | "added" | "person" | "unread" | "outside" | "sent" | "arrived" | "aboard" | "landed" | "closed" | "nocall" | "tips" | "kind" | "far" | "understood" | "standing" | "noted" | "exactly";
+export type Line = "hello" | "where" | "closer" | "got" | "many" | "pin" | "exact" | "added" | "person" | "unread" | "outside" | "sent" | "arrived" | "aboard" | "landed" | "closed" | "nocall" | "tips" | "kind" | "far" | "understood" | "standing" | "noted" | "exactly" | "alert" | "update";
 
 const lines: Record<Line, Record<Lang, string>> = {
   hello: {
@@ -30,8 +30,19 @@ const lines: Record<Line, Record<Lang, string>> = {
     hi: "आपकी लोकेशन मिल गई। क्या हो रहा है और कितने लोगों को मदद चाहिए?",
     te: "మీ లొకేషన్ అందింది. ఏం జరుగుతోంది, ఎంత మందికి సహాయం కావాలి?",
   },
-  exact: { en: "Thank you. We now have your exact location.", hi: "धन्यवाद। आपकी सही लोकेशन मिल गई।", te: "ధన్యవాదాలు. మీ ఖచ్చితమైన లొకేషన్ అందింది." },
-  added: { en: "Thank you. We added this to your report.", hi: "धन्यवाद। हमने इसे आपकी रिपोर्ट में जोड़ दिया।", te: "ధన్యవాదాలు. దీన్ని మీ రిపోర్ట్‌కు జోడించాము." },
+  exact: { en: "Your exact location is now on the rescue map.", hi: "आपकी सही लोकेशन अब रेस्क्यू मैप पर है।", te: "మీ ఖచ్చితమైన లొకేషన్ ఇప్పుడు రెస్క్యూ మ్యాప్‌లో ఉంది." },
+  added: { en: "Your emergency report is updated. The rescue desk sees your message.", hi: "आपकी आपातकालीन रिपोर्ट अपडेट हो गई है। रेस्क्यू डेस्क को आपका संदेश दिख रहा है।", te: "మీ అత్యవసర రిపోర్ట్ అప్‌డేట్ అయింది. రెస్క్యూ డెస్క్‌కు మీ సందేశం కనిపిస్తోంది." },
+  // The first answer to a call for help, and the one after new facts. They say what is known and what happens next, and never that a crew is coming.
+  alert: {
+    en: "PEHARA EMERGENCY DESK\nYour emergency is registered: {place}.\nPriority: {level}.\n\nYour report is on the rescue map. A rescue officer checks it and decides which crew to send. You get a message here as soon as a crew is on its way.\n\nKeep this phone on. Reply at once if the water rises, somebody is hurt or you have to move.",
+    hi: "पहरा आपातकालीन डेस्क\nआपकी आपात स्थिति दर्ज है: {place}।\nप्राथमिकता: {level}।\n\nआपकी रिपोर्ट रेस्क्यू मैप पर है। एक अधिकारी इसे जाँचकर तय करेंगे कि कौन सी टीम भेजनी है। टीम निकलते ही आपको यहाँ संदेश मिलेगा।\n\nफ़ोन चालू रखें। हालत बिगड़े, कोई घायल हो या जगह बदलनी पड़े तो तुरंत लिखें।",
+    te: "పెహరా అత్యవసర డెస్క్\nమీ అత్యవసర పరిస్థితి నమోదైంది: {place}.\nప్రాధాన్యత: {level}.\n\nమీ రిపోర్ట్ రెస్క్యూ మ్యాప్‌లో ఉంది. ఒక అధికారి దీన్ని పరిశీలించి ఏ బృందాన్ని పంపాలో నిర్ణయిస్తారు. బృందం బయలుదేరగానే మీకు ఇక్కడ సందేశం వస్తుంది.\n\nఫోన్ ఆన్‌లో ఉంచండి. పరిస్థితి విషమిస్తే, ఎవరైనా గాయపడితే లేదా మీరు చోటు మారితే వెంటనే రాయండి.",
+  },
+  update: {
+    en: "PEHARA EMERGENCY DESK\nYour emergency report is updated: {place}.\nPriority: {level}.\n\nThe rescue desk sees your message. You get a message here as soon as a crew is on its way.\n\nKeep this phone on. Reply at once if anything gets worse.",
+    hi: "पहरा आपातकालीन डेस्क\nआपकी रिपोर्ट अपडेट हो गई है: {place}।\nप्राथमिकता: {level}।\n\nरेस्क्यू डेस्क को आपका संदेश दिख रहा है। टीम निकलते ही आपको यहाँ संदेश मिलेगा।\n\nफ़ोन चालू रखें। हालत बिगड़े तो तुरंत लिखें।",
+    te: "పెహరా అత్యవసర డెస్క్\nమీ రిపోర్ట్ అప్‌డేట్ అయింది: {place}.\nప్రాధాన్యత: {level}.\n\nరెస్క్యూ డెస్క్‌కు మీ సందేశం కనిపిస్తోంది. బృందం బయలుదేరగానే మీకు ఇక్కడ సందేశం వస్తుంది.\n\nఫోన్ ఆన్‌లో ఉంచండి. పరిస్థితి విషమిస్తే వెంటనే రాయండి.",
+  },
   person: { en: "Someone at the desk will read your message.", hi: "कंट्रोल रूम से कोई आपका संदेश पढ़ेगा।", te: "కంట్రోల్ రూమ్‌లో ఒకరు మీ సందేశం చదువుతారు." },
   unread: {
     en: "We could not read this. Please type your message, with your location and the number of people.",
@@ -45,7 +56,7 @@ const lines: Record<Line, Record<Lang, string>> = {
   landed: { en: "Everyone on your report has been dropped at safety.", hi: "आपकी रिपोर्ट के सभी लोग सुरक्षित जगह पहुँच गए हैं।", te: "మీ రిపోర్ట్‌లోని అందరూ సురక్షిత ప్రదేశానికి చేరుకున్నారు." },
   // Follows NDMA India's flood advice and ready.gov. It must never suggest that help is already coming.
   tips: {
-    en: "Stay safe now:\n1. Go to the highest floor. Go on the roof only if you must, and signal from there.\n2. Do not touch anything electric if you are wet or standing in water. Switch off the mains only if it is dry there.\n3. Do not walk, swim or drive through the water.\n4. Do not eat or drink anything the flood water touched.\n5. Save your phone battery.",
+    en: "PRECAUTIONS - do this now:\n1. Go to the highest floor. Go on the roof only if you must, and signal from there.\n2. Do not touch anything electric if you are wet or standing in water. Switch off the mains only if it is dry there.\n3. Do not walk, swim or drive through the water.\n4. Do not eat or drink anything the flood water touched.\n5. Save your phone battery.",
     hi: "अभी सुरक्षित रहें:\n1. सबसे ऊपर की मंज़िल पर जाएँ। छत पर तभी जाएँ जब ज़रूरी हो, और वहाँ से इशारा करें।\n2. गीले हों या पानी में खड़े हों तो बिजली की कोई चीज़ न छुएँ। मेन स्विच तभी बंद करें जब वहाँ सूखा हो।\n3. पानी में न चलें, न तैरें, न गाड़ी चलाएँ।\n4. बाढ़ का पानी जिस खाने या पानी को छू गया हो, उसे न लें।\n5. फ़ोन की बैटरी बचाएँ।",
     te: "ఇప్పుడు సురక్షితంగా ఉండండి:\n1. అన్నిటికంటే పై అంతస్తుకు వెళ్లండి. తప్పనిసరి అయితేనే మేడ పైకి వెళ్లి, అక్కడి నుంచి సైగ చేయండి.\n2. తడిగా ఉన్నా, నీటిలో నిలబడి ఉన్నా కరెంటు వస్తువులను తాకకండి. అక్కడ పొడిగా ఉంటేనే మెయిన్ స్విచ్ ఆపండి.\n3. నీటిలో నడవకండి, ఈదకండి, వాహనం నడపకండి.\n4. వరద నీరు తగిలిన ఆహారం, నీరు తీసుకోకండి.\n5. ఫోన్ బ్యాటరీ ఆదా చేయండి.",
   },
@@ -62,6 +73,35 @@ const lines: Record<Line, Record<Lang, string>> = {
   far: { en: "No Pehara desk covers that place, so we cannot help there.", hi: "उस जगह के लिए पहरा का कोई डेस्क नहीं है, इसलिए हम वहाँ मदद नहीं कर सकते।", te: "ఆ ప్రదేశానికి పెహరా డెస్క్ లేదు, కాబట్టి అక్కడ సహాయం చేయలేము." },
   closed: { en: "The desk closed your report. If you still need help, write to us again.", hi: "कंट्रोल रूम ने आपकी रिपोर्ट बंद कर दी है। अगर अब भी मदद चाहिए तो फिर लिखें।", te: "కంట్రోల్ రూమ్ మీ రిపోర్ట్‌ను ముగించింది. ఇంకా సహాయం కావాలంటే మళ్లీ రాయండి." },
 };
+/** How urgent the desk takes it. */
+export const levelNames: Record<"critical" | "urgent" | "standard", Record<Lang, string>> = {
+  critical: { en: "CRITICAL", hi: "अति गंभीर", te: "అత్యంత తీవ్రం" }, urgent: { en: "HIGH", hi: "गंभीर", te: "తీవ్రం" }, standard: { en: "MODERATE", hi: "मध्यम", te: "మధ్యస్థం" },
+};
+/** The precautions for each danger, after the advice of NDMA India. For a flood it is `tips`. */
+const care: Partial<Record<string, Record<Lang, string>>> = {
+  earthquake: {
+    en: "PRECAUTIONS - do this now:\n1. Move to open ground, away from buildings, walls and power lines.\n2. Never use a lift. Expect aftershocks.\n3. If you are trapped, cover your mouth and tap on a pipe or wall.\n4. Do not light a flame. Gas may be leaking.\n5. Save your phone battery.",
+    hi: "अभी यह करें:\n1. खुली जगह जाएँ, इमारतों, दीवारों और बिजली के तारों से दूर।\n2. लिफ़्ट का इस्तेमाल न करें। झटके फिर आ सकते हैं।\n3. फँसे हों तो मुँह ढकें और पाइप या दीवार पर थपथपाएँ।\n4. आग न जलाएँ। गैस रिस सकती है।\n5. फ़ोन की बैटरी बचाएँ।",
+    te: "ఇప్పుడు ఇలా చేయండి:\n1. భవనాలు, గోడలు, కరెంటు తీగలకు దూరంగా ఖాళీ స్థలానికి వెళ్లండి.\n2. లిఫ్ట్ వాడకండి. మళ్లీ ప్రకంపనలు రావచ్చు.\n3. చిక్కుకుంటే నోరు కప్పుకుని పైపు లేదా గోడపై తట్టండి.\n4. మంట వెలిగించకండి. గ్యాస్ లీక్ కావచ్చు.\n5. ఫోన్ బ్యాటరీ ఆదా చేయండి.",
+  },
+  fire: {
+    en: "PRECAUTIONS - do this now:\n1. Leave the building by the stairs. Never use the lift.\n2. Stay low under the smoke, with a wet cloth over nose and mouth.\n3. Do not open a door that feels hot.\n4. If you cannot get out, close the door, seal the gaps with wet cloth and signal from a window.\n5. Never go back inside.",
+    hi: "अभी यह करें:\n1. सीढ़ियों से बाहर निकलें। लिफ़्ट का इस्तेमाल न करें।\n2. धुएँ के नीचे झुककर चलें, नाक और मुँह पर गीला कपड़ा रखें।\n3. जो दरवाज़ा गर्म लगे उसे न खोलें।\n4. बाहर न निकल सकें तो दरवाज़ा बंद करें, दरारें गीले कपड़े से भरें और खिड़की से इशारा करें।\n5. वापस अंदर न जाएँ।",
+    te: "ఇప్పుడు ఇలా చేయండి:\n1. మెట్ల ద్వారా బయటకు వెళ్లండి. లిఫ్ట్ వాడకండి.\n2. పొగ కింద వంగి వెళ్లండి, ముక్కు నోటిపై తడి గుడ్డ పెట్టుకోండి.\n3. వేడిగా ఉన్న తలుపు తెరవకండి.\n4. బయటకు రాలేకపోతే తలుపు మూసి, సందులను తడి గుడ్డతో మూసి, కిటికీ నుంచి సైగ చేయండి.\n5. మళ్లీ లోపలికి వెళ్లకండి.",
+  },
+  landslide: {
+    en: "PRECAUTIONS - do this now:\n1. Get out of the path of the slide, to the side and to higher ground.\n2. Keep away from slopes, streams and valleys. More ground can slip.\n3. Do not enter damaged buildings.\n4. Keep off roads below the slope.\n5. Save your phone battery.",
+    hi: "अभी यह करें:\n1. भूस्खलन के रास्ते से हटकर किनारे और ऊँची जगह जाएँ।\n2. ढलान, नाले और घाटी से दूर रहें। ज़मीन फिर खिसक सकती है।\n3. टूटी इमारतों में न जाएँ।\n4. ढलान के नीचे की सड़क पर न जाएँ।\n5. फ़ोन की बैटरी बचाएँ।",
+    te: "ఇప్పుడు ఇలా చేయండి:\n1. కొండచరియల దారి నుంచి పక్కకు, ఎత్తైన చోటికి వెళ్లండి.\n2. వాలు, వాగులు, లోయలకు దూరంగా ఉండండి. నేల మళ్లీ జారవచ్చు.\n3. దెబ్బతిన్న భవనాల్లోకి వెళ్లకండి.\n4. వాలు కింద ఉన్న రోడ్డుపైకి వెళ్లకండి.\n5. ఫోన్ బ్యాటరీ ఆదా చేయండి.",
+  },
+  cyclone: {
+    en: "PRECAUTIONS - do this now:\n1. Stay indoors, in an inner room away from windows.\n2. Switch off electricity and gas.\n3. Do not go out when it suddenly turns calm. The wind comes back.\n4. Keep away from fallen power lines and trees.\n5. Save your phone battery.",
+    hi: "अभी यह करें:\n1. घर के अंदर, खिड़कियों से दूर भीतरी कमरे में रहें।\n2. बिजली और गैस बंद करें।\n3. हवा अचानक शांत हो तो बाहर न निकलें। वह फिर लौटती है।\n4. गिरे हुए बिजली के तारों और पेड़ों से दूर रहें।\n5. फ़ोन की बैटरी बचाएँ।",
+    te: "ఇప్పుడు ఇలా చేయండి:\n1. ఇంట్లోనే, కిటికీలకు దూరంగా లోపలి గదిలో ఉండండి.\n2. కరెంటు, గ్యాస్ ఆపేయండి.\n3. గాలి ఒక్కసారిగా ఆగితే బయటకు వెళ్లకండి. అది మళ్లీ వస్తుంది.\n4. తెగిన కరెంటు తీగలు, చెట్లకు దూరంగా ఉండండి.\n5. ఫోన్ బ్యాటరీ ఆదా చేయండి.",
+  },
+};
+export const precautions = (hazard: string, lang: Lang): string | null => hazard === "flood" ? lines.tips[lang] : care[hazard]?.[lang] ?? null;
+
 const real = { en: "If life is in danger, call 112.", hi: "जान को खतरा हो तो 112 पर कॉल करें।", te: "ప్రాణాపాయం ఉంటే 112 కు కాల్ చేయండి." };
 // A public reply must not show where somebody is, or that their home is being emptied.
 const open: Partial<Record<Line, Record<Lang, string>>> = {
@@ -70,9 +110,9 @@ const open: Partial<Record<Line, Record<Lang, string>>> = {
 };
 open.closer = open.got;
 
-export function say(line: Line, lang: Lang, facts: { place?: string; crew?: string; demo?: boolean; then?: Line; open?: boolean; bare?: boolean }): string | null { // bare: 112 was already named in this talk
+export function say(line: Line, lang: Lang, facts: { place?: string; crew?: string; level?: string; demo?: boolean; then?: Line; open?: boolean; bare?: boolean }): string | null { // bare: 112 was already named in this talk
   if (facts.open && !["where", "closer", "got", "person"].includes(line)) return null;
   if (line === "tips") return lines.tips[lang]; // the message before it already says to call 112
-  const text = ((facts.open && open[line]) || lines[line])[lang].replace("{place}", facts.place || "…").replace("{crew}", facts.crew || "…");
+  const text = ((facts.open && open[line]) || lines[line])[lang].replace("{place}", facts.place || "…").replace("{crew}", facts.crew || "…").replace("{level}", facts.level || "…");
   return [text, facts.then && !facts.open && lines[facts.then][lang], !facts.bare && real[lang]].filter(Boolean).join(facts.open ? " " : "\n\n");
 }
