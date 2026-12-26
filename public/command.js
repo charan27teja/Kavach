@@ -1,6 +1,6 @@
 import { h, mount, s } from "./dom.js";
 import { exerciseClient } from "./exercise-client.js";
-import { brand, calm, ease, face, gauge, icon, picture, ping, relist, wear } from "./command-art.js";
+import { calm, ease, gauge, icon, picture, ping, relist } from "./command-art.js";
 import { commandMonitor } from "./command-monitor.js";
 import { testMeters, exerciseDesk, nextAlert, openByHazard, profiles } from "./test-meters.js";
 import { riverView } from "./musi-water.js";
@@ -531,7 +531,7 @@ function render() {
   const waitingCount = rows.reduce((n,i) => n + (i.outstanding ?? 0), 0);
   const test = staged().length > 0;
   showMode();
-  document.title = (unseen ? "(" + unseen + " new) " : "") + (test ? "Test response · " : "") + kavach.danger + " · " + city.name + " | Kavach";
+  document.title = (unseen ? "(" + unseen + " new) " : "") + (test ? "Test response · " : "") + kavach.danger + " · " + city.name + " | Pehara";
   // The large number always covers every disaster. One disaster alone must never look like the whole city.
   const total = Object.values(counts).reduce((n, c) => n + c.waiting, 0);
   $("queueCount").replaceChildren(h("small",{},shield !== "all" ? signs[shield].name + (total === waitingCount ? "" : ": " + waitingCount + " of") : test ? "Test response" : "Report queue"),
@@ -847,7 +847,6 @@ function enter(id, key) {
   // One hazard has its monitoring above the map. All of them together have it beside the map.
   document.body.dataset.one = String(key !== "all");
   document.body.dataset.city = id;
-  document.querySelector("link[rel=icon]").href = face(artOf(key));
   $("directory").replaceChildren();
   $("workspace").textContent = city.name + " · " + kavach.danger;
 
@@ -866,7 +865,7 @@ async function travel(id, key = shield) {
   if (document.body.dataset.view === "desk" && city?.id === id) return;
   const next = cityOf(id);
   const art = artOf(key);
-  await load({ begin: $("top").querySelector(".brand").dataset.key, tale: deskOf(key).tale.slice(0, 2).map((m) => [art, m]), ready: async () => { await openMap(); await selectDesk(id,key); }, text: "Opening " + next.name + "…", target: $("top").querySelector(".brand") });
+  await load({ changingCity: true, tale: deskOf(key).tale.slice(0, 2).map((m) => [art, m]), ready: async () => { await openMap(); await selectDesk(id,key); }, text: "Opening " + next.name + "…" });
 }
 function choose() {
   aim(false);
@@ -876,15 +875,12 @@ function choose() {
   monitor.stop();
   delete sessionStorage.kavachCity;
   document.body.dataset.view = "directory";
-  document.title = "Kavach control room";
-  document.querySelector("link[rel=icon]").href = "/kavach/marks/kavach.svg";
+  document.title = "Pehara control room";
   $("workspace").textContent = "Control room";
   $("directory").replaceChildren(directory(city?.id ?? "hyderabad", { wears, open: (id) => void travel(id) }));
-  wear($("top").querySelector(".brand"), "kavach");
   selected = ""; city = null;
 }
 // ---------- Start ----------
-$("top").prepend(brand());
 const watches = watchPanel({
   request, say, meters, setMeter, moving(value, key) {
     showMode(value > 0);
@@ -972,7 +968,7 @@ async function connect() {
   await selectDesk(saved.id, first);
 }
 
-await load({ tale: deskOf(first).tale.slice(0, 2).map((m) => [artwork, m]), ready: connect, text: "Opening the control room…", last: artwork, target: $("top").querySelector(".brand") });
+await load({ tale: deskOf(first).tale.slice(0, 2).map((m) => [artwork, m]), ready: connect, text: "Opening the control room…", last: artwork });
 if (data) void openMap();
 follow(async () => { const r = await fetch("/api/v1/seismograph", { cache: "no-store", signal: AbortSignal.timeout(9000) }); return r.ok ? r.json() : null; });
 // The desk keeps watch while its tab is in the background. Browsers slow this down to about once a minute there.

@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
-  <title>Kavach control room</title>
-  <link rel="icon" href="/kavach/marks/kavach.svg" type="image/svg+xml">
+  <title>Pehara control room</title>
+  <link rel="icon" href="/pehara/icon.svg" type="image/svg+xml">
   <link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/vendor/maplibre/maplibre-gl.css">
   <link rel="stylesheet" href="/city.css">
@@ -17,6 +17,10 @@
 <body data-role="admin" data-mode="monitor" data-schools="off" data-kavach="jal" data-view="loading">
   <div id="loader" role="status" data-kavach="jal"></div>
   <header id="top">
+    <picture class="brand">
+      <source media="(max-width: 500px)" srcset="/pehara/flag.svg">
+      <img src="/pehara/wordmark.svg" alt="Pehara">
+    </picture>
     <span id="workspace">Control room</span>
     <span id="link" role="status" hidden></span>
     <div class="end">

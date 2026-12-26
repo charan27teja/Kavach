@@ -1,7 +1,6 @@
-// The loading screen. One scene at a time bops in, and the shield and the name change with it.
-// Nothing new arrives before the old one is gone, so two pictures or two words never overlap.
+// Keep the desk logo steady as the hazard scenes change.
 import { h, s } from "./dom.js";
-import { brand, calm, ease, face, picture, wear } from "./command-art.js";
+import { calm, picture } from "./command-art.js";
 import { kavachs } from "./hazards.js";
 
 const STEP = 1050, OUT = 190;
@@ -11,7 +10,8 @@ const plate = h("i", { class: "plate" }), waves = [h("i", { class: "wave" }), h(
 const show = h("div", { class: "show", "aria-hidden": "true" }, plate, waves);
 const label = h("span", { class: "label" });
 const spinner = s("svg", { class: "spinner", viewBox: "0 0 40 40", "aria-hidden": "true" }, s("circle", { cx: 20, cy: 20, r: 16 }), s("circle", { class: "arc", cx: 20, cy: 20, r: 16, pathLength: 100 }));
-const name = brand();
+const headerBrand = document.querySelector("#top .brand");
+const name = headerBrand.cloneNode(true);
 // One background per Kavach. They cross-fade, which the graphics card does alone while the map starts up.
 const middle = h("div", { class: "middle" }, show, name, label, spinner);
 root.replaceChildren(h("div", { class: "backdrop" }, ["kavach", ...Object.keys(kavachs)].map((k) => h("div", { class: "haze", "data-kavach": k }))), middle);
@@ -39,25 +39,21 @@ function put(models) {
 }
 
 /** Plays `tale` ([Kavach, model] pairs) until `ready` settles, at least once through, then hands over to the page. */
-export async function load({ tale, ready, text, last, target, begin }) {
+export async function load({ tale, ready, text, last, changingCity = false }) {
   if (calm.matches) tale = [[last ?? tale[0][0], tale[0][1]]];
   root.hidden = false;
   root.className = "";
   label.textContent = text;
   show.querySelectorAll(".model").forEach((n) => n.remove());
-  const first = begin ?? name.dataset.key;
-  name.dataset.key = first;
-  name.querySelector("img").src = face(first);
-  name.querySelector(".prefix").replaceChildren(kavachs[first]?.prefix ?? "");
-  const fade = calm.matches ? null : (begin ? root : middle).animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: "ease-out" }).finished.catch(() => {});
-  const files = [...tale.flatMap(([k, m]) => [face(k), "/kavach/models/large/" + m + ".webp"]), face(last ?? first)];
-  await Promise.all([fade, ...[...new Set(files)].map((src) => Object.assign(new Image(), { src }).decode().catch(() => {}))]);
+  const fade = calm.matches ? null : (changingCity ? root : middle).animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: "ease-out" }).finished.catch(() => {});
+  const files = new Set(tale.map(([, model]) => model));
+  await Promise.all([fade, name.querySelector("img").decode().catch(() => {}),
+    ...[...files].map((model) => picture(model, true).decode().catch(() => {}))]);
   let done = false, wrong = null;
   Promise.resolve().then(ready).catch((error) => (wrong = error)).finally(() => (done = true));
   for (let i = 0; i < tale.length || !done; i++) {
     const [key, model] = tale[i % tale.length];
     root.dataset.kavach = key;
-    wear(name, key);
     if (!calm.matches || !i) put([model]);
     await wait(calm.matches ? 300 : STEP);
   }
@@ -67,15 +63,14 @@ export async function load({ tale, ready, text, last, target, begin }) {
     label.textContent = "The control room is not answering. Start it again, then reload this page.";
     return;
   }
-  if (last === "kavach" && !calm.matches) { // all three, side by side, under one shield
+  if (last === "kavach" && !calm.matches) {
     root.dataset.kavach = last;
-    wear(name, last);
     put(tale.map(([, m]) => m));
     await wait(980);
   }
   root.classList.add("full"); // the ring closes
   await wait(calm.matches ? 0 : 360);
-  await leave(target);
+  await leave(headerBrand);
 }
 /** The pictures fade, the name travels to its place in the header, and only then does the page appear behind it. */
 async function leave(target) {
