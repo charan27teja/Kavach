@@ -18,12 +18,13 @@ type Spot = { lat: number; lng: number; accuracy?: number };
 export type Incoming = {
   via: Via; id: string; from: string; to: string; text: string; at?: number; point?: Spot;
   media?: { kind: Media["kind"]; load(): Promise<Media> };
+  phone?: string; // a contact somebody shared, so that the desk can call back
   unsure?: boolean; // perhaps a private text: it only gets an answer if it turns out to be about a disaster
 };
 /** What a report still lacks, most important first. `again` means no incident was understood. */
 export type Need = "place" | "people" | "depth" | "landmark" | "again" | null;
-/** What to offer with a question: a button for the location, or a few answers to tap. */
-export type Ask = boolean | { pin?: boolean; keys?: string[][] };
+/** What to offer with a question: a button for the location, one for the own phone number, or a few answers to tap. */
+export type Ask = boolean | { pin?: boolean; keys?: string[][]; phone?: boolean };
 export type Sender = (to: string, text: string, ask: Ask, aloud: boolean, later?: boolean) => Promise<void>; // later: it belongs after the message before it
 
 export const readSchema = z.object({

@@ -172,7 +172,7 @@ export class Channels {
     const api = "https://api.telegram.org/bot" + token + "/";
     const call = async (method: string, body: object, ms?: number) => (await this.#json("Telegram", api + method, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }, ms)).result;
     this.#intake.connect("telegram", async (to, text, ask, aloud) => {
-      const rows = [...(pin(ask) ? [[{ text: "📍 Send my location", request_location: true }]] : []), ...(typeof ask === "object" && ask.keys ? ask.keys.map((row) => row.map((text) => ({ text }))) : [])];
+      const rows = [...(pin(ask) ? [[{ text: "📍 Send my location", request_location: true }]] : []), ...(typeof ask === "object" && ask.keys ? ask.keys.map((row) => row.map((text) => ({ text }))) : []), ...(typeof ask === "object" && ask.phone ? [[{ text: "📞 Share my phone number", request_contact: true }]] : [])];
       await call("sendMessage", { chat_id: to, text, reply_markup: rows.length ? { keyboard: rows, resize_keyboard: true, one_time_keyboard: true } : { remove_keyboard: true } });
       // Somebody who spoke gets an answer they can listen to. The words are already there if this fails.
       const sound = aloud && this.#speak ? await this.#speak(text).catch((error) => void console.error((error as Error).message)) : null;
@@ -206,7 +206,8 @@ export class Channels {
         if (spot) incoming.point = { lat: spot.latitude, lng: spot.longitude, ...(spot.horizontal_accuracy ? { accuracy: spot.horizontal_accuracy } : {}) };
         if (sound && (sound.file_size ?? 0) < MAX_MEDIA && sound.duration <= 180) incoming.media = { kind: "audio", load: load(sound.file_id, sound.mime_type ?? "audio/ogg", "audio") };
         else if (photo) incoming.media = { kind: "image", load: load(photo.file_id, "image/jpeg", "image") };
-        if (incoming.text || incoming.point || incoming.media) void this.#intake.receive(incoming);
+        if (m.contact?.phone_number) incoming.phone = String(m.contact.phone_number).slice(0, 24);
+        if (incoming.text || incoming.point || incoming.media || incoming.phone) void this.#intake.receive(incoming);
       }
     });
   }

@@ -201,3 +201,13 @@ html[data-pass] #operationsDoor {view-transition-name:door}
 ::view-transition-old(rail) {animation:rail-out .26s ease-in both}
 @keyframes rail-in {from{transform:translateX(-110%)}}
 @keyframes rail-out {to{transform:translateX(-110%)}}
+
+/* The number to call back on, first thing under the headcount. */
+.reach {display:grid;grid-template-columns:42px minmax(0,1fr) auto auto;align-items:center;gap:4px 10px;padding:11px 12px;border-radius:17px;background:#fff;box-shadow:var(--raise)}
+.reach>i {display:grid;place-items:center;width:42px;height:42px;border-radius:14px;color:var(--action);background:#def3ee}
+.reach>span {display:grid;gap:1px;min-width:0}
+.reach strong {font-size:17px;font-weight:690;letter-spacing:-.01em;color:var(--navy);font-variant-numeric:tabular-nums;white-space:nowrap}
+.reach small {font-size:12.5px;color:var(--muted)}
+.reach .link {min-height:40px;padding:0 6px;font-size:14px;font-weight:650;color:var(--action)}
+.reach .ring {display:grid;place-items:center;min-height:40px;padding:0 15px;border-radius:13px;font-size:14px;font-weight:660;color:#fff;text-decoration:none;white-space:nowrap;background:var(--ocean);box-shadow:inset 1px 2px 2px #8ff9d963,inset -1px -2px 4px #04463f66,0 3px 6px #005a5733}
+.reach .ring:hover {filter:brightness(1.1)}

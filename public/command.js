@@ -539,7 +539,7 @@ const quote = (i) => h("div", { class: "quote" }, h("i", {}, icon(i.resident?.re
     data.processing?.[i.id]?.status==="manual" && h("small", {}, "Original saved · Manual review"),
     !reads.of(i.id) && talk.english(i.id) && h("p", { class: "meaning" }, talk.english(i.id)),
     i.sos && h("small", {}, journey(i)),
-    i.resident?.phone && h("small", {}, "Contact · " + i.resident.phone),
+    i.resident?.phone && i.id !== selected && h("small", {}, "Phone · " + spaced(i.resident.phone)),
     i.post?.author && h("small", {}, i.post.url ? h("a", { href: i.post.url, target: "_blank", rel: "noopener noreferrer" }, "Open the post by @" + i.post.author + " on " + i.post.network) : (i.post.private ? "Direct message from @" : "Test post by @") + i.post.author),
     i.sos?.voice && h("small", {}, "Voice message · " + clock(i.sos.voice.at) + (i.sos.voice.way === "bluetooth" ? " · by Bluetooth" : " · by internet")),
     i.resident?.recording && button(i.sos ? "soft" : "link", "play", i.sos ? "Listen to the voice message" : "Listen to recording", async (event) => {
@@ -553,6 +553,15 @@ const quote = (i) => h("div", { class: "quote" }, h("i", {}, icon(i.resident?.re
         reader.readAsDataURL(await response.blob());
       } catch { target.disabled = false; say("Could not load the recording.", true); }
     })));
+const spaced = (n) => n.replace(/^\+91[ -]?(\d{5})[ -]?(\d{5})$/, "+91 $1 $2");
+/** The number of whoever reported it, so that the officer can call back and check. */
+function reach(i) {
+  const all = [i, ...witnesses(i)].filter((x) => x.resident?.phone), numbers = [...new Map(all.map((x) => [x.resident.phone, x])).values()];
+  return numbers.map((x) => h("div", { class: "reach" }, h("i", {}, icon("call", 20)),
+    h("span", {}, h("strong", {}, spaced(x.resident.phone)), h("small", {}, { sms: "Sent the text", telegram: "Given on Telegram", voice: "Called from this number", relay: "Sent the SOS" }[x.report.channel] ?? "Given with the report")),
+    h("button", { type: "button", class: "link", "data-k": "copy-" + x.id, onclick: () => navigator.clipboard.writeText(x.resident.phone).then(() => say("Number copied."), () => say("Could not copy the number.", true)) }, "Copy"),
+    h("a", { class: "ring", "data-k": "ring-" + x.id, href: "tel:" + x.resident.phone.replace(/[^+\d]/g, "") }, "Call back")));
+}
 function match(a, b) {
   const [parent, witness] = !point(a) && point(b) ? [b, a] : a.receivedAt <= b.receivedAt ? [a, b] : [b, a]; // Keep the report that has a location.
   return h("div", { class: "match" }, h("strong", {}, icon("merge", 18), "Are these the same people?"), quote(a.id === b.id ? a : b),
@@ -567,6 +576,7 @@ function casePage(id) {
     const i = chosen(), jobs = allRuns(i).map((job) => ({ job, u: data.units.find((x) => x.id === job.unitId) })).filter((x) => x.u), pair = twins(i)[0], { grade, facts: more } = known4(i);
     const moving = (job) => open(job) && !there(job) && !!trip.get(job.key), key = JSON.stringify([stamp(i), twins(i).map((x) => x.id), kin.late(i) ? 1 : 0, witnesses(i).length, jobs.map(({ job, u }) => [u.name, state(job), moving(job)]), data.processing?.[i.id], reads.key(i.id), [i, ...witnesses(i)].map((x) => talk.key(x.id))]);
     mount(body, key, () => [heading(i, back, tabs[tab][0]), crowd(i),
+      reach(i),
       point(i) && map && shell.ruler(point(i)),
       h("ol", { class: "track" }, steps.map(([name, sign], n) => h("li", { class: n < reached[i.status] ? "done" : n === reached[i.status] ? "now" : "" }, h("i", {}, icon(n < reached[i.status] ? "check" : n ? sign ?? kit[kindOf(i).crew].icon : sources[i.report.channel].icon, 16)), name))),
       jobs.map(({ job, u }) => h("div", { class: "row still" }, picture(kit[u.equipment].model), h("span", { class: "about" }, h("strong", {}, short(u)), h("small", {}, i.runs ? "Takes " + people(job.report.people) : job.status === "assigned" ? "Waiting for their answer" : !open(job) ? "Back at base" : there(job) ? "Bringing people out" : job.lastPosition ? "Position updated live" : "Getting ready")), moving(job) ? button("soft follow", "follow", "Follow", () => rideWith(u, job)) : h("span", { class: "tag " + (open(job) ? "busy" : "safe") }, open(job) ? state({ ...job, runs: undefined })[1] : job.rescued + " safe"))),

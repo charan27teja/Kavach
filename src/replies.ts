@@ -1,7 +1,7 @@
 // Every automatic reply, word for word. Gemini never writes to the public: a reply must not
 // promise a rescue that nobody has sent. A native speaker should check the Hindi and Telugu.
 export type Lang = "en" | "hi" | "te";
-export type Line = "hello" | "where" | "closer" | "got" | "many" | "pin" | "exact" | "added" | "person" | "unread" | "outside" | "sent" | "arrived" | "aboard" | "landed" | "closed" | "nocall" | "tips" | "kind" | "far" | "understood" | "standing" | "noted" | "exactly" | "unclear" | "count" | "spot" | "received" | "flooded" | "askAll" | "askPlace" | "askCount" | "joined" | "review" | "nature" | "cause" | "askNature" | "askCause" | "alert" | "update";
+export type Line = "phone" | "numbered" | "hello" | "where" | "closer" | "got" | "many" | "pin" | "exact" | "added" | "person" | "unread" | "outside" | "sent" | "arrived" | "aboard" | "landed" | "closed" | "nocall" | "tips" | "kind" | "far" | "understood" | "standing" | "noted" | "exactly" | "unclear" | "count" | "spot" | "received" | "flooded" | "askAll" | "askPlace" | "askCount" | "joined" | "review" | "nature" | "cause" | "askNature" | "askCause" | "alert" | "update";
 
 const lines: Record<Line, Record<Lang, string>> = {
   hello: {
@@ -23,6 +23,17 @@ const lines: Record<Line, Record<Lang, string>> = {
     en: "Your report is on the rescue map: {place}. The desk will review it.",
     hi: "आपकी रिपोर्ट रेस्क्यू मैप पर है: {place}। कंट्रोल रूम इसे देखेगा।",
     te: "మీ రిపోర్ట్ రెస్క్యూ మ్యాప్‌లో ఉంది: {place}. కంట్రోల్ రూమ్ దీన్ని చూస్తుంది.",
+  },
+  // An officer calls back to check. Nobody has to give a number to get help.
+  phone: {
+    en: "Which phone number can a rescue officer call you on? Tap the button below, or type the number.",
+    hi: "अधिकारी आपको किस नंबर पर फ़ोन कर सकते हैं? नीचे का बटन दबाएँ या नंबर लिखें।",
+    te: "అధికారి మీకు ఏ నంబర్‌కు ఫోన్ చేయవచ్చు? కింది బటన్ నొక్కండి లేదా నంబర్ టైప్ చేయండి.",
+  },
+  numbered: {
+    en: "Thank you. The rescue desk can call you on {place}. Keep this phone on.",
+    hi: "धन्यवाद। रेस्क्यू डेस्क आपको {place} पर फ़ोन कर सकता है। अपना फ़ोन चालू रखें।",
+    te: "ధన్యవాదాలు. రెస్క్యూ డెస్క్ మీకు {place} నంబర్‌కు ఫోన్ చేయవచ్చు. మీ ఫోన్ ఆన్‌లో ఉంచండి.",
   },
   many: { en: "How many people need help?", hi: "कितने लोगों को मदद चाहिए?", te: "ఎంత మందికి సహాయం కావాలి?" },
   pin: {
