@@ -10,7 +10,7 @@ import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { createLiveGateway, hedged } from "./ai/gateway.ts";
-import { listener } from "./ai/listener.ts";
+import { backupReader, listener } from "./ai/listener.ts";
 import type { LineIn } from "./channels.ts";
 import { loadCity } from "./city.ts";
 import { operations } from "./operations.ts";
@@ -45,7 +45,7 @@ const places = file("places.json"), written = file("practice.json").cities;
 const ask = z.strictObject({ crew: z.string().max(100).optional() });
 const fill = z.strictObject({ city: region.refine((id) => cityOf(id), "There is no desk for this city."), pehara: z.enum(["cyclone", "landslide", ...shields]), next: z.boolean().optional() });
 
-export function pehara(options: { file: string; key: string; practiceReaders?: PracticeReaders; hear?: Parameters<typeof messages>[1]["hear"]; everywhere?: boolean; environment?: ReturnType<typeof environmentMonitor>; storms?: ReturnType<typeof cycloneMonitor>; clock?: () => number }) {
+export function pehara(options: { file: string; key: string; practiceReaders?: PracticeReaders; hear?: Parameters<typeof messages>[1]["hear"]; backup?: Parameters<typeof messages>[1]["backup"]; everywhere?: boolean; environment?: ReturnType<typeof environmentMonitor>; storms?: ReturnType<typeof cycloneMonitor>; clock?: () => number }) {
   mkdirSync(dirname(options.file), { recursive: true });
   if (!existsSync(options.key)) writeFileSync(options.key, randomBytes(32).toString("hex"), { mode: 0o600 });
   const key = readFileSync(options.key, "utf8").trim();
@@ -150,7 +150,7 @@ export function pehara(options: { file: string; key: string; practiceReaders?: P
     ...(options.everywhere ? {} : { served: { ids: ["hyderabad"], km: loadCity().radiusKm } }), // the other cities are future scope
     cities, home: cityOf(process.env.MESSAGE_CITY?.trim() || "hyderabad")?.id ?? "hyderabad", usual: (id) => peharas[cityOf(id).pehara].hazard,
     find: (id, place, area) => finder(id).find(place, area), mention: (id, text) => finder(id).mention(text), beside: (id, point) => finder(id).beside(point),
-    sos, readers: options.practiceReaders, hear: options.hear, clock: options.clock, again: desk.locals.reading.retry, lines: () => app.locals.lines?.list() ?? [],
+    sos, readers: options.practiceReaders, hear: options.hear, backup: options.backup, clock: options.clock, ring: () => app.locals.lines.ring(), again: desk.locals.reading.retry, lines: () => app.locals.lines?.list() ?? [],
   });
   desk.locals.command.use("/messages", inbox.router);
   // Which reports are about the same people, across languages and channels.
@@ -239,7 +239,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const storms = cycloneMonitor();
   let readers: PracticeReaders | undefined;
   try { readers = practiceReaders(process.env); } catch (error) { console.warn("Reports wait for an officer, no model reads them. " + (error as Error).message); }
-  const app = pehara({ environment, storms, practiceReaders: readers, hear: listener(process.env), everywhere: process.env.PEHARA_CITIES?.trim() === "all", file: "var/pehara-exercise.sqlite", key });
+  const app = pehara({ environment, storms, practiceReaders: readers, hear: listener(process.env), backup: backupReader(process.env), everywhere: process.env.PEHARA_CITIES?.trim() === "all", file: "var/pehara-exercise.sqlite", key });
   app.listen(port, "127.0.0.1", (error?: Error) => { // Express also calls this when the port cannot be opened
       if (error) {
         console.error((error as NodeJS.ErrnoException).code === "EADDRINUSE" ? "Port " + port + " is in use. Close the other copy of Pehara first, or set PORT." : error.message);

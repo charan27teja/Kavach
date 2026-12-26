@@ -6,6 +6,7 @@ import express from "express";
 import { z } from "zod";
 import { haversineKm } from "./geo.ts";
 import { VIAS, type Ask, type Incoming, type Need, type Sender, type Via } from "./intake.ts";
+import type { Facts as ModelFacts } from "./ai/text-model.ts";
 import { practiceReport } from "./practice-report.ts";
 import { say, type Lang, type Line } from "./replies.ts";
 import type { PracticeReaders } from "./report-queue.ts";
@@ -27,6 +28,8 @@ export type MessageOptions = {
   mention?(city: string, text: string): Place | null;
   beside?(city: string, point: Point): string;
   readers?: PracticeReaders;
+  /** Reads a text when our own model is off. Never used for a text that may be private. */
+  backup?: ((text: string) => Promise<ModelFacts>) | null;
   /** Writes down a voice note or says what a photo shows. Without it an officer has to listen. */
   hear?: ((media: Media) => Promise<Heard>) | null;
   /** An SOS that the Pehara app sent as a text message, and its news in words the app understands. */
@@ -34,6 +37,7 @@ export type MessageOptions = {
   /** Reads a report again after the sender added something. */
   again?(incident: string, revision: number): unknown;
   lines?(): object[];
+  ring?(): Promise<void>;
   clock?: () => number;
 };
 type Facts = { about: "rescue" | "safe" | "question" | "other"; people: number | null; place: string; priority: ReportInput["priority"]; language: string; english: string; hazard: Hazard | null; depth: NonNullable<ReportInput["depth"]>; by: "model" | "rules" };
@@ -87,11 +91,18 @@ const answers = (text: string) => text.replace(/\(Asked: [^)]*\)\s*/g, "");
 const script = (text: string): Lang => /[\u0C00-\u0C7F]/.test(text) ? "te" : /[\u0900-\u097F\u0600-\u06FF]/.test(text) ? "hi" : "en";
 const langOf = (language: string, text: string): Lang => /telugu/i.test(language) ? "te" : /hindi|urdu/i.test(language) ? "hi" : script(text);
 
+const HELP = /\b(help|rescue|stuck|trapped|stranded|sos|bacha+o|madad|phas\w*|sahaa?yam|kaa?paa?d\w*)\b|बचाओ|मदद|फंस|फँस|సహాయం|కాపాడ|చిక్కు|مدد|بچاؤ/i;
+const HURT = /\b(emergency|ambulance|injur\w*|bleed\w*|unconscious|danger|khatra|pramaa?dam|insulin|oxygen)\b|खतरा|घायल|ప్రమాదం|గాయ/i;
+/** Whether a text shows any sign of danger. Everything else on that phone is private. */
+export const urgent = (text: string) => HELP.test(text) || HURT.test(text) || !!hazardOf(text);
+const asksStatus = /\b(where|when|status|how long|coming|come|reach\w*|sent|kab|kaha+n?|eppudu|ekkada|vastun\w*|vachchara|vastara)\b|कब|कहाँ|कहां|आ रह|ఎప్పుడు|ఎక్కడ|వస్తు|వచ్చా/i;
+const asksAdvice = /\b(what (should|do|can) (i|we)|what to do|kya kare\w*|kya karna|em cheyali|emi cheyali|safe)\b|क्या करें|क्या करना|ఏం చేయాలి|ఏమి చేయాలి/i;
+
 /** Only what is certain, for when no model answers. The report then waits for an officer. */
 function byRules(all: string): Facts {
   const text = answers(all);
   const n = text.match(/(\d{1,4})\s*(?:of us|people|persons?|members?|ppl|log\b|mandi|మంది|लोग)/i), hazard = hazardOf(text), depth = depthOf(text);
-  const help = !!n || /\b(help|rescue|stuck|trapped|stranded|sos|bacha+o|madad|phas\w*|sahaa?yam|kaa?paa?d\w*)\b|बचाओ|मदद|फंस|फँस|సహాయం|కాపాడ|చిక్కు|مدد|بچاؤ/i.test(text);
+  const help = !!n || (HELP.test(text) && !/\b(no|not|never|without|don'?t)\b.{0,15}\b(help|rescue)/i.test(text));
   return { about: help ? "rescue" : hazard ? "other" : "question", people: n ? Number(n[1]) || null : null, place: "", priority: depth === "chest" ? "critical" : help ? "urgent" : "standard",
     language: "", english: "", hazard, depth, by: "rules" };
 }
@@ -112,6 +123,8 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
     CREATE INDEX IF NOT EXISTS message_order ON message_log(incident);
     DELETE FROM message_log WHERE incident IS NULL AND at < ${Math.floor(now()) - 7 * 86400_000};
   `));
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('message_log') WHERE name='english'").get()) db.exec("ALTER TABLE message_log ADD COLUMN english TEXT");
+  db.exec("UPDATE message_log SET who='pehara' WHERE who='kavach'"); // old name
 
   // ---------- What is remembered ----------
   const thread = (key: string) => db.prepare("SELECT * FROM message_threads WHERE key=?").get(key) as Thread | undefined;
@@ -139,16 +152,20 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
   }
 
   // ---------- Reading ----------
-  async function read(text: string): Promise<Facts> {
+  /** `secret`: perhaps a private text, so nobody but our own model may see it. */
+  async function read(text: string, secret = false): Promise<Facts> {
+    const own = answers(text), full = (f: { about: Facts["about"]; people: number | null; place: string | null; priority: Facts["priority"]; language: string; english: string }): Facts =>
+      ({ ...f, people: f.people || null, place: f.place ?? "", hazard: hazardOf(f.english) ?? hazardOf(own), depth: depthOf(f.english + "\n" + own), by: "model" });
     const model = o.readers?.local, allowed = model && (model.location === "device" || o.readers?.canShare?.("", 0, false, "local") === true);
-    if (allowed) try {
+    if (allowed && (!model.ready || await model.ready())) try {
       const id = randomUUID(), stop = AbortSignal.timeout(READ_MS);
       const r = await model.read({ id, revision: 1, report: { clientReportId: id, region: o.home, hazard: "other", channel: "sms", details: text.slice(0, 1000), priority: "standard", people: null } }, stop);
-      if (r !== "complex") {
-        const place = r.place ?? "", own = answers(text);
-        return { about: r.about, people: r.people, place, priority: r.priority, language: r.language, english: r.english, hazard: hazardOf(r.english) ?? hazardOf(own), depth: depthOf(r.english + "\n" + own), by: "model" };
-      }
-    } catch { console.warn("Messages: the text model did not answer, so plain rules read this one."); }
+      if (r !== "complex") return full(r);
+    } catch { console.warn("Messages: the text model did not answer."); }
+    if (o.backup && !secret) try {
+      let late: NodeJS.Timeout | undefined;
+      return full(await Promise.race([o.backup(text.slice(0, 1000)), new Promise<never>((_, no) => { late = setTimeout(() => no(Error("late")), READ_MS); })]).finally(() => clearTimeout(late)));
+    } catch (error) { console.warn("Messages: the backup reader did not answer. " + (error as Error).message.slice(0, 120)); }
     return byRules(text);
   }
   const here = o.served ? o.cities.filter((c) => o.served!.ids.includes(c.id)) : o.cities, reach = o.served?.km ?? NEAR_KM;
@@ -239,22 +256,38 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
     log({ id: randomUUID(), thread: t.key, via: t.via, incident, at: now(), who, kind: "text", text });
     return out(t.chat, text, ask, !!t.aloud && who === "pehara", later).then(() => true, (error) => { console.error("A " + VIAS[t.via] + " answer was not sent: " + (error as Error).message.slice(0, 160)); return false; });
   }
-  const tell = (key: string, line: Line, facts: { place?: string; crew?: string; then?: Line; bare?: boolean } = {}, ask: Ask = false, later = false, incident?: string) => {
-    const t = thread(key)!, text = say(line, t.lang, { ...facts, demo: true });
+  const tell = (key: string, line: Line, facts: { place?: string; crew?: string; then?: Line; bare?: boolean; heard?: string } = {}, ask: Ask = false, later = false, incident?: string) => {
+    const t = thread(key)!, said = say(line, t.lang, { ...facts, demo: true }), text = said && (facts.heard ? say("understood", t.lang, { place: facts.heard, bare: true }) + "\n\n" : "") + said;
+    // Somebody who writes "ok" three times does not need the same sentence three times.
+    const last = db.prepare("SELECT text,at,who FROM message_log WHERE thread=? AND who<>'resident' ORDER BY rowid DESC LIMIT 1").get(key);
+    if (last && last.who === "pehara" && last.text === text && now() - Number(last.at) < WINDOW_MS) return Promise.resolve(false);
     return text ? send(t, text, ask, "pehara", later, incident ?? t.incident) : Promise.resolve(false);
   };
   const counting = [["1", "2", "3", "4"], ["5", "6", "8", "10"]];
   const kinds: Record<Lang, string[][]> = { en: [["Flood", "Fire"], ["Earthquake", "Landslide", "Cyclone"]], hi: [["बाढ़", "आग"], ["भूकंप", "भूस्खलन", "चक्रवात"]], te: [["వరద", "మంటలు"], ["భూకంపం", "కొండచరియలు", "తుఫాను"]] };
-  /** Says what the desk has now and asks for the one thing it needs most. */
-  function reply(key: string, i: Incident, first: boolean, exact = false) {
-    const t = thread(key)!, info = known(i.id)!, r = i.report, place = r.landmark ?? "", bare = !first, lead: Line = first ? "got" : exact ? "exact" : "added", ask = (asked: string | null) => set(key, { asked });
-    if (i.unitId) return tell(key, "added", { bare: true });
-    if (!r.point) { ask("place"); return tell(key, "where", { bare }, { pin: true }); }
-    if (info.guess) { ask("hazard"); return tell(key, lead, { place, bare, then: "kind" }, { keys: kinds[t.lang] }); }
-    if (info.radius > 300 && !info.hinted) { mark(i.id, { hinted: 1 }); ask(r.people === null ? "people" : "place"); return tell(key, "closer", { place, bare, ...(r.people === null ? { then: "many" as const } : {}) }, { pin: true, ...(r.people === null ? { keys: counting } : {}) }); }
-    if (r.people === null) { ask("people"); return tell(key, lead, { place, bare, then: "many" }, { keys: counting }); }
+  const count: Record<Lang, (n: number) => string> = { en: (n) => n + (n === 1 ? " person" : " people"), hi: (n) => n + " लोग", te: (n) => n === 1 ? "1 వ్యక్తి" : n + " మంది" };
+  const danger: Record<Lang, Partial<Record<Hazard, string>>> = { en: { flood: "flood", fire: "fire", earthquake: "earthquake", landslide: "landslide", cyclone: "cyclone" }, hi: { flood: "बाढ़", fire: "आग", earthquake: "भूकंप", landslide: "भूस्खलन", cyclone: "चक्रवात" }, te: { flood: "వరద", fire: "మంటలు", earthquake: "భూకంపం", landslide: "కొండచరియలు", cyclone: "తుఫాను" } };
+  const water: Record<Lang, Record<string, string>> = { en: { ankle: "water to the ankles", knee: "water to the knees", waist: "water to the waist", chest: "water to the chest" }, hi: { ankle: "पानी टखनों तक", knee: "पानी घुटनों तक", waist: "पानी कमर तक", chest: "पानी छाती तक" }, te: { ankle: "నీరు చీలమండ వరకు", knee: "నీరు మోకాళ్ల వరకు", waist: "నీరు నడుము వరకు", chest: "నీరు ఛాతీ వరకు" } };
+  /** What the desk has understood, put together from the facts. No model writes to the public, so it can never promise a crew. */
+  function heardOf(i: Incident, lang: Lang): string {
+    const r = i.report;
+    return [r.people && count[lang](r.people), !known(i.id)?.guess && danger[lang][r.hazard], r.hazard === "flood" && water[lang][r.depth ?? ""], r.landmark].filter(Boolean).join(", ");
+  }
+  /** How things stand, for somebody who asks where the crew is. */
+  function standing(key: string, i: Incident) {
+    const crew = (i.unitId && (store.crew(i.unitId) as { name?: string } | undefined)?.name) || "A crew", there = i.lastPosition && i.verifiedPoint && haversineKm(i.lastPosition.point, i.verifiedPoint) < 0.03;
+    return i.status === "accepted" || i.status === "in_progress" ? tell(key, there ? "arrived" : "sent", { crew }) : tell(key, "standing");
+  }
+  /** Says what the desk has now and asks for the one thing it needs most. `before` is what it had understood until now. */
+  function reply(key: string, i: Incident, first: boolean, exact = false, before = "") {
+    const t = thread(key)!, info = known(i.id)!, r = i.report, place = r.landmark ?? "", now = heardOf(i, t.lang), heard = now !== before ? now : "", bare = !first, lead: Line = first ? "got" : exact ? "exact" : "added", ask = (asked: string | null) => set(key, { asked });
+    if (i.unitId) return tell(key, "added", { bare: true, heard });
+    if (!r.point) { ask("place"); return tell(key, "where", { bare, heard }, { pin: true }); }
+    if (info.guess) { ask("hazard"); return tell(key, lead, { place, bare, heard, then: "kind" }, { keys: kinds[t.lang] }); }
+    if (info.radius > 300 && !info.hinted) { mark(i.id, { hinted: 1 }); ask(r.people === null ? "people" : "place"); return tell(key, "closer", { place, bare, heard, ...(r.people === null ? { then: "many" as const } : {}) }, { pin: true, ...(r.people === null ? { keys: counting } : {}) }); }
+    if (r.people === null) { ask("people"); return tell(key, lead, { place, bare, heard, then: "many" }, { keys: counting }); }
     ask(null);
-    return tell(key, lead, { place, bare });
+    return tell(key, lead, { place, bare, heard });
   }
 
   const elsewhereInIndia = (key: string) => tell(key, here.length === 1 && here[0].id === "hyderabad" ? "outside" : "far");
@@ -286,8 +319,8 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
     };
     let early: Facts | null = null;
     if (m.unsure) { // Perhaps a private text. It is kept only once it turns out to be a call for help.
-      early = byRules(own);
-      if (early.about !== "rescue" && !early.hazard) return console.log("A text was not about a disaster, so it was dropped");
+      early = await read(own, true);
+      if (early.about !== "rescue" || (early.by === "rules" && !early.hazard)) return console.log("A text was not a call for help, so it was dropped");
     }
     if (!keep()) return; // delivered twice
     if (before && at - before.at > TALK_MS) set(key, { incident: null, asked: null, pin: null });
@@ -322,11 +355,19 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
     const asked = thread(key)!.asked;
     if (open && !clip) {
       const n = asked === "people" || /^\W*\d{1,4}\W*$/.test(words) ? headcount(words) : null, kind = asked === "hazard" && words.length < 40 ? hazardOf(words) : null;
-      if (n) return void await reply(key, add(open, words, { people: n }), false);
-      if (kind) return void await reply(key, add(open, words, { hazard: kind, priority: (await read(open.report.details + "\n" + words)).priority }), false);
+      const had = heardOf(open, thread(key)!.lang);
+      if (n) return void await reply(key, add(open, words, { people: n }), false, false, had);
+      if (kind) return void await reply(key, add(open, words, { hazard: kind, priority: (await read(open.report.details + "\n" + words)).priority }), false, false, had);
     }
     const [alone, whole] = await Promise.all([early ?? read(words), open ? read(open.report.details + "\n" + words) : null]);
     if (words.replace(/[^\p{L}]/gu, "").length > 5) set(key, { lang: langOf(alone.language, words) }); // a word or a number says nothing about the language
+    if (alone.english && !/^english$/i.test(alone.language)) db.prepare("UPDATE message_log SET english=? WHERE id=?").run(alone.english.slice(0, 600), id);
+    const had = open ? heardOf(open, thread(key)!.lang) : "", empty = !alone.people && !alone.place && !alone.hazard && alone.depth === "unknown" && !m.point && !clip;
+    if (open && alone.about !== "rescue" && alone.about !== "safe" && (empty || alone.about === "question")) {
+      // "What should we do?", "where is the boat?" or "ok, thanks" change nothing in the report.
+      if (asksAdvice.test(words) && open.report.hazard === "flood") return void await tell(key, "tips");
+      if (asksStatus.test(words) || (empty && alone.by === "model")) return void await standing(key, open);
+    }
     const pinned = JSON.parse(thread(key)!.pin ?? "null") as { point: Point; at: number } | null, exact = m.point ? { lat: m.point.lat, lng: m.point.lng } : pinned && at - pinned.at < TALK_MS ? pinned.point : null;
     if (exact ? !cityAt(exact) : alone.about === "rescue" && away(alone)) { // no desk there, but a call for help is never dropped
       if (alone.about === "rescue") db.prepare("UPDATE message_log SET waits=1, incident=NULL WHERE id=?").run(id);
@@ -335,13 +376,15 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
     if (open && whole && !elsewhere(open, alone, words)) {
       // "My mother needs insulin" is one more fact about "we", not a headcount of one. So the number comes from the whole talk.
       const facts: Partial<Facts> = { people: whole.by === "model" ? whole.people : alone.people, place: alone.place || whole.place, priority: rank[whole.priority] > rank[alone.priority] ? whole.priority : alone.priority, hazard: alone.hazard ?? whole.hazard, depth: alone.depth !== "unknown" ? alone.depth : whole.depth, by: alone.by, english: "" };
-      return void await reply(key, add(open, words, alone.about === "safe" ? { priority: alone.priority } : facts, exact), false); // an all-clear never closes a report by itself
+      return void await reply(key, add(open, words, alone.about === "safe" ? { priority: alone.priority } : facts, exact), false, !!exact, had); // an all-clear never closes a report by itself
     }
     const report = alone.about === "rescue" || (alone.about === "other" && alone.hazard && (alone.place || exact || alone.by === "rules"));
     if (!report) {
       const person = alone.about !== "other"; // a question, or somebody who says they are safe
       if (person) db.prepare("UPDATE message_log SET waits=1 WHERE id=?").run(id);
-      return void await tell(key, person ? "person" : "hello");
+      await tell(key, person ? "person" : "hello");
+      if (person && asksAdvice.test(words) && alone.hazard === "flood") await tell(key, "tips", {}, false, true);
+      return;
     }
     set(key, { incident: null, asked: null });
     const made = create(thread(key)!, id, words, alone, exact, clip);
@@ -382,11 +425,16 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
 
   // ---------- For the officer ----------
   const router = express.Router(); // mounted behind the officer check of the desk
-  const shown = (r: Record<string, unknown>) => ({ id: r.id, via: r.via, at: new Date(Number(r.at)).toISOString(), who: r.who, kind: r.kind, text: r.text });
+  const shown = (r: Record<string, unknown>) => ({ id: r.id, via: r.via, at: new Date(Number(r.at)).toISOString(), who: r.who, kind: r.kind, text: r.text, ...(r.english ? { english: r.english } : {}) });
   router.get("/", (_req, res) => {
     const talks: Record<string, object[]> = {};
     for (const r of db.prepare("SELECT * FROM message_log WHERE incident IS NOT NULL ORDER BY rowid").all()) (talks[String(r.incident)] ??= []).push(shown(r));
     res.set("Cache-Control", "no-store").json({ exercise: true, lines: o.lines?.() ?? [], talks, waiting: db.prepare("SELECT * FROM message_log WHERE waits=1 ORDER BY at DESC LIMIT 20").all().map(shown) });
+  });
+  router.post("/ring", async (_req, res) => {
+    if (!o.ring) return res.status(409).json({ error: "Calls are not set up." });
+    try { await o.ring(); res.json({ ok: true }); }
+    catch (error) { res.status(409).json({ error: (error as Error).message.replace(/\+?\d{8,}/g, "…").slice(0, 200) }); }
   });
   const answer = z.strictObject({ to: z.string().min(1).max(64), text: z.string().trim().min(1).max(500) });
   router.post("/", async (req, res) => {

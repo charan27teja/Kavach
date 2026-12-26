@@ -356,6 +356,7 @@ const head = () => s("svg", { viewBox: "0 0 24 34", fill: "currentColor" }, s("c
 const quote = (i) => h("div", { class: "quote" }, h("i", {}, icon(i.resident?.recording ? "microphone" : sources[i.report.channel].icon, 21)),
   h("div", {}, h("span", { class: "line" }, h("strong", {}, i.resident?.recording ? "Voice report" : sources[i.report.channel].label), h("time", {}, clock(i.receivedAt))),
     h("q", {}, talk.first(i.id) ?? i.report.details),
+    !reads.of(i.id) && talk.english(i.id) && h("p", { class: "meaning" }, talk.english(i.id)),
     i.sos && h("small", {}, journey(i)),
     i.resident?.phone && h("small", {}, "Contact · " + i.resident.phone),
     i.resident?.recording && button("link", "play", "Listen to recording", async (event) => {

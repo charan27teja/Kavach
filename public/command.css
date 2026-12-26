@@ -298,6 +298,8 @@ body:not([data-view=desk]) #stage{pointer-events:none}
 .talk li:is(.pehara,.officer){justify-self:end;justify-items:end}
 .talk li.pehara :is(p,details){border-radius:16px 5px 16px 16px;background:var(--tint);color:var(--deep)}
 .talk li.officer p{border-radius:16px 5px 16px 16px;background:var(--hue);color:#fff}
+.talk li p i{display:block;margin-top:5px;font-style:normal;color:var(--muted);font-size:13.5px}
+.quote .meaning{margin:6px 0 0;color:var(--muted);font-size:14px;line-height:1.4}
 .write{display:grid;grid-template-columns:minmax(0,1fr) 46px;gap:8px}
 .write input{min-width:0;height:46px;padding:0 16px;border:1px solid var(--line);border-radius:14px;background:#fff;font:inherit;font-size:15px;color:var(--ink)}
 .write .send{display:grid;place-items:center;height:46px;border-radius:14px;background:var(--hue);color:#fff}

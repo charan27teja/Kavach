@@ -7,8 +7,8 @@ import { z } from "zod";
 import type { PracticeReaders } from "../report-queue.ts";
 import { reading } from "../shared/intelligence.ts";
 
-const { system } = z.object({ system: z.string().min(1) }).parse(JSON.parse(readFileSync(new URL("../../models/gemma/messages.json", import.meta.url), "utf8")));
-const facts = z.object({
+export const { system } = z.object({ system: z.string().min(1) }).parse(JSON.parse(readFileSync(new URL("../../models/gemma/messages.json", import.meta.url), "utf8")));
+export const facts = z.object({
   about: reading.shape.about, people: z.int().nonnegative().nullable(), place: z.string().nullable(),
   priority: reading.shape.priority, language: z.string().trim().min(1).max(60), english: z.string().trim().min(1).max(1000),
 });

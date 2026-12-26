@@ -66,10 +66,12 @@ export class Channels {
   #demo: boolean;
   #phone?: LineIn;
   #commands?: { command: string; description: string }[];
+  #meant?: (text: string, from: string) => { text: string; sure: boolean } | null;
   #rang = new Map<string, number>();
   #again = 8000;
 
-  constructor(env: Env, intake: Inbox, get: Get = fetch, speak: Speak | null = null, about: { demo: boolean; again?: number; phone?: LineIn; commands?: { command: string; description: string }[] } = { demo: true }) {
+  constructor(env: Env, intake: Inbox, get: Get = fetch, speak: Speak | null = null, about: { demo: boolean; again?: number; phone?: LineIn; commands?: { command: string; description: string }[]; meant?: (text: string, from: string) => { text: string; sure: boolean } | null } = { demo: true }) {
+    this.#meant = about.meant;
     this.#phone = about.phone;
     this.#commands = about.commands;
     this.#again = about.again ?? this.#again;
@@ -325,7 +327,7 @@ export class Channels {
       }
       if (own && from.endsWith(own)) return drop("sent by this phone itself"); // or our own reply would come back as a new message
       if (/\b(otp|one[- ]time|verification code|passcode)\b/i.test(m.data.payload.message)) return drop("a login code");
-      const body = m.data.payload.message.trim(), known = this.#intake.talking?.("sms", from), said = known || sosInSms.test(body) ? { text: body, sure: true } : meant(body, word);
+      const body = m.data.payload.message.trim(), known = this.#intake.talking?.("sms", from), said = known || sosInSms.test(body) ? { text: body, sure: true } : this.#meant ? this.#meant(body, from) : meant(body, word);
       if (!said) return drop("no sign of water, danger or people in need");
       const at = Date.parse(m.data.payload.receivedAt ?? "");
       void this.#intake.receive({ via: "sms", id: m.data.payload.messageId, from, to: from, text: said.text, ...(said.sure ? {} : { unsure: true }), ...(at ? { at } : {}) });

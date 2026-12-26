@@ -37,6 +37,10 @@ export function talks({ request, changed, say }) {
     catch (error) { say(error.message, true); }
     finally { busy = ""; last = ""; await sync(); changed(); }
   }
+  /** The desk rings the demo phone. Whoever answers talks, and the call becomes a report. */
+  async function ring() {
+    try { await request("command/messages/ring", {}); say("Ringing the demo phone."); } catch (error) { say(error.message, true); }
+  }
   const write = (to, label) => h("form", { class: "write", onsubmit: (e) => { e.preventDefault(); void send(to); } },
     h("input", { type: "text", maxlength: 500, "data-k": "write-" + to, value: drafts.get(to) ?? "", placeholder: label, "aria-label": label, autocomplete: "off", oninput: (e) => drafts.set(to, e.target.value) }),
     h("button", { type: "submit", class: "send", "data-k": "send-" + to, "aria-label": "Send", disabled: busy === to }, icon("send", 19)));
@@ -45,6 +49,8 @@ export function talks({ request, changed, say }) {
     clear() { lines = []; all = {}; waiting = []; last = ""; drafts.clear(); },
     has: (id) => !!all[id],
     first: (id) => all[id]?.[0]?.text ?? null,
+    /** What the first message says in English, when it was written in another language. */
+    english: (id) => all[id]?.[0]?.english ?? null,
     /** Changes whenever something here would look different. */
     key: (id) => JSON.stringify(id ? [all[id]?.length, busy === id] : [lines.map(({ qr, ...l }) => l), open, waiting.map((w) => w.id), busy]),
     /** Everything after the first message, because that one already stands above. */
@@ -52,7 +58,7 @@ export function talks({ request, changed, say }) {
       const list = all[id];
       if (!list) return null;
       return h("section", { class: "talk" },
-        h("ol", {}, list.slice(1).map((m) => h("li", { class: m.who }, m.kind === "pin" ? h("p", { class: "pinned" }, icon("pin", 16), "Location") : m.who === "pehara" ? automatic(m.text) : h("p", {}, m.text), h("small", {}, (m.who === "pehara" ? "Automatic · " : m.who === "officer" ? "Officer · " : "") + time(m.at))))),
+        h("ol", {}, list.slice(1).map((m) => h("li", { class: m.who }, m.kind === "pin" ? h("p", { class: "pinned" }, icon("pin", 16), "Location") : m.who === "pehara" ? automatic(m.text) : h("p", {}, m.text, m.english && h("i", {}, m.english)), h("small", {}, (m.who === "pehara" ? "Automatic · " : m.who === "officer" ? "Officer · " : "") + time(m.at))))),
         list[0].via === "call" ? null : write(id, "Write to them"));
     },
     /** How people reach this desk. A line with a code opens it, large enough to scan from a few steps away. */
@@ -60,7 +66,7 @@ export function talks({ request, changed, say }) {
       // A line without its keys is no use to an officer. `npm run connect` names it.
       const ready = lines.filter((l) => l.state !== "off"), chosen = ready.find((l) => l.id === open && l.qr);
       return ready.length > 0 && h("div", { class: "lines" },
-        h("div", { class: "row-of-lines", role: "group", "aria-label": "How people reach the desk" }, ready.map((l) => h("button", { type: "button", class: "line-in " + l.state, "data-k": "line-" + l.id, disabled: !l.qr, "aria-expanded": l.qr ? String(chosen === l) : null, title: l.note || words[l.state], onclick: () => { open = open === l.id ? "" : l.id; changed(); } },
+        h("div", { class: "row-of-lines", role: "group", "aria-label": "How people reach the desk" }, ready.map((l) => h("button", { type: "button", class: "line-in " + l.state, "data-k": "line-" + l.id, disabled: !l.qr && !(l.ring && l.state === "on"), "aria-expanded": l.qr ? String(chosen === l) : null, title: l.note || words[l.state], onclick: () => { if (l.ring) return void ring(); open = open === l.id ? "" : l.id; changed(); } },
           h("i", {}, icon(signs[l.id] ?? "sms", 19)), h("span", {}, h("strong", {}, l.name), h("small", {}, l.state === "on" ? l.address ?? words.on : words[l.state])), h("b", { "aria-hidden": "true" })))),
         chosen && h("figure", { class: "code" }, h("img", { src: chosen.qr, alt: "Code that opens " + chosen.name, width: 190, height: 190 }), h("figcaption", {}, h("strong", {}, "Scan to write to Pehara"), h("span", {}, chosen.address))));
     },
