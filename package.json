@@ -10,6 +10,7 @@
     "command": "node src/command.ts",
     "team": "node integration/team.ts",
     "pehara": "node --env-file-if-exists=.env src/pehara.ts",
+    "desktop": "node desktop/install.mjs",
     "connect": "node scripts/connect.mjs",
     "phone": "node --env-file-if-exists=.env src/pehara.ts --phone",
     "phone:voice": "node --env-file-if-exists=.env scripts/phone-voice.ts",
