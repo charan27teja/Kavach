@@ -260,3 +260,14 @@ OpenStreetMap, (c) OpenStreetMap contributors, ODbL 1.0. No photograph is part o
 Chowmahalla Palace, the High Court, the Osmania General Hospital and the Moazzam Jahi Market were measured on World
 Imagery, (c) Esri, Maxar, Earthstar Geographics and the GIS User Community. Esri allows that for non-commercial use, so
 these positions have to be measured again before any commercial use.
+
+
+Ground and sky of the monitoring map (public/geo/sky, satellite.pmtiles, satellite-around.pmtiles)
+The country: Blue Marble Next Generation with shaded relief, NASA Earth Observatory, public domain, through NASA GIBS.
+We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of
+NASA's Earth Science Data and Information System (ESDIS).
+Hyderabad and its surroundings: contains modified Copernicus Sentinel data 2026, taken by Sentinel-2C on 13 December 2026.
+All pictures were tinted for this project by scripts/hyderabad/sky.py.
+The outline of Telangana: (c) OpenStreetMap contributors, ODbL 1.0.
+Clouds, fetched while the desk runs: contains modified EUMETSAT Meteosat data 2026, through EUMETView.
+Wind and rain, fetched while the desk runs: NOAA Global Forecast System, public domain, through PacIOOS (University of Hawaii).

@@ -182,8 +182,6 @@ body[data-tab=analysis] .map-position {visibility:hidden}
 }
 
 /* Monitoring: the readings, then what is expected next. */
-#stage #watch>.outlook {border:0;padding:26px 0 6px}
-#stage #watch>.outlook .ahead {background:#fff;border-color:#dbe8e6}
 
 /* The map grows out of its card. Names are set only while it moves. */
 html[data-pass] #atlas {view-transition-name:city}

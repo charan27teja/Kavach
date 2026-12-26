@@ -12,16 +12,17 @@ const sweep = (d) => s("g", {}, ...["sweep", "sweep head"].map((cls) =>
   s("path", { class: cls, d, pathLength: 100, style: "animation-delay:-" + Date.now() % 4200 + "ms" })));
 /** The next round number, so the scale is easy to read and leaves room above the highest point. */
 const roundUp = (v) => { const ten = 10 ** Math.floor(Math.log10(v)); return +([1, 2, 5, 10].find((n) => n * ten >= v) * ten).toPrecision(3); };
-/** `size` is "line" for the bare line on the first screen, "mini" on a card, "wide" in the strip above the map, and otherwise a full chart that can be inspected. */
+/** `size` is "line" for the bare line on the first screen, "wide" in the list beside the monitoring map, and otherwise a full chart that can be inspected. */
 export function chart(row, size) {
   const mini = size === "mini" || size === "line", wide = size === "wide";
   const { times, values, bars, unit } = row;
   if (!values?.some(Number.isFinite)) return h("div", { class: "empty-plot" },
     row.feed.status === "loading" ? "Connecting…" : row.feed.reason === "limit" ? "The weather services are not answering right now. Trying again soon." : "No data available");
   const daily = unit === "m³/s";
-  const W = mini ? 390 : wide ? 720 : 460, H = mini ? 76 : wide ? 142 : 195;
-  const left = mini ? 4 : 57, floor = H - (mini ? 5 : wide ? 26 : 30), top = mini ? 5 : wide ? 12 : 18;
-  const span = W - left - (mini ? 5 : 25), step = span / (values.length - (bars ? 0 : 1));
+  if (wide && bars && !values.some((v) => v > 0)) return h("div", { class: "empty-plot" }, unit === "mm" ? "No rain in the next 24 hours" : "Nothing in the past 24 hours");
+  const W = mini ? 390 : wide ? 430 : 460, H = mini ? 76 : wide ? 156 : 195;
+  const left = mini ? 4 : wide ? 40 : 57, floor = H - (mini ? 5 : wide ? 26 : 30), top = mini ? 5 : wide ? 12 : 18;
+  const span = W - left - (mini ? 5 : wide ? 14 : 25), step = span / (values.length - (bars ? 0 : 1));
   const x = i => left + step * (i + (bars ? 0.5 : 0));
   const peak = Math.max(...values.filter(Number.isFinite)), maximum = !peak ? 1 : mini ? peak*1.12 : unit === "events" ? peak : roundUp(peak * 1.18);
   const y = v => floor - (floor - top) * v / maximum;
@@ -34,7 +35,7 @@ export function chart(row, size) {
         s("text", { x: left - 10, y: y(v) + 4, "text-anchor": "end" }, String(+v.toPrecision(3))));
     }
     const n = values.length; // 24 hours or 8 steps of 3 hours
-    for (const i of daily ? [0, 3, 7, 9] : [0, n / 4, n / 2, 3 * n / 4, n - 1]) {
+    for (const i of daily ? [0, 3, 7, 9] : wide ? [0, n / 4, n / 2, 3 * n / 4] : [0, n / 4, n / 2, 3 * n / 4, n - 1]) {
       svg.append(s("text", { x: x(i), y: H - 6, "text-anchor": "middle" },
         daily ? day.format(times[i]) : clock.format(times[i])));
     }
@@ -63,8 +64,9 @@ export function chart(row, size) {
       d:path+" L"+x(values.length-1)+" "+floor+" H"+left+" Z",opacity:.11}));
     svg.append(s("path", { class: "stroke", d: path }), sweep(path));
   }
+  const top1 = values.indexOf(peak);
   values.forEach((v, i) => {
-    if (!Number.isFinite(v)) return;
+    if (!Number.isFinite(v) || (wide && !bars && i !== (daily ? 7 : top1))) return; // beside the map only today or the peak is marked
     svg.append(bars
       ? s("rect", { x: x(i) - step * .36, y: y(v), width: step * .72, height: floor-y(v), rx: mini ? .5 : 2 })
       : s("circle", { cx: x(i), cy: y(v), r: mini ? daily && i===7 ? 4.5 : 2.6 : daily && i === 7 ? 6 : 3.5 }));

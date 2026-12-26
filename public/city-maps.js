@@ -1,6 +1,5 @@
-// Small maps that show how one city is affected: the storm track as weather offices draw it, earthquakes around the city,
-// rain across the country and, for Hyderabad, the ground beside the Musi. The same shapes go on the large map.
-import { h, s } from "./dom.js";
+// How one city is affected, for the monitoring map: the storm track as weather offices draw it, earthquakes around the city,
+// rain across the country and, for Hyderabad, the ground beside the Musi.
 import { coast } from "./coast.js";
 import { cities } from "./command-cities.js";
 import { kmBetween } from "./crew-plan.js";
@@ -8,7 +7,7 @@ import { readGrid, riverReading } from "./musi-grid.js";
 import { plainWords } from "./plain-words.js";
 import { bands, between, cityGrid, classOf, DEPTH, distance, hardest, RAIN, sample, SHAKING, SLOPE, stormWind, strength, shaking, lines as thinLines, slopeGrid, valueAt, WIND } from "./contours.js";
 
-const NEAR_KM = 600, RAD = Math.PI / 180, W = 300, H = 168, DAY = 864e5;
+const NEAR_KM = 600, RAD = Math.PI / 180, DAY = 864e5;
 const when = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", hour: "numeric", hour12: true, timeZone: "Asia/Kolkata" });
 const day = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
 const kinds = { TD: "Depression", TS: "Cyclonic storm", HU: "Severe cyclone" };
@@ -113,12 +112,6 @@ export function overall(feeds, city, ahead) {
   const all = ["jal", "cyclone", "landslide", "bhu"].map((key) => risk(key, feeds[key], city, ahead)), known = all.filter((r) => r.level !== null), level = known.length ? Math.max(...known.map((r) => r.level)) : null;
   return { level, text: level === null ? "No data" : steps[level], detail: level === null ? "Waiting for the public feeds" : level === 0 ? (known.length < all.length ? "Part of the data is missing" : "Nothing is expected to come near its limit") : ahead.summary };
 }
-/** One coloured block for each step of the forecast. Rain adds up over the day, as its classes are for 24 hours. */
-export function hours(key, row) {
-  if (!["cyclone", "landslide"].includes(key) || !row.values?.length || !row.values.every(Number.isFinite)) return null;
-  let sum = 0;
-  return row.values.map((v, i) => { const amount = key === "landslide" ? Math.round((sum += v) * 10) / 10 : v; return { at: row.times[i], amount, level: plainWords(key, { feed: { status: "fresh" }, amount, values: [] })?.level ?? 0 }; });
-}
 
 // ---------- Which places it reaches ----------
 const epicentreOf = (city, point) => point ?? { lng: city.center.lng + 0.045, lat: city.center.lat + 0.03 };
@@ -168,7 +161,7 @@ export function affected(key, row, city, value = 0, { epicentre = null, water = 
   return null;
 }
 
-// ---------- Shapes, the same for the small and the large map ----------
+// ---------- Shapes ----------
 const fine = (list) => list.flatMap((b) => b.shapes.map((rings) => ({ rings, color: b.color, opacity: 0, thin: true, edge: " " })));
 /** Bands as areas: each is one polygon with its holes and the value its edge stands for. `near` ones belong to the city itself. */
 const layered = (list, unit, near = false, opacity = 0.13) => list.flatMap((b) => b.shapes.map((rings) => ({ rings, color: b.color, opacity, near, edge: b.from + " " + unit, tip: b.name + " · " + b.from + " " + unit + " or more" })));
@@ -227,55 +220,8 @@ export function shapes(key, row, city, value = 0, { epicentre = null, water = nu
   if (value) for (const g of reached?.groups ?? []) for (const r of g.rows) dots.push({ point: r.point, r: g.inside ? 3.4 : 3, color: r.color, near: !!g.inside, place: true, label: null, large: r.name + "\n" + r.text, tip: r.name + " · " + r.text });
   return { areas, lines, dots, focus, reached };
 }
-/** Land around India for the large map, so that it is never empty where the bundled city map ends. */
-export const land = () => coast.map((r) => { const ring = []; for (let i = 0; i < r.length; i += 2) ring.push([r[i] / 100, r[i + 1] / 100]); return ring; });
 
-// ---------- The small map ----------
-const tool = (label, name, run) => h("button", { type: "button", "aria-label": label, title: label, onclick: run }, name);
-/** Drag to move, + and − to zoom, point at anything to read it. */
-function dragging(node, move) {
-  let from = null;
-  node.addEventListener("pointerdown", (e) => { from = [e.clientX, e.clientY]; node.setPointerCapture?.(e.pointerId); });
-  node.addEventListener("pointermove", (e) => { if (!from) return; const k = W / (node.clientWidth || W); move((e.clientX - from[0]) * k, (e.clientY - from[1]) * k); from = [e.clientX, e.clientY]; });
-  for (const name of ["pointerup", "pointercancel"]) node.addEventListener(name, () => { from = null; });
-}
-function countryMap(key, row, city, say, enter, epicentre) {
-  const svg = s("svg", { viewBox: "0 0 " + W + " " + H, class: "city-map", role: "img", "aria-label": city.name }), layer = s("g");
-  svg.append(layer);
-  let value = 0, view = null, home = null, frame = 0;
-  function fit(points) {
-    const lngs = points.map((p) => p.lng), lats = points.map((p) => p.lat), lat = (Math.min(...lats) + Math.max(...lats)) / 2, wide = (Math.max(...lngs) - Math.min(...lngs)) * Math.cos(lat * RAD) * H / W;
-    if (key === "cyclone") { // the city is often in a corner, so keep it clear of the buttons
-      const k = Math.min(180 / Math.max(2, (Math.max(...lngs) - Math.min(...lngs)) * Math.cos(lat * RAD)), 92 / Math.max(2, Math.max(...lats) - Math.min(...lats)), 40);
-      return { lng: (Math.min(...lngs) + Math.max(...lngs)) / 2 - 24 / k / Math.cos(lat * RAD), lat: lat - 6 / k, span: H / k };
-    }
-    return { lng: (Math.min(...lngs) + Math.max(...lngs)) / 2, lat, span: Math.min(34, Math.max(0.6, Math.max(Math.max(...lats) - Math.min(...lats), wide) * 1.6)) }; // room for the buttons and the sentence
-  }
-  const p = ({ lng, lat }) => { const k = H / view.span; return [W / 2 + (lng - view.lng) * Math.cos(view.lat * RAD) * k, H / 2 - (lat - view.lat) * k]; };
-  const d = (points, close) => points.map((q, i) => (i ? "L" : "M") + p(q).map((v) => v.toFixed(1)).join(" ")).join("") + (close ? "Z" : ""), pairs = (ring) => ring.map(([lng, lat]) => ({ lng, lat }));
-  const text = (at, words, cls = "", down = -5) => { const [x, y] = p(at); const flip = x + 8 + words.length * 5.4 > W - 4; return s("text", { x: Math.min(W - 6, Math.max(6, x + (flip ? -7 : 7))).toFixed(1), y: Math.min(H - 6, Math.max(11, y + down)).toFixed(1), class: cls, "text-anchor": flip ? "end" : "start" }, words); };
-  function draw() {
-    frame = 0;
-    const { areas, lines, dots } = shapes(key, row, city, value, { epicentre: epicentre?.() }), close = view.span < 1.9 && areas.some((a) => a.near), land = coast.map((r) => { const ring = []; for (let i = 0; i < r.length; i += 2) ring.push({ lng: r[i] / 100, lat: r[i + 1] / 100 }); return d(ring, true); }).join("");
-    layer.replaceChildren(s("rect", { width: W, height: H, class: "sea" }), s("path", { d: land, class: "land", "fill-rule": "evenodd" }),
-      ...areas.filter((a) => !!a.near === close || (close && !a.edge)).map((a) => s("path", { d: (a.rings ?? [a.ring]).map((r) => d(pairs(r), true)).join(""), "fill-rule": "evenodd", fill: a.color, "fill-opacity": a.opacity, stroke: a.color, "stroke-opacity": a.thin ? 0.5 : 0.9, "stroke-width": a.thin ? 0.5 : 1.1, ...(a.thin ? { "pointer-events": "none" } : { "data-tip": a.tip ?? "" }) })),
-      ...lines.flatMap((l) => [s("path", { d: d(l.points), fill: "none", stroke: l.color, "stroke-width": l.width, "stroke-opacity": l.faint ? 0.45 : 1, "stroke-linejoin": "round", "stroke-dasharray": l.dash ? "4 3" : l.faint ? "2 3" : "none" }),
-        l.note && Math.hypot(p(l.points[0])[0] - p(l.points[1])[0], p(l.points[0])[1] - p(l.points[1])[1]) > 42 && text({ lng: l.points[0].lng * 0.55 + l.points[1].lng * 0.45, lat: l.points[0].lat * 0.55 + l.points[1].lat * 0.45 }, l.note, "note", 13), l.ring && text(l.points[18], l.ring, "faint")].filter(Boolean)),
-      ...dots.filter((o) => !o.place || !!o.near === close).flatMap((o) => { const [cx, cy] = p(o.point); return [s("circle", { cx: cx.toFixed(1), cy: cy.toFixed(1), r: o.r, fill: o.color, "fill-opacity": o.soft ? 0.62 : 1, stroke: "#fff", "stroke-width": 1, "data-tip": o.tip ?? "" }), o.label && text(o.point, o.label, "", key === "cyclone" ? 14 : -5)].filter(Boolean); }),
-      (() => { const [cx, cy] = p(city.center); return s("g", { class: "home", "data-home": "1" }, s("circle", { cx, cy, r: 13, class: "touch", "data-tip": city.name + " · open in 3D" }), s("circle", { cx, cy, r: 7, class: "halo" }), s("circle", { cx, cy, r: 4 })); })(), text(city.center, city.name, "home-name", -7));
-  }
-  const redraw = () => { if (!frame) frame = requestAnimationFrame(draw); };
-  function reset() { home = fit(shapes(key, row, city, value, { epicentre: epicentre?.() }).focus); view = { ...home }; draw(); }
-  dragging(svg, (x, y) => { const k = view.span / H; view.lng -= x * k / Math.cos(view.lat * RAD); view.lat += y * k; redraw(); });
-  svg.addEventListener("pointerover", (e) => say(e.target.dataset?.tip || null));
-  svg.addEventListener("pointerleave", () => say(null));
-  let pressed = null; // while a finger is down every event belongs to the whole map, so remember where it began
-  svg.addEventListener("pointerdown", (e) => { pressed = e.target.closest?.("[data-home]") ? [e.clientX, e.clientY] : null; });
-  svg.addEventListener("pointerup", (e) => { if (pressed && Math.hypot(e.clientX - pressed[0], e.clientY - pressed[1]) < 6) enter(); pressed = null; });
-  reset();
-  return { node: svg, redraw, zoom(k) { if (k > 1 && view.span <= 0.55) return enter(); view.span = Math.min(40, Math.max(0.5, view.span / k)); if (k > 1) { view.lng += (city.center.lng - view.lng) * 0.45; view.lat += (city.center.lat - view.lat) * 0.45; } draw(); }, reset, update(next) { const flip = !value !== !next; value = next; if (flip) reset(); else redraw(); } };
-}
-
+// ---------- Water over the ground ----------
 // The ground beside the Musi. Names and places come from public/pehara/places.json.
 const quarters = [["Chaderghat", 17.3822, 78.49327], ["Old Malakpet", 17.378, 78.49857], ["Afzalgunj", 17.37363, 78.47708], ["Imlibun", 17.37596, 78.48171], ["Azampura", 17.37631, 78.49052], ["Koti", 17.38504, 78.4839], ["Kacheguda", 17.38944, 78.49821], ["Goshamahal", 17.3826, 78.4691], ["Dabeerpura", 17.36773, 78.48606], ["Akbarbagh", 17.36549, 78.50811]];
 let ground;
@@ -292,84 +238,10 @@ export function underWater(grid, rise) {
   }
   return { area: grid.area(rise), wet, deep: deep.sort((a, b) => b.value - a.value) };
 }
-const tint = (color, shade) => [1, 3, 5].map((i) => Math.max(0, Math.min(255, parseInt(color.slice(i, i + 2), 16) + shade)));
-/** The same for the large map. Calls `ready` once when the ground has arrived. */
+/** The same at once. Calls `ready` once when the ground has arrived. */
 let held = null;
 export function underWaterAt(rise, ready) {
   if (held) return underWater(held, rise);
   if (rise) loadGround().then((grid) => { if (!held) { held = grid; ready(); } }, () => {});
   return null;
-}
-function riverMap(city, say, changed, enter) {
-  const canvas = h("canvas", { class: "city-map", width: W * 2, height: H * 2, role: "img", "aria-label": "The Musi in Hyderabad" }), g = canvas.getContext?.("2d");
-  let grid = null, picture = null, painted = -1, rise = 0, frame = 0, view = { x: 268, y: 128, w: 330 };
-  function paint() {
-    const cm = Math.round(riverReading(rise).spill * 100);
-    if (cm === painted) return;
-    painted = cm;
-    picture ??= Object.assign(document.createElement("canvas"), { width: grid.width, height: grid.height });
-    const p = picture.getContext("2d"), image = p.createImageData(grid.width, grid.height), { data, width } = grid;
-    for (let i = 0; i < width * grid.height; i++) {
-      const v = data[3 * i + 2], shade = Math.max(-26, Math.min(26, (data[3 * i] - (data[3 * (i - width - 1)] ?? data[3 * i])) * 0.16)), new_ = v > 0 && v <= cm;
-      const c = v === 0 ? [36, 128, 190] : new_ ? tint(classOf(DEPTH, Math.max(0.1, (cm - v) / 100)).color, shade * 0.35) : [226 + shade, 233 + shade, 218 + shade];
-      image.data.set([...c, 255], i * 4);
-    }
-    p.putImageData(image, 0, 0);
-  }
-  function draw() {
-    frame = 0;
-    if (!g || !grid) return;
-    paint();
-    const tall = view.w * H / W, k = W * 2 / view.w, left = view.x - view.w / 2, top = view.y - tall / 2, { wet } = underWater(grid, rise);
-    g.fillStyle = "#dfe7da"; g.fillRect(0, 0, W * 2, H * 2);
-    g.imageSmoothingEnabled = true;
-    g.drawImage(picture, -left * k, -top * k, grid.width * k, grid.height * k);
-    g.font = "600 21px Archivo, sans-serif"; g.lineWidth = 5; g.lineJoin = "round";
-    for (const [name, lat, lng] of quarters) {
-      const [x, y] = cellOf(grid, lat, lng).map((v, i) => (v - (i ? top : left)) * k), hit = wet.includes(name);
-      if (x < 8 || y < 24 || x > W * 2 - 20 || y > H * 2 - 8 || (y < 62 && x < 190) || (y < 200 && x > W * 2 - 80)) continue; // not under the buttons
-      g.beginPath(); g.arc(x, y, hit ? 8 : 5, 0, 7); g.fillStyle = hit ? "#c92a2a" : "#33515c"; g.fill();
-      g.textAlign = x > W * 2 - 150 ? "right" : "left"; const tx = x + (x > W * 2 - 150 ? -12 : 12);
-      g.strokeStyle = "#ffffffd9"; g.strokeText(name, tx, y + 7); g.fillStyle = hit ? "#a61e1e" : "#27424c"; g.fillText(name, tx, y + 7);
-    }
-  }
-  const redraw = () => { if (!frame) frame = requestAnimationFrame(draw); };
-  loadGround().then((next) => { grid = next; draw(); changed(underWater(grid, rise)); }, () => say("The ground map did not load"));
-  dragging(canvas, (x, y) => { view.x -= x * view.w / W; view.y -= y * view.w / W; redraw(); });
-  canvas.addEventListener("pointermove", (e) => {
-    if (!grid) return;
-    const k = view.w / (canvas.clientWidth || W), x = view.x - view.w / 2 + e.offsetX * k, y = view.y - view.w * H / W / 2 + e.offsetY * k;
-    const near = quarters.map(([name, lat, lng]) => { const [a, b] = cellOf(grid, lat, lng); return { name, far: Math.hypot(a - x, b - y) }; }).sort((a, b) => a.far - b.far)[0];
-    say(near.far < 16 ? near.name + ((deep) => deep ? " · about " + deep.value.toFixed(1) + " m of water in this test" : rise ? " · stays dry in this test" : " · beside the Musi")(underWater(grid, rise).deep.find((q) => q.name === near.name)) : null);
-  });
-  canvas.addEventListener("pointerleave", () => say(null));
-  return { node: canvas, zoom(k) { if (k > 1 && view.w <= 62) return enter(); view.w = Math.min(500, Math.max(60, view.w / k)); draw(); }, reset() { view = { x: 268, y: 128, w: 330 }; draw(); }, update(next) { rise = next; if (grid) { redraw(); changed(underWater(grid, rise)); } } };
-}
-
-/** The colours in use, for the small key on a card. */
-export function keyOf(key, row, city, value = 0) {
-  if (value) return key === "jal" ? riverReading(value).spill ? DEPTH : [] : { cyclone: WIND, bhu: SHAKING, landslide: SLOPE }[key].filter((c) => key !== "bhu" || c.from < value * 2.2);
-  return key === "cyclone" && row.tracks?.some((t) => t.zones.length) ? zones : key === "landslide" ? rainField(row, city)?.bands ?? [] : [];
-}
-/** The picture of a card: the map, or the model of the hazard. The choice stays for the whole visit. */
-export function cityTile(profile, row, city, scene, open, epicentre) {
-  const { key, name } = profile, caption = h("span", { class: "map-says" }), stored = () => { try { return sessionStorage.monitorPicture === "model"; } catch { return false; } };
-  let value = 0, water = null;
-  const legend = h("div", { class: "map-key", "aria-hidden": "true" });
-  const plain = () => { const text = effect(key, row, city, value, water); legend.replaceChildren(...keyOf(key, row, city, value).map((c) => h("i", { style: { "--c": c.color }, title: c.name }, String(key === "jal" ? Math.floor(c.from) : c.from)))); caption.textContent = text; caption.classList.toggle("test", value > 0); map?.node.setAttribute("aria-label", city.name + ". " + text); };
-  const say = (tip) => { if (tip) caption.textContent = tip; else plain(); };
-  const local = key === "jal", drawable = !local || city.id === "hyderabad";
-  let map = null;
-  const box = h("div", { class: "scene city-tile", "data-picture": "map" });
-  const choose = (model) => { box.dataset.picture = model || !drawable ? "model" : "map"; try { sessionStorage.monitorPicture = model ? "model" : "map"; } catch { /* Private windows keep nothing. */ } };
-  map = !drawable ? null : local ? riverMap(city, say, (next) => { water = next; plain(); }, () => open(true)) : countryMap(key, row, city, say, () => open(true), epicentre);
-  const picture = h("div", { class: "picture" }, map?.node, scene.canvas, map && legend, caption, map && h("div", { class: "map-tools" }, tool("Zoom in", "+", () => map.zoom(1.5)), tool("Zoom out", "−", () => map.zoom(1 / 1.5)), tool("Show all", "⤢", () => map.reset())));
-  const mapButton = tool(name + " map", "Map", () => choose(false)), modelButton = tool(name + " in 3D", "3D", () => choose(true)), more = h("button", { type: "button", class: "open-map", onclick: () => open(false) }, "Large map");
-  more.dataset.focus = key;
-  picture.append(...[map && h("div", { class: "pick" }, mapButton, modelButton), more].filter(Boolean));
-  box.append(picture);
-  choose(stored());
-  plain();
-  void loadCityGround(city).then((there) => { if (there && box.isConnected) { map?.redraw?.(); plain(); } });
-  return { node: box, update(next) { value = next; map?.update(next); plain(); } };
 }

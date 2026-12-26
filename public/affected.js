@@ -13,7 +13,7 @@ export function affectedCard({ go, look }) {
     const used = Math.max(...reached.groups.flatMap((g) => g.rows.map((r) => r.value)));
     node.replaceChildren(
       h("button", { type: "button", class: "head", "aria-expanded": String(!folded), onclick: () => { folded = !folded; show(reached); } }, h("strong", {}, "Affected areas"), reached.test && h("span", {}, "Test")),
-      h("ol", { class: "bands" }, reached.scale.filter((c) => c.from <= used * 1.6).map((c) => h("li", { style: { "--c": c.color }, title: c.name }, reached.format(c.from).replace(".0 ", " ").replace(/\s.*$/, "")))),
+      h("ol", { class: "bands" }, reached.scale.filter((c) => c.from <= used * 1.6).map((c, i) => h("li", { style: { "--c": c.color }, title: c.name }, reached.format(c.from).replace(".0 ", " ").replace(i ? /\s.*$/ : / or.*$/, "")))),
       ...(folded ? [] : [
         ...reached.groups.map((g) => h("section", {},
           h("div", { class: "group" }, h("h3", {}, g.title), g.inside && reached.groups.length > 1 && h("button", { type: "button", onclick: () => look(true) }, "Show")),

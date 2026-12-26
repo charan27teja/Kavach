@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { cycloneMonitor, pastStorms, readStorm } from "../src/cyclones.ts";
 // @ts-expect-error Browser code has no type file.
-import { affected, closest, effect, hours, inside, overall, risk, shapes, testStorm, underWater, useGround, zoneAt } from "../public/city-maps.js";
+import { affected, closest, effect, inside, overall, risk, shapes, testStorm, underWater, useGround, zoneAt } from "../public/city-maps.js";
 // @ts-expect-error Browser code has no type file.
 import { series } from "../public/live-series.js";
 // @ts-expect-error Browser code has no type file.
@@ -126,8 +126,3 @@ test("a disaster lists the places it reaches: from the sea to the city, and the 
   useGround(null);
 });
 
-test("the blocks add rain up over the day and take wind hour by hour", () => {
-  const { all } = feeds({ rain: 72, wind: 20 }), rain = hours("landslide", all.landslide);
-  assert.deepEqual([rain.length, rain[0].level, rain.at(-1).level, Math.round(rain.at(-1).amount)], [24, 0, 2, 72]);
-  assert.equal(hours("jal", all.jal), null);
-});

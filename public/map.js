@@ -164,7 +164,7 @@ export async function createMap(box, on) {
     }
     return points.slice(best);
   }
-  let living, rising, musi;
+  let living, rising, musi, sky3 = null;
   function redraw() {
     musi?.redraw();
     if (arcs.length) trace();
@@ -686,7 +686,7 @@ export async function createMap(box, on) {
       const feature = (type, coordinates, properties) => ({ type: "Feature", properties, geometry: { type, coordinates } });
       const data = collection(!spec ? [] : [...(spec.land ?? []).map((r) => feature("Polygon", [[...r, r[0]]], { kind: "land" })), ...spec.areas.flatMap((a) => { const rings = (a.rings ?? [a.ring]).map((r) => [...r, r[0]]), near = a.near ? 1 : 0; return [feature("Polygon", rings, { kind: "area", near, color: a.color, opacity: a.opacity }), ...(a.edge ? rings.map((r) => feature("LineString", r, { kind: "edge", near, color: a.color, width: a.thin ? (near ? 1.3 : 0.8) : 2.2, faint: a.thin ? (near ? 0.8 : 0.55) : 0.95, label: a.edge.trim() })) : [])]; }),
         ...spec.lines.map((l) => feature("LineString", l.points.map(xy), { kind: l.dash || l.faint ? "dash" : "line", color: l.color, width: l.width * 1.4, faint: l.faint ? 0.5 : 1, label: l.note ?? l.ring ?? "" })),
-        ...spec.dots.map((d) => feature("Point", xy(d.point), { kind: "dot", near: d.near ? 1 : 0, sort: d.place ? 0 : 1, color: d.color, r: d.r * 1.5, opacity: d.soft ? 0.65 : 1, label: d.large ?? d.label ?? "" }))]);
+        ...spec.dots.map((d) => feature("Point", xy(d.point), { kind: "dot", home: d.home ? 1 : 0, near: d.near ? 1 : 0, sort: d.home ? -1 : d.place ? 0 : 1, color: d.color, r: d.r * 1.5, opacity: d.soft ? 0.65 : 1, label: d.large ?? d.label ?? "" }))]);
       const source = map.getSource("affect");
       // The region's bands make way for the city's own ones on the way down. Without those they stay.
       const near = !!spec?.areas.some((a) => a.near), wide = !!spec?.areas.some((a) => !a.near && a.edge);
@@ -694,7 +694,7 @@ export async function createMap(box, on) {
       if (source) { source.setData(data); if (spec) ranges(); return; }
       if (!spec) return;
       map.addSource("affect", { type: "geojson", data });
-      const only = (kind) => ["==", ["get", "kind"], kind], of = (kind, near) => ["all", only(kind), ["==", ["get", "near"], near]], words = { "text-field": ["get", "label"], "text-font": ["Noto Sans Regular"], "text-size": 13 }, ink = { "text-color": "#1c3340", "text-halo-color": "#ffffff", "text-halo-width": 1.6 };
+      const only = (kind) => ["==", ["get", "kind"], kind], of = (kind, near) => ["all", only(kind), ["==", ["get", "near"], near]], words = { "text-field": ["get", "label"], "text-font": ["Noto Sans Bold"], "text-size": 12.5 }, ink = { "text-color": "#1c3340", "text-halo-color": "#ffffff", "text-halo-width": 1.6 };
       // Under every street and name: from far away the bundled city map is only a small part of the picture.
       map.addLayer({ id: "affect-land", type: "fill", source: "affect", maxzoom: 9, filter: only("land"), paint: { "fill-color": "#f1f3e6", "fill-outline-color": "#9fb5ad" } }, map.getStyle().layers.find((l) => l.type !== "background")?.id);
       const above = map.getStyle().layers.find((l) => ["fill-extrusion", "custom", "symbol"].includes(l.type))?.id; // below the buildings and every name
@@ -708,11 +708,14 @@ export async function createMap(box, on) {
       map.addLayer({ id: "affect-dash", type: "line", maxzoom: 11, source: "affect", filter: only("dash"), paint: { "line-color": ["get", "color"], "line-width": ["get", "width"], "line-opacity": ["get", "faint"], "line-dasharray": [2.4, 1.8] } });
       map.addLayer({ id: "affect-dot", type: "circle", maxzoom: 11, source: "affect", filter: of("dot", 0), paint: { "circle-color": ["get", "color"], "circle-radius": ["get", "r"], "circle-opacity": ["get", "opacity"], "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.5 } });
       map.addLayer({ id: "affect-note", type: "symbol", maxzoom: 11, source: "affect", filter: ["any", only("dash"), only("line")], layout: { ...words, "symbol-placement": "line-center" }, paint: ink });
-      map.addLayer({ id: "affect-name", type: "symbol", maxzoom: 11, source: "affect", filter: of("dot", 0), layout: { ...words, "symbol-sort-key": ["get", "sort"], "text-anchor": "left", "text-justify": "left", "text-offset": [1, 0], "text-optional": true }, paint: ink });
+      map.addLayer({ id: "affect-name", type: "symbol", maxzoom: 11, source: "affect", filter: of("dot", 0), layout: { ...words, "text-size": ["case", ["==", ["get", "home"], 1], 17, 12.5], "symbol-sort-key": ["get", "sort"], "text-anchor": "left", "text-justify": "left", "text-offset": [1, 0], "text-optional": true }, paint: ink });
       map.addLayer({ id: "affect-dot-near", type: "circle", source: "affect", filter: of("dot", 1), paint: { "circle-color": ["get", "color"], "circle-radius": 7, "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 } });
       map.addLayer({ id: "affect-name-near", type: "symbol", source: "affect", filter: of("dot", 1), layout: { ...words, "text-anchor": "left", "text-justify": "left", "text-offset": [0.9, 0], "text-optional": true }, paint: { ...ink, "text-halo-width": 2.2 } });
       ranges();
     },
+    /** The satellite ground and the sky over it, for the monitoring page. It is loaded when somebody first opens that page. */
+    scenery: () => !GL ? null : (sky3 ??= import("./scenery.js").then((m) => m.scenery(map, reduced))),
+    lay: () => depth?.lay(),
     /** Lets the Musi stand some metres above its usual level. Only Hyderabad has the ground for it. */
     water(level) {
       if (!GL) return;

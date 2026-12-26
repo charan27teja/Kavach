@@ -42,7 +42,7 @@ async function watchFixture(t: TestContext) {
   return { root, watchPanel, end };
 }
 
-test("each card shows a source before its preview and immediately describes a dragged value", async t => {
+test("an opened hazard shows its source beside the test and immediately describes a dragged value", async t => {
   const {root,watchPanel}=await watchFixture(t);
   const city={id:"hyderabad",name:"Hyderabad", center: { lat: 17.385, lng: 78.4867 }}, meters=testMeters(), feeds=series(null);
   const panel=watchPanel({meters});
@@ -51,8 +51,10 @@ test("each card shows a source before its preview and immediately describes a dr
     Object.assign(feeds[key],{feed:{status:"fresh"},value:labels[key]});
   }
   panel.update(city,"all",feeds);
-  assert.equal(root.all().filter(n=>n.className==="relief").length,4);
+  assert.equal(root.all().filter(n=>n.className==="reading-head").length,4,"every hazard is one line of the list");
+  assert.equal(root.all().filter(n=>/-range$/.test(n.attrs["data-focus"] ?? "")).length,0,"a test belongs to the hazard that is open");
   for(const {key,threshold,unit} of profiles) {
+    panel.update(city,key,feeds);
     const slider=root.all().find(n=>n.attrs["data-focus"]===key+"-range");
     assert.ok(slider);
     const live=slider.attrs["aria-valuetext"];
@@ -63,35 +65,15 @@ test("each card shows a source before its preview and immediately describes a dr
       return slider.attrs["aria-valuetext"];
     };
     if(key==="jal") {
-      assert.match(drag(3.9),/Within banks · 0.1 m below threshold/);
-      assert.match(drag(4),/Over the banks · At threshold/);
-      assert.match(drag(4.2),/Over the banks · 0.2 m above threshold/);
+      assert.match(drag(3.9),/Within banks, 0.1 m below the limit/);
+      assert.match(drag(4),/Over the banks, at the limit/);
+      assert.match(drag(4.2),/Over the banks, 0.2 m above the limit/);
     }
     assert.ok(drag(threshold).includes("Test "+threshold+" "+unit));
     assert.equal(drag(0),live);
     assert.equal(meters.idle(city.id),true);
   }
   panel.leave();
-});
-
-test("relief motion uses only current signals or a deliberate preview", async t => {
-  await watchFixture(t);
-  const {sceneState}=await import(new URL("../public/hazard-scene.js",import.meta.url).href);
-  const feeds=series(null);
-  for (const profile of profiles) {
-    const row=feeds[profile.key];
-    Object.assign(row,{amount:120,events:[{}],feed:{status:"fresh",data:{dischargeM3s:[9000]}}});
-    const live=sceneState(profile,row,0);
-    assert.equal(live.motion,true);
-    assert.equal(live.intensity,0,"a source cannot raise water, shake buildings, start a vortex or move a slope");
-    assert.equal(sceneState(profile,row,profile.threshold).intensity,1);
-    row.feed.status="cached";
-    assert.equal(sceneState(profile,row,0).motion,false);
-    row.feed.status="unavailable";
-    assert.equal(sceneState(profile,row,0).signal,null);
-    assert.equal(sceneState(profile,row,0).motion,false);
-    assert.equal(sceneState(profile,row,profile.threshold).motion,true);
-  }
 });
 
 test("the flood slider tracks the latest flow without treating discharge as a test rise", async t => {
@@ -118,7 +100,8 @@ test("the flood slider tracks the latest flow without treating discharge as a te
   meters.set(city.id, "jal", 4.1);
   display(27);
   assert.equal(meters.get(city.id, "jal").value, 4.1);
-  assert.match(root.textContent, /4\.1 m\s+Test · river rise/);
+  assert.match(root.textContent, /Test: over the banks, 0\.1 m above the limit\s+\+4\.1 m/);
+  assert.match(root.textContent, /Real reading now: 27 m³\/s/);
   const reset = root.buttons().find(b => b.attrs["aria-label"] === "Reset Flood test");
   assert.ok(reset);
   await reset.events.click();
@@ -143,9 +126,9 @@ test("the flood replay lists each area as a working button and marks the peak", 
     assert.ok(button, "No button " + label);
     await button.events.click();
   };
-  assert.match(root.textContent, /5 m\s+Test · river rise/, "the number follows the slider");
+  assert.match(root.textContent, /Test: over the banks, 1 m above the limit\s+\+5 m/, "the number follows the slider");
   assert.match(root.textContent, /Real reading now: —/);
-  await press(/Replay September 2025/);
+  await press(/Replay the flood of September 2025/);
   assert.doesNotMatch(root.textContent, /\[object|undefined|NaN/);
   for (const zone of frames[0].zones) {
     await press(new RegExp(zone.name));
