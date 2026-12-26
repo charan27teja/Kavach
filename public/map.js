@@ -228,9 +228,13 @@ export async function createMap(box, on) {
     });
     map.on("movestart", (e) => e.originalEvent && collapse());
     map.on("moveend", moved);
+    map.on("zoomend", () => on.zoomed?.());
     map.addSource("past", { type: "geojson", data: collection([]) });
     map.addLayer({ id: "past", type: "fill", source: "past", paint: { "fill-color": "#2478c7", "fill-opacity": 0.2 } });
     map.addLayer({ id: "past-edge", type: "line", source: "past", paint: { "line-color": "#1b64ab", "line-width": 2, "line-dasharray": [2.5, 2] } });
+    map.addSource("quiet", { type: "geojson", data: collection([]) });
+    map.addLayer({ id: "quiet", type: "fill", source: "quiet", paint: { "fill-color": "#5b3f9e", "fill-opacity": 0.26 } });
+    map.addLayer({ id: "quiet-edge", type: "line", source: "quiet", paint: { "line-color": "#4a3187", "line-width": 1.6, "line-dasharray": [2, 1.6] } });
     map.addSource("legs", { type: "geojson", data: collection([]) });
     for (const [id, filter, color, width, dash] of [
       ["track", "track", "#007d83", 4],
@@ -637,6 +641,7 @@ export async function createMap(box, on) {
     },
     home: (quick = false) => (quick && GL ? map.jumpTo({ center: xy(city.center), zoom: cityZoom(), pitch: 0, bearing: 0 }) : focus(city.center, cityZoom())),
     river: () => focus(river, Math.min(14, Math.max(12.8, Math.log2((box.clientWidth * 360) / (512 * 0.047))))),
+    zoomed: () => map.getZoom(),
     zoom: (d) => {
       collapse();
       if (chase && !chase.free) return void (chase.zoom = Math.max(14.8, Math.min(18.8, chase.zoom + d / 2)));
@@ -658,13 +663,15 @@ export async function createMap(box, on) {
       heatMode = value;
       redraw();
     },
+    /** Marks the blocks nobody calls from. Each is a list of its corners. */
+    quiet(rings) { if (GL) map.getSource("quiet")?.setData(collection(rings.map((r) => ({ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [[...r, r[0]].map(xy)] } })))); },
     /** Lets the Musi stand some metres above its usual level. Only Hyderabad has the ground for it. */
     water(level) {
       if (!GL) return;
       if (!rising && level) rising = sheet(map);
       rising?.(level);
     },
-    /** The Kavach room's moving heat. False when this browser cannot draw it. */
+    /** The Pehara room's moving heat. False when this browser cannot draw it. */
     danger(next, kind, quakes) {
       living ??= dangerLayer(heat) ?? false;
       if (!living) return false;

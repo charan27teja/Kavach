@@ -1,4 +1,4 @@
-/* Kavach control room. The JalKavach desk, worn by three shields: only --hue, --deep, --tint and the pictures change. */
+/* Pehara control room. The JalPehara desk, worn by three shields: only --hue, --deep, --tint and the pictures change. */
 @font-face{font-family:Archivo;src:url(/fonts/archivo.woff2) format("woff2");font-weight:100 900;font-stretch:62% 125%;font-display:swap}
 @font-face{font-family:Telugu;src:url(/fonts/anek-telugu.woff2);font-weight:100 800;font-display:swap;unicode-range:U+0C00-0C7F}
 @font-face{font-family:Devanagari;src:url(/fonts/anek-devanagari.woff2);font-weight:100 800;font-display:swap;unicode-range:U+0900-097F}
@@ -16,9 +16,9 @@
   font:500 15px/1.4 Archivo,Telugu,Devanagari,system-ui,sans-serif;color:var(--ink);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;
   scrollbar-color:#c3ced6 transparent;scrollbar-width:thin;
 }
-body,[data-kavach=jal]{--hue:#1059b6;--deep:#0c417f;--tint:#eaf3ff;--haze:#edf7ff;--ring:#a9d3ef;--pool:#b6e5ff47}
-[data-kavach=bhu]{--hue:#75502f;--deep:#472f1d;--tint:#f7f0e8;--haze:#f8f1e8;--ring:#d9bd9d;--pool:#e2c7a43d}
-[data-kavach=kavach]{--hue:#24465f;--deep:#0d2133;--tint:#eef3f7;--haze:#eff4f8;--ring:#b9cbd8;--pool:#c8d8e33d}
+body,[data-pehara=jal]{--hue:#1059b6;--deep:#0c417f;--tint:#eaf3ff;--haze:#edf7ff;--ring:#a9d3ef;--pool:#b6e5ff47}
+[data-pehara=bhu]{--hue:#75502f;--deep:#472f1d;--tint:#f7f0e8;--haze:#f8f1e8;--ring:#d9bd9d;--pool:#e2c7a43d}
+[data-pehara=pehara]{--hue:#24465f;--deep:#0d2133;--tint:#eef3f7;--haze:#eff4f8;--ring:#b9cbd8;--pool:#c8d8e33d}
 *,*::before,*::after{box-sizing:border-box}
 body{margin:0;height:100dvh;overflow:hidden;background:#fff;display:flex;flex-direction:column;caret-color:var(--hue);transition:--hue .55s,--deep .55s,--tint .55s}
 h1,h2,p,ol,ul,dl,dd,q{margin:0;padding:0}
@@ -73,7 +73,7 @@ h2{font-size:16px;font-weight:700;letter-spacing:-.015em}
 .backdrop,.haze{position:absolute;inset:0;will-change:opacity}
 .backdrop{z-index:-1;background:#fff}
 .haze{opacity:0;background:radial-gradient(ellipse at 50% 40%,#fff 12%,var(--haze) 100%);transition:opacity .5s ease}
-#loader[data-kavach=jal] .haze[data-kavach=jal],#loader[data-kavach=bhu] .haze[data-kavach=bhu],#loader[data-kavach=kavach] .haze[data-kavach=kavach]{opacity:1}
+#loader[data-pehara=jal] .haze[data-pehara=jal],#loader[data-pehara=bhu] .haze[data-pehara=bhu],#loader[data-pehara=pehara] .haze[data-pehara=pehara]{opacity:1}
 .middle{display:grid;justify-items:center}
 .middle .brand{margin:16px 0 6px}
 .middle .crest{width:44px;height:46px}
@@ -107,7 +107,7 @@ h2{font-size:16px;font-weight:700;letter-spacing:-.015em}
 .end .soft{min-height:42px;padding:0 15px}
 body:not([data-view=desk]) .end{display:none}
 
-/* The name on the desk is the switch between the three Kavachs */
+/* The name on the desk is the switch between the three Peharas */
 #switch{position:relative;margin-left:-10px}
 #switch summary{list-style:none;display:flex;align-items:center;gap:6px;padding:4px 10px;border-radius:14px;transition:background .2s}
 #switch summary::-webkit-details-marker{display:none}
@@ -139,7 +139,7 @@ body:not([data-view=desk]) #stage{pointer-events:none}
 /* Three skies lie on top of each other and only fade. Words, landmark and vehicle each have one place, so nothing can pile up. */
 .sky{position:absolute;inset:0;z-index:-1;opacity:0;transition:opacity .55s ease;background:url(/hyderabad.svg) center bottom/auto 74% no-repeat,linear-gradient(#eaf6ff,#d2edff 56%,#ffebc3 82%);background-size:max(100%,118vh*.62) auto,auto}
 .sky.on{opacity:1}
-.sky[data-kavach=bhu]{background-image:url(/kavach/cities/ground.svg),linear-gradient(#fbf3e8,#f6e8d3 56%,#f3dfc3 82%)}
+.sky[data-pehara=bhu]{background-image:url(/pehara/cities/ground.svg),linear-gradient(#fbf3e8,#f6e8d3 56%,#f3dfc3 82%)}
 .slot{will-change:transform,opacity}
 .slot.intro{position:absolute;inset:0 0 auto;padding:clamp(22px,3vw,44px) clamp(22px,3vw,44px) 0}
 .intro h1{font-size:clamp(34px,min(4vw,7vh),62px);line-height:1;letter-spacing:-.055em;font-weight:780;color:var(--deep);text-wrap:balance;margin-left:-.04em}
@@ -149,7 +149,7 @@ body:not([data-view=desk]) #stage{pointer-events:none}
 .landmark .portrait{display:block;width:100%}
 .slot.ride{position:absolute;width:min(42%,34vh);right:clamp(16px,2.6vw,38px);bottom:84px}
 .ride img{width:100%;display:block;filter:drop-shadow(-3px 7px 4px #1a2f4457);transform-origin:50% 86%;animation:bop 1.05s ease-in-out infinite alternate}
-[data-kavach=jal]>.ride img{animation:float 2.2s ease-in-out infinite alternate}
+[data-pehara=jal]>.ride img{animation:float 2.2s ease-in-out infinite alternate}
 .wear{position:absolute;left:16px;right:16px;bottom:16px;padding:8px;background:#fff;border-radius:20px;box-shadow:0 6px 24px #1a2f4429;display:flex;justify-content:space-between;gap:10px}
 .choice{display:flex;gap:2px}
 .choice button{display:flex;align-items:center;gap:7px;min-height:48px;padding:0 13px 0 9px;border-radius:13px;font-weight:680;color:var(--muted);transition:background .25s,color .25s}
@@ -221,7 +221,7 @@ body:not([data-view=desk]) #stage{pointer-events:none}
 #others b{min-width:23px;height:22px;padding:0 6px;border-radius:7px;display:grid;place-items:center;font-size:13px;background:#e6edf3;color:var(--ink)}
 #others b.hot{background:var(--critical);color:#fff}
 
-/* Another Kavach: everything of the old one leaves, the map stays, everything of the new one arrives. */
+/* Another Pehara: everything of the old one leaves, the map stays, everything of the new one arrives. */
 #panel .page,#legend,#brief,.spot,.danger-surface{transition:opacity .26s ease}
 .swapping :is(#panel .page,#legend,#brief,.spot,.danger-surface,.arcs){opacity:0!important;transition-duration:.18s}
 
@@ -293,6 +293,48 @@ body:not([data-view=desk]) #stage{pointer-events:none}
 .english{font-size:13.5px;color:var(--muted)}
 @keyframes reading{from{opacity:.25}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){.reading.wait i{animation:none}}
+/* The talk with somebody who wrote, and the lines people can use */
+.talk{display:grid;gap:12px;margin-left:57px}
+.talk ol{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.talk li{display:grid;gap:3px;justify-items:start;max-width:88%}
+.talk li :is(p,details){margin:0;padding:10px 14px;border-radius:5px 16px 16px;background:var(--subtle);font-size:14.5px;line-height:1.45;white-space:pre-line;overflow-wrap:anywhere}
+.talk li .pinned,.talk summary{display:flex;align-items:center;gap:6px}
+.talk summary{cursor:pointer;font-weight:640;list-style:none}
+.talk details[open] summary{margin-bottom:8px}
+.talk li small{padding:0 4px;color:var(--muted);font-size:12px}
+.talk li:is(.pehara,.officer){justify-self:end;justify-items:end}
+.talk li.pehara :is(p,details){border-radius:16px 5px 16px 16px;background:var(--tint);color:var(--deep)}
+.talk li.officer p{border-radius:16px 5px 16px 16px;background:var(--hue);color:#fff}
+.talk li p i{display:block;margin-top:5px;font-style:normal;color:var(--muted);font-size:13.5px}
+.quote .meaning{margin:6px 0 0;color:var(--muted);font-size:14px;line-height:1.4}
+.write{display:grid;grid-template-columns:minmax(0,1fr) 46px;gap:8px}
+.write input{min-width:0;height:46px;padding:0 16px;border:1px solid var(--line);border-radius:14px;background:#fff;font:inherit;font-size:15px;color:var(--ink)}
+.write .send{display:grid;place-items:center;height:46px;border-radius:14px;background:var(--hue);color:#fff}
+.write .send:disabled{opacity:.5}
+.lines{display:grid;gap:12px}
+.row-of-lines{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.line-in{display:grid;grid-template-columns:38px minmax(0,1fr) 10px;align-items:center;gap:10px;padding:9px 12px 9px 9px;border-radius:14px;background:var(--subtle);text-align:left;color:var(--ink)}
+.line-in:not(:disabled):hover,.line-in[aria-expanded=true]{background:var(--tint)}
+.line-in>i{display:grid;place-items:center;width:38px;height:38px;border-radius:11px;background:#fff;color:var(--hue)}
+.line-in span{display:grid;min-width:0}
+.line-in strong{font-size:14px}
+.line-in small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:12.5px}
+.line-in b{width:9px;height:9px;border-radius:50%;background:#b8c4cf}
+.line-in.on b{background:var(--safe);box-shadow:0 0 0 3px var(--safe-wash)}
+.line-in:is(.wait,.down) b{background:var(--urgent);box-shadow:0 0 0 3px var(--urgent-wash)}
+.line-in.off{opacity:.62}
+.code{display:flex;align-items:center;gap:18px;margin:0;padding:14px;border-radius:18px;background:var(--tint)}
+.code img{border-radius:12px;background:#fff;image-rendering:pixelated}
+.code figcaption{display:grid;gap:4px;min-width:0}
+.code strong{font-size:18px;line-height:1.25}
+.code span{color:var(--muted);overflow-wrap:anywhere}
+.asks{display:grid;gap:12px}
+.asks h2{margin:0;font-size:15px}
+.ask-one{display:grid;grid-template-columns:38px minmax(0,1fr);gap:12px}
+.ask-one>i{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:var(--tint);color:var(--hue)}
+.ask-one>div{display:grid;gap:6px}
+.ask-one q{font-size:15px;line-height:1.4}
+.ask-one small{color:var(--muted)}
 
 /* Dashboard: crews, how bad it is, and room */
 .lanes{display:grid;gap:4px;margin:0 -10px}
@@ -390,18 +432,18 @@ body:not([data-view=desk]) #stage{pointer-events:none}
 .dash .tile>span:last-child{font-size:14px;gap:3px;min-width:0}
 .dash .tile strong{font-size:31px}
 /* Where reports come from. Colour is kept for urgency, so a source is an icon and a word. */
-.origins{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
+.origins{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
 .origin{display:grid;grid-template-columns:auto auto;justify-content:center;align-items:center;gap:3px 7px;padding:7px 2px;border-radius:12px;font-size:12px;font-weight:620;color:var(--muted);transition:background .2s,color .2s,box-shadow .2s}
 .origin i{color:var(--ink)}
 .origin i .i{width:19px;height:19px}
 .origin strong{font-size:17px;letter-spacing:-.03em;color:var(--ink);line-height:1.1}
-.origin span{grid-column:1/-1;text-align:center;white-space:nowrap}
+.origin span{grid-column:1/-1;text-align:center;line-height:1.15;min-height:2.3em}
 .origin.empty :is(i,strong){opacity:.36}
 .origin:hover{background:var(--subtle)}
 .origin[aria-pressed=true]{background:var(--ink);color:#fff}
 .origin[aria-pressed=true] :is(i,strong){color:#fff;opacity:1}
-.dash .origins{flex:1;grid-template-columns:repeat(6,auto);gap:2px;margin:0 -6px}
-.dash .origin{grid-template-columns:auto;justify-items:center;align-content:center;gap:5px;padding:4px 0 6px;font-size:13px}
+.dash .origins{flex:1;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;margin:0 -6px}
+.dash .origin{grid-template-columns:auto;justify-items:center;align-content:start;gap:5px;padding:4px 0 6px;font-size:13px}
 .dash .origin i{width:46px;height:46px;border-radius:15px;background:#edf2f6;display:grid;place-items:center;transition:background .2s,color .2s}
 .dash .origin i .i{width:23px;height:23px}
 .dash .origin:not(.empty):hover i{background:var(--ink);color:#fff}
@@ -455,8 +497,9 @@ time{font-size:12.5px;font-weight:540;color:var(--muted);white-space:nowrap}
 .note,.event{width:100%;display:grid;grid-template-columns:38px minmax(0,1fr);gap:12px;padding:12px 10px;border-radius:14px}
 :is(.note,.event,.row):not(.still):hover:not(:disabled){background:var(--subtle)}
 :is(.note,.event,.quote)>i{width:38px;height:38px;border-radius:12px;background:var(--tint);color:var(--hue);display:grid;place-items:center}
-.note>span{display:grid;gap:4px;min-width:0}
-.note strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.note>span{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;min-width:0}
+.note strong{min-width:0;overflow-wrap:anywhere}
+.note time{flex:none}
 .note.fresh>i{background:var(--hue);color:#fff}
 .note q{color:#2f4a62;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .ask{color:var(--urgent)}
@@ -513,6 +556,20 @@ dd{font-weight:680}
 .match{display:grid;gap:12px;padding:16px;border-radius:16px;background:var(--tint)}
 .match>strong{display:flex;gap:8px;align-items:center;font-size:16px}
 .match .quote>i{background:#fff}
+.match .why{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
+.match .why li{display:inline-flex;align-items:center;gap:5px;min-height:28px;padding:3px 10px 3px 7px;border-radius:9px;background:#fff;font-size:13.5px;font-weight:640}
+.match .why .yes .i{color:var(--safe)}.match .why .but .i{color:var(--urgent)}
+.kin{display:grid;gap:4px}
+.kin .quote+.quote,.kin+.kin{padding-top:12px;border-top:1px solid #102b4318}
+.kin .link{justify-self:start;margin-left:50px;font-size:14px}
+.alarm-note{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:11px;align-items:center;padding:12px 14px;border-radius:14px;background:var(--critical-wash);color:var(--ink)}
+.alarm-note>.i{color:var(--critical)}.alarm-note span{display:grid;gap:1px}.alarm-note small{color:var(--muted);font-size:13.5px;line-height:1.35}
+.alarm-note.fine{background:var(--safe-wash)}.alarm-note.fine>.i{color:var(--safe)}
+.alarm-note.wait{background:var(--urgent-wash)}.alarm-note.wait>.i{color:var(--urgent)}
+.kin-strip{display:grid;grid-template-columns:42px minmax(0,1fr) auto;gap:13px;align-items:center;width:100%;padding:12px 14px;border:0;border-radius:16px;background:var(--tint);color:inherit;text-align:left;cursor:pointer}
+.kin-strip:hover{background:color-mix(in srgb,var(--hue) 16%,#fff)}
+.kin-strip>i{display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:#fff;color:var(--hue)}
+.kin-strip span{display:grid;gap:1px}.kin-strip strong{font-size:15.5px}.kin-strip small{color:var(--muted);font-size:13.5px}
 .match p{font-size:14px;color:#3a5266}
 .match .soft{background:#fff}
 .pair{display:flex;gap:8px;flex-wrap:wrap}
@@ -624,7 +681,7 @@ body:not([data-city=hyderabad]) #atlas :is(.urban-menu,.urban-info){display:none
 .picking :is(#region,#layers,#legend,#brief,#gauge,#gaugeButton){visibility:hidden}
 
 /* The river's staff gauge: a painted board, as they stand on bridges, with the water in front of it */
-#gaugeButton{position:absolute;left:211px;top:76px;z-index:3;min-height:44px;padding:0 15px 0 12px;display:flex;align-items:center;gap:9px;font-size:14px;font-weight:680;background:#fff;border-radius:13px;box-shadow:var(--shadow);transition:background .2s,color .2s}
+#gaugeButton{position:absolute;left:270px;top:76px;z-index:3;min-height:44px;padding:0 15px 0 12px;display:flex;align-items:center;gap:9px;font-size:14px;font-weight:680;background:#fff;border-radius:13px;box-shadow:var(--shadow);transition:background .2s,color .2s}
 #gaugeButton .i{color:var(--hue)}
 #gaugeButton:hover{background:var(--subtle)}
 #gaugeButton[aria-expanded=true]{background:var(--hue);color:#fff}
@@ -656,6 +713,10 @@ body:not([data-city=hyderabad]) #atlas :is(.urban-menu,.urban-info){display:none
 #gauge ul .i{align-self:center;color:var(--hue)}
 #gauge ul b{color:var(--ink);font-size:16px;font-weight:740}
 #gauge ul .hit :is(b,.i){color:var(--critical)}
+#gauge .hushed{display:grid;grid-template-columns:19px auto 1fr auto;align-items:center;gap:8px;margin:9px -9px 0;padding:7px 9px;border:0;border-radius:10px;background:#efe9fb;color:#4a3187;font:inherit;font-size:14px;font-weight:640;text-align:left;cursor:pointer}
+#gauge .hushed:hover{background:#e3d9f7}
+#gauge .hushed b{font-size:16px;font-weight:760}
+#gauge .hushed[hidden]{display:none}
 #gauge .reach{margin-top:12px;min-height:36px;display:grid;align-content:start;line-height:1.25;font-size:14px}
 #gauge .reach small{color:var(--muted)}
 #gauge .hint{margin-top:auto;padding-top:8px;font-size:11.5px;line-height:1.3;color:var(--muted)}
@@ -680,7 +741,16 @@ body:not([data-city=hyderabad]) #atlas :is(.urban-menu,.urban-info){display:none
 .pin.mirror img{transform:scaleX(-1)}
 /* A report is a round ping with its centre on the place. While nobody has been sent, Critical sends out quick waves and High one slow ring. */
 .pin.report{--s:42px;transform:scale(max(.86,var(--near,1)))}
-.pin.report.critical{--s:50px}.pin.report.standard{--s:36px}.pin.report.chosen{--s:60px}
+.pin.report.group{--s:58px}
+.pin.hush{--s:44px}.marker:has(.pin.hush){z-index:899994!important}
+.ping.silent{--l:#5b3f9e;width:100%;height:100%;box-shadow:0 0 0 3px #fff,0 4px 11px #102b4366}
+.pin.hush .tip{grid-template-columns:minmax(0,290px);padding:12px 16px}
+.pin.hush .tip .quiet{white-space:normal;line-height:1.4}
+.pin.hush .tip b{margin-top:4px;color:#4a3187;font-size:14px}
+.pin.hush:is(:hover,:focus-visible) .tip{opacity:1;visibility:visible;transform:translate(calc(-50% + var(--shift,0px)),0);transition-delay:0s}
+.report.group .ping{box-shadow:0 0 0 3px #fff,0 0 0 7px color-mix(in srgb,var(--l) 55%,#fff),0 5px 14px #102b4366}
+.report.group .count{min-width:30px;height:28px;border-radius:14px;font-size:15px}
+.pin.report.critical:not(.group){--s:50px}.pin.report.standard{--s:36px}.pin.report.chosen{--s:60px}
 .report .body{isolation:isolate;border-radius:50%;animation-name:pop}
 .report .ping{position:relative;width:100%;height:100%;box-shadow:0 0 0 3px #fff,0 4px 11px #102b4366;transition:box-shadow .25s}
 .report .ping .i{width:58%;height:58%}
@@ -765,7 +835,7 @@ dialog .pair{margin-top:8px}
 @media(min-width:1800px){#top,#panel,#drawer,#handle,#directory .directory,#atlas>:is(details,#legend,#brief,#mapTools,.map-depth,.musi-key),#toast,dialog{zoom:1.15}#desk{grid-template-columns:540px minmax(0,1fr)}[data-tab=dashboard]:not(.wide) #desk{grid-template-rows:max(330px,100% - 282px) auto}}
 @media(max-height:760px) and (min-width:761px){.intro p{margin-top:9px;font-size:15px}.city-list h2{margin-bottom:10px}}
 @media(max-width:1500px){.dash .tile{padding:12px 9px;gap:8px}.dash .tile .ping{width:38px;height:38px}.dash .tile strong{font-size:28px}}
-@media(max-width:1420px){.dash .origins{grid-template-columns:repeat(6,minmax(0,1fr))}.dash .origin span{white-space:normal;font-size:12px;line-height:1.15}.dash.page{padding-inline:32px}.row-of{--gap:26px}.dash .tile{padding:10px;gap:10px}.dash .tile .ping{width:42px;height:42px}.dash .tile strong{font-size:26px}.lane{grid-template-columns:minmax(80px,104px) minmax(0,1fr) 78px;gap:10px}}
+@media(max-width:1420px){.dash .origins{grid-template-columns:repeat(7,minmax(0,1fr))}.dash .origin span{white-space:normal;font-size:12px;line-height:1.15}.dash.page{padding-inline:32px}.row-of{--gap:26px}.dash .tile{padding:10px;gap:10px}.dash .tile .ping{width:42px;height:42px}.dash .tile strong{font-size:26px}.lane{grid-template-columns:minmax(80px,104px) minmax(0,1fr) 78px;gap:10px}}
 @media(max-width:1280px){.cards.beside{grid-template-columns:repeat(2,minmax(0,1fr))}.row-of.three,.row-of.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr);row-gap:38px}.row-of.three>section:first-child{grid-column:1/-1;padding:0}.row-of.three>section:nth-child(2){padding-left:0;border:0}.noroom.three>section{grid-column:1/-1}}
 @media(max-width:1180px){
   #desk{grid-template-columns:372px minmax(0,1fr)}

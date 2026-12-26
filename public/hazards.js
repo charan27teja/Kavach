@@ -1,6 +1,6 @@
-// One place for everything that differs between the Kavachs. Any city can wear any of them.
+// One place for everything that differs between the Peharas. Any city can wear any of them.
 // Layout, words for actions and priority colours are the same for all of them.
-export const kavachs = {
+export const peharas = {
   jal: {
     prefix: "Jal", hazard: "flood", danger: "Floods", room: "Flood control room",
     crew: "boat", fleet: "Boats", tale: ["boat", "shelter"], ride: "boat",
@@ -22,9 +22,9 @@ export const kavachs = {
     layers: ["crews", "grounds", "hospitals", "closures", "quakes"],
   },
 };
-export const shields = Object.keys(kavachs);
-/** The Kavach that looks after a kind of report. The others have no shield of their own. */
-export const shieldFor = (hazard) => shields.find((k) => kavachs[k].hazard === hazard);
+export const shields = Object.keys(peharas);
+/** The Pehara that looks after a kind of report. The others have no shield of their own. */
+export const shieldFor = (hazard) => shields.find((k) => peharas[k].hazard === hazard);
 
 export const layers = {
   shelters: { label: "Relief points", icon: "map-shelter", kind: "shelter" },
@@ -46,6 +46,7 @@ export const sources = {
   social: { label: "Social", by: "by a social media post", icon: "social" },
   app: { label: "App", by: "in the app", icon: "mobile" },
   field: { label: "Field radio", by: "by field radio", icon: "radio" },
+  relay: { label: "Offline SOS", by: "from a phone without internet", icon: "signal" },
 };
 export const kit = {
   boat: { label: "Rescue boat", model: "boat", icon: "boat" },

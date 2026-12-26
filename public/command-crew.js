@@ -6,7 +6,7 @@ import { metres } from "./roads.js";
 import { pace, plan, Track } from "./tracks.js";
 
 const sessions = new Map(), trips = new Map(), wheel = new Map();
-const air = globalThis.document && new BroadcastChannel("kavach-drive");
+const air = globalThis.document && new BroadcastChannel("pehara-drive");
 if (air) air.onmessage = ({ data }) => { if (data?.crew) data.bye ? wheel.delete(data.crew) : wheel.set(data.crew, Date.now()); };
 /** Whether somebody sits at the wheel of this crew in another window. */
 export const driven = (name) => Date.now() - (wheel.get(name) ?? 0) < 7000;

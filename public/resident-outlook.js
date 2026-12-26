@@ -40,7 +40,7 @@ export function safetyCard() {
       return [h("div", { class: "safety-head" }, h("i", { "aria-hidden": "true" }), h("div", {}, h("strong", { role: s.level ? "alert" : null }, s.title), h("small", {}, place))),
         s.coming.length > 0 && h("ul", { class: "coming" }, s.coming.map((t) => h("li", {}, t))),
         s.facts.length > 0 && h("dl", {}, s.facts.map(([k, v]) => h("div", {}, h("dt", {}, k), h("dd", {}, v)))), more,
-        running.length > 0 && h("p", { class: "practice" }, "Practice test running: " + running.join(", ") + ". The markers on the map are not real.")];
+        running.length > 0 && h("p", { class: "practice" }, "Test running: " + running.join(", ") + ". The markers on the map are not real.")];
     });
   }
   draw();

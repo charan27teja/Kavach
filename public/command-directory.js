@@ -2,7 +2,7 @@
 import { h } from "./dom.js";
 import { calm, ease, face, icon, picture, portrait } from "./command-art.js";
 import { cities, cityOf } from "./command-cities.js";
-import { kavachs, shields } from "./hazards.js";
+import { peharas, shields } from "./hazards.js";
 
 /** A place for one thing at a time. The old one leaves before the new one comes, however quickly it changes. */
 function slot(cls, away) {
@@ -33,18 +33,18 @@ export function finder({ wears, open, look, current, plain = false }) {
   let words = "", only = "";
   const input = h("input", { type: "search", placeholder: "Search " + cities.length + " cities", "aria-label": "Search cities", autocomplete: "off", spellcheck: "false" });
   const list = h("div", { class: "city-rows" }), none = h("p", { class: "nomatch", hidden: true }, "No city matches.");
-  const chips = (plain ? [] : shields).map((k) => h("button", { type: "button", "data-kavach": k, "aria-pressed": "false", title: "Cities that open with " + kavachs[k].prefix + "Kavach", onclick: () => { only = only === k ? "" : k; filter(); } }, h("img", { src: face(k), alt: "" }), h("span", {}, kavachs[k].danger)));
+  const chips = (plain ? [] : shields).map((k) => h("button", { type: "button", "data-pehara": k, "aria-pressed": "false", title: "Cities that open with " + peharas[k].prefix + "Pehara", onclick: () => { only = only === k ? "" : k; filter(); } }, h("img", { src: face(k), alt: "" }), h("span", {}, peharas[k].danger)));
   const rows = cities.map((c) => h("button", { type: "button", class: "city-row", "data-city": c.id, "aria-current": String(c.id === current),
       onmouseenter: () => look?.(c.id, true), onmouseleave: () => look?.(""), onfocus: () => look?.(c.id), onclick: () => open(c.id) },
     portrait(c.id), h("span", { class: "city-name" }, h("strong", {}, c.name), h("small", {}, c.state)), h("img", { class: "seal", alt: "" })));
   list.append(...rows);
-  function dress(id) { for (const row of rows) if (!id || row.dataset.city === id) { const k = wears(row.dataset.city); row.dataset.kavach = k; row.lastChild.src = face(k); row.lastChild.alt = kavachs[k].prefix + "Kavach"; } }
+  function dress(id) { for (const row of rows) if (!id || row.dataset.city === id) { const k = wears(row.dataset.city); row.dataset.pehara = k; row.lastChild.src = face(k); row.lastChild.alt = peharas[k].prefix + "Pehara"; } }
   function filter() {
     const text = words.trim().toLowerCase();
     let n = 0;
     for (const row of rows) { const c = cityOf(row.dataset.city), ok = (!text || (c.name + " " + c.also + " " + c.state).toLowerCase().includes(text)) && (!only || wears(c.id) === only); row.hidden = !ok; n += ok; }
     none.hidden = !!n;
-    for (const chip of chips) chip.setAttribute("aria-pressed", String(chip.dataset.kavach === only));
+    for (const chip of chips) chip.setAttribute("aria-pressed", String(chip.dataset.pehara === only));
     list.scrollTop = 0;
   }
   input.oninput = () => { words = input.value; filter(); };
@@ -65,19 +65,19 @@ export function finder({ wears, open, look, current, plain = false }) {
 
 export function directory(first, { wears, open }) {
   let shown = "", hand;
-  const skies = shields.map((k) => h("div", { class: "sky", "data-kavach": k }));
+  const skies = shields.map((k) => h("div", { class: "sky", "data-pehara": k }));
   const intro = slot("intro", "translateY(10px)"), landmark = slot("landmark", "translateY(7%)"), ride = slot("ride", "translate(26%,-9%) scale(.92)");
   const enter = h("button", { type: "button", class: "go", onclick: () => open(shown) }, h("span"), icon("next", 18));
   const art = h("div", { class: "city-art" }, skies, intro.node, landmark.node, ride.node, h("div", { class: "wear" }, enter));
   function paint() {
     const c = cityOf(shown), k = wears(shown);
-    art.dataset.kavach = document.body.dataset.kavach = k;
-    for (const s of skies) s.classList.toggle("on", s.dataset.kavach === k);
+    art.dataset.pehara = document.body.dataset.pehara = k;
+    for (const s of skies) s.classList.toggle("on", s.dataset.pehara === k);
     for (const r of list.rows) r.classList.toggle("on", r.dataset.city === shown);
     enter.firstChild.textContent = "Open " + (c.name.length > 14 ? "desk" : c.name);
     intro.set(c.id, () => [h("h1", { class: c.name.length > 13 ? "long" : "" }, c.name), h("p", {}, c.state + " · Multi-hazard control room")]);
     landmark.set(c.id, () => portrait(c.id));
-    ride.set(k, () => picture(kavachs[k].ride, true));
+    ride.set(k, () => picture(peharas[k].ride, true));
   }
   /** Passing over a row is not a choice, so a pointer has to rest for a moment. */
   function look(id, hover) {

@@ -24,8 +24,8 @@ const mobileScripts = new Set(`
   hazard-desks resident-outlook outlook plain-words live-series
 `.trim().split(/\s+/).map(name => "/" + name + ".js"));
 const styles = /^\/(?:city|command|flood-desk|voice|resident|resident-outlook|coordination|vendor\/maplibre\/maplibre-gl)\.css$/;
-const media = /^\/(?:(?:river|hyderabad|rescue|icons|cities)\.svg|resident\.webmanifest|(?:atlas|fonts|geo|kavach)(?:\/[\w.-]+)+\.(?:woff2|json|svg|png|webp|jpg|bin|pmtiles|glb))$/;
-const residentPost = /^\/api\/v1\/resident\/(?:reports|[a-f0-9-]{36}\/changes)$/;
+const media = /^\/(?:(?:river|hyderabad|rescue|icons|cities)\.svg|resident\.webmanifest|(?:atlas|fonts|geo|pehara)(?:\/[\w.-]+)+\.(?:woff2|json|svg|png|webp|jpg|bin|pmtiles|glb))$/;
+const residentPost = /^\/api\/v1\/resident\/(?:reports|sos|[a-f0-9-]{36}\/changes)$/;
 const mapModule = /^\/vendor\/maplibre\/maplibre-gl(?:-worker|-shared)?\.mjs$/;
 const playback = /^\/api\/v1\/resident\/[a-f0-9-]{36}\/audio$/;
 const crewEvent = /^\/api\/v1\/incidents\/[a-f0-9-]{36}\/events$/;
@@ -48,7 +48,7 @@ export function mobileAccess(desk: Express, origin: string, crewLogin: (name: st
     for (const group of [links,devices]) for (const [key,entry] of group)
       if (entry.expires <= clock()) group.delete(key);
   };
-  const resident = origin + "/resident?city=hyderabad&kavach=jal";
+  const resident = origin + "/resident?city=hyderabad&pehara=jal";
   const info = { resident, loopback, qr: loopback ? null : qr(resident) };
   const app = express();
   app.disable("x-powered-by");
@@ -61,12 +61,12 @@ export function mobileAccess(desk: Express, origin: string, crewLogin: (name: st
     delete req.headers.authorization;
     next();
   });
-  app.get("/", (_req,res) => res.redirect("/resident?city=hyderabad&kavach=jal"));
+  app.get("/", (_req,res) => res.redirect("/resident?city=hyderabad&pehara=jal"));
   app.get(["/resident","/resident/"], (_req,res) => res.type("html").send(residentPage));
   app.get("/quick", (_req,res) => res.type("html").send(quickPage));
   app.post("/api/v1/reports", express.json({limit:"8kb"}), (req,res,next) => {
     if (req.get("x-crew-device")) return res.sendStatus(403);
-    if (!quickReport.safeParse(req.body).success) return res.status(400).json({error:"Check the practice report."});
+    if (!quickReport.safeParse(req.body).success) return res.status(400).json({error:"Check the report."});
     next();
   });
   app.post("/pair", express.json({limit:"1kb"}), async (req,res) => {
@@ -128,14 +128,14 @@ export function mountMobile(router: express.Router, city: string, crewExists: (n
   router.post("/mobile", (req,res) => {
     const access: ReturnType<typeof mobileAccess> | undefined = req.app.locals.mobile;
     const { name } = z.strictObject({name:z.string().min(1).max(80)}).parse(req.body);
-    if (!access || !crewExists(name)) return res.status(404).json({error:"Select an assigned practice crew."});
+    if (!access || !crewExists(name)) return res.status(404).json({error:"Select an assigned crew."});
     res.json(access.pair(name));
   });
 }
 
 export function startMobile(desk: Express, officerPort: number, env: NodeJS.ProcessEnv) {
-  const origin = env.KAVACH_PHONE_ORIGIN || "http://127.0.0.1:3217";
-  const bind = env.KAVACH_PHONE_BIND || "127.0.0.1";
+  const origin = env.PEHARA_PHONE_ORIGIN || "http://127.0.0.1:3217";
+  const bind = env.PEHARA_PHONE_BIND || "127.0.0.1";
   const url = new URL(origin);
   const port = Number(url.port || (url.protocol === "https:" ? 443 : 80));
   if (port === officerPort || !isIPv4(bind) || bind === "0.0.0.0" ||
@@ -149,9 +149,9 @@ export function startMobile(desk: Express, officerPort: number, env: NodeJS.Proc
     if (!login.ok) throw Error("Crew unavailable");
     return z.string().min(1).parse((await login.json()).token);
   });
-  const ready = () => { desk.locals.mobile = access; console.log("Resident practice entry " + access.info.resident); };
+  const ready = () => { desk.locals.mobile = access; console.log("Residents: " + access.info.resident); };
   const server = url.protocol === "https:"
-    ? createServer({ minVersion:"TLSv1.2", cert:readFileSync(env.KAVACH_TLS_CERT!), key:readFileSync(env.KAVACH_TLS_KEY!) },access.app).listen(port,bind,ready)
+    ? createServer({ minVersion:"TLSv1.2", cert:readFileSync(env.PEHARA_TLS_CERT!), key:readFileSync(env.PEHARA_TLS_KEY!) },access.app).listen(port,bind,ready)
     : access.app.listen(port,bind,ready);
   server.once("close", () => { delete desk.locals.mobile; });
   return server;

@@ -14,7 +14,8 @@ export const reportInput = z.strictObject({
   clientReportId: z.uuid(),
   region,
   hazard,
-  channel: z.enum(["app", "voice", "sms", "telegram", "social", "field"]),
+  // "relay" is an SOS from a phone without internet. It came by Bluetooth, by SMS or through other phones (src/sos-desk.ts).
+  channel: z.enum(["app", "voice", "sms", "telegram", "social", "field", "relay"]),
   details: z.string().trim().min(1).max(1000),
   priority: z.enum(["standard", "urgent", "critical"]),
   people: z.int().positive().max(1000000).nullable(),
@@ -73,6 +74,13 @@ export interface Incident {
     /** Told to the voice line. `approx`: the place was only named, so the pin is near it. */
     spoken?: boolean; approx?: boolean; addedPoint?: Point;
     remindedAt?: string; withdrawnAt?: string;
+  };
+  /** An offline SOS. It can be written long before it arrives, and pass other phones on its way. */
+  sos?: {
+    code: string; writtenAt: string; ways: ("bluetooth" | "internet" | "sms")[]; update: number; people: number | null; vulnerable: boolean;
+    where: "unknown" | "roof" | "upstairs" | "ground" | "street" | "vehicle" | "tree"; safe: boolean; hops: number; accuracy?: number;
+    /** The earlier case of the same phone. Somebody marked its people as safe, but they called again. */
+    again?: string;
   };
   /** The public post it came from, so that an officer can check it. */
   post?: { network: string; thread: string; author?: string; url?: string; private?: true; unsure?: true }; // unsure: nobody has said yet what happened

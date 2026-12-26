@@ -11,7 +11,7 @@ import { Advisor, advise, SavedAnswers, type World } from "../src/advice.ts";
 import type { AiGateway } from "../src/ai/gateway.ts";
 import type { DeskView } from "../src/command-api.ts";
 import { haversineKm } from "../src/geo.ts";
-import { kavach } from "../src/kavach.ts";
+import { pehara } from "../src/pehara.ts";
 import { cacheOnlyGateway } from "../src/runtime.ts";
 import type { Incident } from "../src/shared/contracts.ts";
 import { commandDatabase } from "../src/shared/sqlite-incidents.ts";
@@ -27,13 +27,13 @@ async function api(path: string, body?: unknown, token = officer, session = desk
   return got;
 }
 before(async () => {
-  dir = mkdtempSync(join(tmpdir(), "kavach-crews-"));
-  const app = kavach({ file: join(dir, "a.sqlite"), key: join(dir, "a.key") });
+  dir = mkdtempSync(join(tmpdir(), "pehara-crews-"));
+  const app = pehara({ file: join(dir, "a.sqlite"), key: join(dir, "a.key") });
   close = () => app.locals.incidents.db.close();
   server = await new Promise((ready) => { const s = app.listen(0, "127.0.0.1", () => ready(s)); });
   base = "http://127.0.0.1:" + (server.address() as AddressInfo).port;
   officer = (await api("practice/open", {}, "")).token;
-  await api("practice/fill", { city: "hyderabad", kavach: "jal", only: "crews" }, "");
+  await api("practice/fill", { city: "hyderabad", pehara: "jal", only: "crews" }, "");
 });
 after(async () => { await new Promise((done) => server.close(done)); close(); rmSync(dir, { recursive: true, force: true }); });
 

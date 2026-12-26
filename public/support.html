@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Kavach · Support desks</title>
-<link rel="icon" href="/kavach/marks/kavach.svg">
+<title>Pehara · Support desks</title>
+<link rel="icon" href="/pehara/marks/pehara.svg">
 <link rel="stylesheet" href="/vendor/maplibre/maplibre-gl.css">
 <link rel="stylesheet" href="/city.css">
 <link rel="stylesheet" href="/support.css">
@@ -10,9 +10,9 @@
 </head>
 <body data-role="admin" data-schools="off">
 <header>
-  <a class="brand" href="/support"><img width="36" height="40" alt="" src="/kavach/marks/kavach.svg">Kavach</a>
-  <nav aria-label="Practice role" id="roles"></nav>
-  <span class="practice">Simulation</span>
+  <a class="brand" href="/support"><img width="36" height="40" alt="" src="/pehara/marks/pehara.svg">Pehara</a>
+  <nav aria-label="Role" id="roles"></nav>
+  
 </header>
 <main>
 <div class="bar"><div><span class="eyebrow" id="tier">Support</span><h1 id="title">Opening desk…</h1></div>
@@ -21,13 +21,13 @@
 <div id="message" role="status" hidden></div>
 <div class="metrics" id="metrics"></div>
 <section id="city" hidden>
-  <div class="bar compact"><nav id="hazards" aria-label="Practice overlays"></nav>
-    <div class="controls"><label class="pick" id="releaseControl" hidden><input type="checkbox" id="release">Simulate release · 850 m³/s</label>
+  <div class="bar compact"><nav id="hazards" aria-label="Overlays"></nav>
+    <div class="controls"><label class="pick" id="releaseControl" hidden><input type="checkbox" id="release">Add release · 850 m³/s</label>
       <select id="frame" aria-label="Replay time"></select></div>
   </div>
   <div class="split">
     <div id="atlas">
-      <div id="map" aria-label="Practice hazard map"></div>
+      <div id="map" aria-label="Hazard map"></div>
       <div class="zoom"><button aria-label="Zoom in" id="plus">+</button><button aria-label="Zoom out" id="minus">−</button></div>
       <details class="credits"><summary>Map credits</summary><a href="/LICENSES.txt">Map sources</a> · © OpenStreetMap contributors, OpenMapTiles, OpenFreeMap</details>
     </div>
@@ -38,7 +38,7 @@
 <div class="bar"><h2>Support requests</h2><button class="primary" id="ask" hidden>Request support</button></div>
 <div id="queue"></div>
 <div id="review"></div>
-<footer>Practice only · Fictional incidents and units · No emergency services will be contacted.</footer>
+<footer>Pehara · City, state and national support desks</footer>
 </main>
 <dialog id="editor" aria-labelledby="formTitle"></dialog>
 </body></html>

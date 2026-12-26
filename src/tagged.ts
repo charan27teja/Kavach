@@ -170,7 +170,7 @@ export class TaggedPosts {
     let known: { name: string; lat: number; lng: number; radius: number } | null = null;
     if (region === HOME) known = this.#places!.find(read.place, read.area);
     else {
-      this.#hoods ??= JSON.parse(readFileSync(new URL("../public/kavach/places.json", import.meta.url), "utf8"));
+      this.#hoods ??= JSON.parse(readFileSync(new URL("../public/pehara/places.json", import.meta.url), "utf8"));
       const hit = Object.values(this.#hoods![region] ?? {}).flat().filter(([name]) => name.length > 4 && named(name)).sort((a, b) => b[0].length - a[0].length)[0];
       if (hit) known = { name: hit[0], lat: hit[1], lng: hit[2], radius: 500 };
     }

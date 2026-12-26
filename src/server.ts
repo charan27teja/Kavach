@@ -38,7 +38,7 @@ export function createApp(store: SessionStore): express.Express {
     res.json(e.state());
   });
   api.get("/audit/export", (_req, res) =>
-    res.attachment("jalkavach-audit.json").json(res.locals.engine.exportAudit()),
+    res.attachment("jalpehara-audit.json").json(res.locals.engine.exportAudit()),
   );
   for (const action of ["start", "pause", "resume", "reset"] as const) {
     api.post("/scenario/" + action, (_req, res) => {
@@ -75,7 +75,7 @@ export function createApp(store: SessionStore): express.Express {
   api.use((_req, res) => res.status(404).json({ error: "Unknown route" }));
   app.use(((err, _req, res, _next) => {
     const status = err.status === 413 ? 413 : err.status === 400 ? 400 : 500;
-    res.status(status).json({ error: status === 500 ? "Simulation error" : "Invalid request" });
+    res.status(status).json({ error: status === 500 ? "Something went wrong" : "Invalid request" });
   }) as express.ErrorRequestHandler);
   return app;
 }

@@ -1,4 +1,4 @@
-# Kavach combined rehearsal
+# Pehara combined rehearsal
 
 See [Sriram's integration review](../docs/sriram-integration-review.md) for local test results, the isolated preview ports and remaining work on #21.
 
@@ -14,7 +14,7 @@ Run `npm run team` with Node 24 and the project's existing dependencies. This us
 | [Support desks](http://127.0.0.1:3230/support?city=hyderabad&hazard=jal) | Load practice reports or follow a city drill. Both support views use the same incident and officer records. |
 | [Duty & dispatch](http://127.0.0.1:3230/coordination.html) | Hyderabad review, crew recommendations, device pairing, warnings and transfers. Other cities have warning-only duty desks. |
 | [Regional support](http://127.0.0.1:3230/coordination) | City, state and national review, matching reports and reserve decisions |
-| [Resident](http://127.0.0.1:3231/resident?city=hyderabad&kavach=jal) | Consent-based GPS, voice notes, receipts and offline outbox |
+| [Resident](http://127.0.0.1:3231/resident?city=hyderabad&pehara=jal) | Consent-based GPS, voice notes, receipts and offline outbox |
 | [Quick report](http://127.0.0.1:3231/quick) | Flood, earthquake, cyclone and landslide. After one online load and successful service worker installation, the form reopens offline and retries from the resident outbox. |
 | [Crew](http://127.0.0.1:3231/crew-practice.html) | Use a current single-use pairing link. Only the static page can reopen offline. Tasks and updates need a connection. See the [Android source and device checks](../android/README.md). |
 

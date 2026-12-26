@@ -1,0 +1,73 @@
+# The app's texts in English, Hindi and Telugu: python android/texts.py
+# Lines marked with * come from src/replies.ts. A native speaker still has to check the Hindi and Telugu.
+from pathlib import Path
+from xml.sax.saxutils import escape
+S = {
+"channel_quiet": ("Listening for calls nearby", "आसपास की पुकार सुनना", "దగ్గరి పిలుపులు వినడం"),
+"channel_loud": ("Calls for help and answers", "मदद की पुकार और जवाब", "సహాయ పిలుపులు, సమాధానాలు"),
+"listening": ("Ready to pass on calls for help", "मदद की पुकार आगे भेजने के लिए तैयार", "సహాయ పిలుపులను అందించడానికి సిద్ధం"),
+"listening_why": ("Works without internet and signal", "इंटरनेट और सिग्नल के बिना काम करता है", "ఇంటర్నెట్, సిగ్నల్ లేకున్నా పని చేస్తుంది"),
+"sos_action": ("SOS. Call for help", "SOS. मदद के लिए पुकारें", "SOS. సహాయం కోసం పిలవండి"),
+"hold": ("Press and hold", "दबाकर रखें", "నొక్కి పట్టుకోండి"),
+"keep_holding": ("Keep holding until it is full", "पूरा भरने तक दबाए रखें", "నిండే వరకు పట్టుకోండి"),
+"internet": ("Internet", "इंटरनेट", "ఇంటర్నెట్"), "text": ("SMS", "SMS", "SMS"), "bluetooth": ("Bluetooth", "ब्लूटूथ", "బ్లూటూత్"),
+"way3": ("You have internet", "इंटरनेट है", "ఇంటర్నెట్ ఉంది"), "way3_how": ("Your SOS goes straight to the desk.", "आपका SOS सीधे डेस्क तक जाएगा।", "మీ SOS నేరుగా డెస్క్‌కు వెళ్తుంది."),
+"way2": ("Signal, but no internet", "सिग्नल है, इंटरनेट नहीं", "సిగ్నల్ ఉంది, ఇంటర్నెట్ లేదు"), "way2_how": ("Your SOS goes by SMS and Bluetooth.", "आपका SOS SMS और ब्लूटूथ से जाएगा।", "మీ SOS SMS, బ్లూటూత్ ద్వారా వెళ్తుంది."),
+"way0": ("By Bluetooth for now", "अभी ब्लूटूथ से", "ప్రస్తుతానికి బ్లూటూత్ ద్వారా"),
+"way1": ("No internet, no signal", "इंटरनेट और सिग्नल नहीं है", "ఇంటర్నెట్, సిగ్నల్ లేవు"), "way1_how": ("Your SOS still goes out by Bluetooth, from phone to phone.", "फिर भी आपका SOS ब्लूटूथ से, फ़ोन से फ़ोन तक जाएगा।", "అయినా మీ SOS బ్లూటూత్ ద్వారా ఫోన్ నుంచి ఫోన్‌కు వెళ్తుంది."),
+"turn_on": ("Turn on Bluetooth", "ब्लूटूथ चालू करें", "బ్లూటూత్ ఆన్ చేయండి"),
+"need_bluetooth": ("Without Bluetooth, other phones cannot hear your SOS.", "ब्लूटूथ के बिना दूसरे फ़ोन आपका SOS नहीं सुन सकते।", "బ్లూటూత్ లేకుండా ఇతర ఫోన్లు మీ SOS వినలేవు."),
+"talk": ("Voice agent", "वॉइस एजेंट", "వాయిస్ ఏజెంట్"), "call_112": ("Call 112", "112 पर कॉल", "112కు కాల్"),
+"practice": ("If life is in danger, call 112.", "जान को खतरा हो तो 112 पर कॉल करें।", "ప్రాణాపాయం ఉంటే 112 కు కాల్ చేయండి."),
+"calling": ("Calling for help", "मदद के लिए पुकार रहे हैं", "సహాయం కోసం పిలుస్తోంది"),
+"desk_has_it": ("The desk has your SOS", "डेस्क को आपका SOS मिल गया", "డెస్క్‌కు మీ SOS అందింది"),
+"crew_coming": ("A crew is on the way", "बचाव दल रास्ते में है", "రక్షణ బృందం వస్తోంది"), "all_safe": ("Everyone is safe", "सब सुरक्षित हैं", "అందరూ క్షేమం"),
+"safe_sent": ("Telling the desk that you are safe", "डेस्क को बता रहे हैं कि आप सुरक्षित हैं", "మీరు క్షేమమని డెస్క్‌కు చెబుతోంది"),
+"safe_why": ("Leave the phone on for a few minutes, so that the message gets through.", "कुछ मिनट फ़ोन चालू रखें, ताकि संदेश पहुँच जाए।", "సందేశం చేరేలా కొన్ని నిమిషాలు ఫోన్ ఆన్‌లో ఉంచండి."),
+"sub_nobody": ("Going out by Bluetooth. No other phone has it yet.", "ब्लूटूथ से भेज रहे हैं। अभी किसी और फ़ोन तक नहीं पहुँचा।", "బ్లూటూత్ ద్వారా పంపుతోంది. ఇంకా ఏ ఫోన్‌కూ చేరలేదు."),
+"sub_internet": ("Sending it through the internet.", "इंटरनेट से भेज रहे हैं।", "ఇంటర్నెట్ ద్వారా పంపుతోంది."),
+"sub_sms": ("The SMS is sent. Waiting for the desk.", "SMS भेज दिया। डेस्क के जवाब का इंतज़ार।", "SMS పంపబడింది. డెస్క్ సమాధానం కోసం వేచి ఉంది."),
+"sub_off": ("Bluetooth is off, so nobody can hear it.", "ब्लूटूथ बंद है, इसलिए कोई नहीं सुन सकता।", "బ్లూటూత్ ఆఫ్‌లో ఉంది, కాబట్టి ఎవరూ వినలేరు."),
+"sub_received": ("Keep the phone on. Their next answer comes here.", "फ़ोन चालू रखें। उनका अगला जवाब यहीं आएगा।", "ఫోన్ ఆన్‌లో ఉంచండి. వారి తదుపరి సమాధానం ఇక్కడే వస్తుంది."),
+"sub_sent": ("Stay where they can see you.", "ऐसी जगह रहें जहाँ वे आपको देख सकें।", "వారికి కనిపించే చోట ఉండండి."),
+"your_code": ("Your code: %1$s", "आपका कोड: %1$s", "మీ కోడ్: %1$s"), "code": ("Code %1$s", "कोड %1$s", "కోడ్ %1$s"),
+"q_people": ("How many people?", "कितने लोग?", "ఎంత మంది?"),
+"ten_more": ("10 or more", "10 या ज़्यादा", "10 లేదా ఎక్కువ"), "next": ("Next", "आगे", "తర్వాత"), "unknown": ("I don\u2019t know", "पता नहीं", "తెలియదు"), "fewer": ("Fewer", "कम", "తక్కువ"), "more": ("More", "ज़्यादा", "ఎక్కువ"),
+"q_where": ("Where are you?", "आप कहाँ हैं?", "మీరు ఎక్కడ ఉన్నారు?"),
+"roof": ("On the roof", "छत पर", "పైకప్పు మీద"), "upstairs": ("Upstairs", "ऊपर की मंज़िल", "పై అంతస్తు"), "groundfloor": ("Ground floor", "नीचे की मंज़िल", "కింది అంతస్తు"), "street": ("Outside", "बाहर", "బయట"), "vehicle": ("In a vehicle", "गाड़ी में", "వాహనంలో"), "tree": ("In a tree", "पेड़ पर", "చెట్టు మీద"),
+"q_water": ("How deep is the water?", "पानी कितना गहरा है?", "నీళ్ళు ఎంత లోతు?"),
+"ankle": ("Ankle", "टखना", "చీలమండ"), "knee": ("Knee", "घुटना", "మోకాలు"), "waist": ("Waist", "कमर", "నడుము"), "chest": ("Chest or higher", "छाती या ऊपर", "ఛాతీ లేదా పైన"), "chest_short": ("Chest", "छाती", "ఛాతీ"),
+"q_move": ("Can everyone move alone?", "क्या सब खुद चल सकते हैं?", "అందరూ స్వయంగా కదలగలరా?"), "move_yes": ("Yes, everyone", "हाँ, सब", "అవును, అందరూ"), "move_no": ("No, somebody needs help", "नहीं, किसी को मदद चाहिए", "లేదు, ఒకరికి సహాయం కావాలి"), "move_yes_short": ("Can move", "चल सकते हैं", "కదలగలరు"), "move_no_short": ("Need help", "मदद चाहिए", "సహాయం కావాలి"),
+"tips": ("Stay safe now", "अभी सुरक्षित रहें", "ఇప్పుడు సురక్షితంగా ఉండండి"), # *
+"tip_high": ("Go to the highest floor.", "सबसे ऊपर की मंज़िल पर जाएँ।", "అన్నిటికంటే పై అంతస్తుకు వెళ్లండి."), # *
+"tip_power": ("Do not touch anything electric if you are wet.", "गीले हों तो बिजली की कोई चीज़ न छुएँ।", "తడిగా ఉంటే కరెంటు వస్తువులను తాకకండి."), # *
+"tip_walk": ("Do not walk, swim or drive through the water.", "पानी में न चलें, न तैरें, न गाड़ी चलाएँ।", "నీటిలో నడవకండి, ఈదకండి, వాహనం నడపకండి."), # *
+"tip_phone": ("Keep the phone dry and save its battery.", "फ़ोन सूखा रखें और बैटरी बचाएँ।", "ఫోన్ పొడిగా ఉంచండి, బ్యాటరీ ఆదా చేయండి."), # *
+"beacon_on": ("Signal with light and sound", "रोशनी और आवाज़ से संकेत", "వెలుతురు, శబ్దంతో సంకేతం"), "beacon_off": ("Stop light and sound", "रोशनी और आवाज़ बंद करें", "వెలుతురు, శబ్దం ఆపండి"),
+"what": ("What happened?", "क्या हुआ?", "ఏం జరిగింది?"), "flood": ("Flood", "बाढ़", "వరద"), "earthquake": ("Earthquake", "भूकंप", "భూకంపం"), "cyclone": ("Cyclone", "चक्रवात", "తుఫాను"), "landslide": ("Landslide", "भूस्खलन", "కొండచరియ"), "change": ("Change", "बदलें", "మార్చండి"),
+"travels": ("How your SOS travels", "आपका SOS कैसे जा रहा है", "మీ SOS ఎలా వెళ్తోంది"),
+"st_nobody": ("Sending", "भेज रहे हैं", "పంపుతోంది"), "st_sending": ("Sending", "भेज रहे हैं", "పంపుతోంది"), "st_off": ("Off", "बंद", "ఆఫ్"), "st_none": ("Not available", "उपलब्ध नहीं", "అందుబాటులో లేదు"), "st_ready": ("Ready", "तैयार", "సిద్ధం"), "st_sent": ("Sent", "भेज दिया", "పంపబడింది"), "st_failed": ("Not sent, trying again", "नहीं गया, फिर कोशिश", "వెళ్ళలేదు, మళ్ళీ ప్రయత్నం"), "st_arrived": ("Arrived", "पहुँच गया", "చేరింది"), "st_tap_send": ("Tap to send it yourself", "खुद भेजने के लिए छुएँ", "మీరే పంపడానికి నొక్కండి"), "st_no_number": ("No number set", "नंबर नहीं है", "నంబర్ లేదు"), "st_no_desk": ("No address set", "पता नहीं है", "చిరునామా లేదు"),
+"all_safe_q": ("Are all of you safe?", "क्या आप सब सुरक्षित हैं?", "మీరందరూ క్షేమంగా ఉన్నారా?"),
+"all_safe_why": ("The desk was told that you were brought to safety.", "डेस्क को बताया गया है कि आपको सुरक्षित जगह पहुँचा दिया गया।", "మిమ్మల్ని సురక్షిత ప్రదేశానికి చేర్చారని డెస్క్‌కు చెప్పారు."),
+"yes_all": ("Yes, all safe", "हाँ, सब सुरक्षित", "అవును, అందరం క్షేమం"),
+"still_here": ("No, still here", "नहीं, यहीं हैं", "లేదు, ఇక్కడే ఉన్నాం"),
+"we_are_safe": ("We are safe", "हम सुरक्षित हैं", "మేము క్షేమం"), "sure_safe": ("Is everyone with you safe?", "क्या आपके साथ सब सुरक्षित हैं?", "మీతో ఉన్న అందరూ క్షేమమేనా?"), "yes": ("Yes, all safe", "हाँ, सब सुरक्षित", "అవును, అందరూ క్షేమం"), "no": ("No", "नहीं", "కాదు"), "done": ("Done", "ठीक है", "సరే"),
+"near_you": ("Calls for help nearby", "आसपास मदद की पुकार", "దగ్గరి సహాయ పిలుపులు"), "passing_on": ("Your phone passes them on. The arrow points to them.", "आपका फ़ोन इन्हें आगे भेज रहा है। तीर उनकी ओर है।", "మీ ఫోన్ వీటిని ముందుకు పంపుతోంది. బాణం వారి వైపు చూపుతుంది."), "someone_calls": ("Someone near you needs help", "आपके पास किसी को मदद चाहिए", "మీ దగ్గర ఒకరికి సహాయం కావాలి"), "tap_to_see": ("Tap to see how far", "कितनी दूर है, देखने के लिए छुएँ", "ఎంత దూరమో చూడటానికి నొక్కండి"),
+"desk_knows": ("The desk knows", "डेस्क को पता है", "డెస్క్‌కు తెలుసు"), "desk_unaware": ("Not at the desk yet", "अभी डेस्क तक नहीं पहुँचा", "ఇంకా డెస్క్‌కు చేరలేదు"), "is_safe": ("They say they are safe", "वे कहते हैं कि सुरक्षित हैं", "వారు క్షేమమని చెప్పారు"), "no_place": ("Place not known", "जगह पता नहीं", "ప్రదేశం తెలియదు"), "people_unknown": ("Number of people not known", "लोगों की संख्या पता नहीं", "ఎంత మందో తెలియదు"), "near_none": ("Nobody near you is calling for help.", "आपके पास कोई मदद नहीं माँग रहा।", "మీ దగ్గర ఎవరూ సహాయం కోసం పిలవడం లేదు."),
+"ready_title": ("Help, even without a network", "नेटवर्क के बिना भी मदद", "నెట్‌వర్క్ లేకున్నా సహాయం"), "ready_why": ("Your SOS goes from phone to phone until it reaches the rescue desk.", "आपका SOS फ़ोन से फ़ोन होते हुए बचाव डेस्क तक पहुँचता है।", "మీ SOS ఫోన్ నుంచి ఫోన్‌కు వెళ్తూ రక్షణ డెస్క్‌కు చేరుతుంది."),
+"why_bluetooth": ("Reaches other phones without a network.", "नेटवर्क के बिना दूसरे फ़ोन तक पहुँचता है।", "నెట్‌వర్క్ లేకుండా ఇతర ఫోన్లను చేరుతుంది."), "why_place": ("Only sent when you call for help.", "केवल मदद माँगने पर भेजी जाती है।", "సహాయం కోరినప్పుడే పంపబడుతుంది."), "why_sms": ("For when there is signal but no internet.", "जब सिग्नल हो पर इंटरनेट न हो।", "సిగ్నల్ ఉండి ఇంటర్నెట్ లేనప్పుడు."),
+"place": ("Location", "जगह", "స్థానం"), "get_ready": ("Get ready", "तैयार हो जाएँ", "సిద్ధం అవ్వండి"),
+"settings": ("Settings", "सेटिंग", "సెట్టింగ్‌లు"), "language": ("Language", "भाषा", "భాష"), "help_others": ("Pass on calls from others", "दूसरों की पुकार आगे भेजें", "ఇతరుల పిలుపులను అందించు"), "help_others_why": ("Uses little battery. It can save somebody\u2019s life.", "बैटरी कम लगती है। इससे किसी की जान बच सकती है।", "తక్కువ బ్యాటరీ వాడుతుంది. ఒకరి ప్రాణం కాపాడవచ్చు."), "keep_awake": ("Keep running in the background", "बैकग्राउंड में चलता रहे", "నేపథ్యంలో నడుస్తూ ఉండాలి"), "keep_awake_why": ("Some phones stop apps to save battery.", "कुछ फ़ोन बैटरी बचाने के लिए ऐप बंद कर देते हैं।", "కొన్ని ఫోన్లు బ్యాటరీ కోసం యాప్‌లను ఆపేస్తాయి."),
+"for_desk": ("For the rescue desk", "बचाव डेस्क के लिए", "రక్షణ డెస్క్ కోసం"), "desk_address": ("Desk address on the internet", "इंटरनेट पर डेस्क का पता", "ఇంటర్నెట్‌లో డెస్క్ చిరునామా"), "desk_number": ("Desk number for SMS", "SMS के लिए डेस्क का नंबर", "SMS కోసం డెస్క్ నంబర్"), "agent_number": ("Voice agent number", "वॉइस एजेंट का नंबर", "వాయిస్ ఏజెంట్ నంబర్"), "is_desk_phone": ("This phone receives the desk\u2019s SMS", "यह फ़ोन डेस्क के SMS लेता है", "ఈ ఫోన్ డెస్క్ SMSలు స్వీకరిస్తుంది"), "bad_address": ("Start with https://", "https:// से शुरू करें", "https:// తో మొదలుపెట్టండి"), "save": ("Save", "सहेजें", "సేవ్ చేయండి"), "back": ("Back", "वापस", "వెనుకకు"),
+}
+P = {
+"heard_by": (("%d phone passes it on", "%d phones pass it on"), ("%d फ़ोन इसे आगे भेज रहा है", "%d फ़ोन इसे आगे भेज रहे हैं"), ("%d ఫోన్ దీన్ని ముందుకు పంపుతోంది", "%d ఫోన్లు దీన్ని ముందుకు పంపుతున్నాయి")),
+"people": (("%d person", "%d people"), ("%d व्यक्ति", "%d लोग"), ("%d వ్యక్తి", "%d మంది")),
+}
+res = Path(__file__).parent / "app/src/main/res"
+clean = lambda s: escape(s).replace("'", "\\'")
+for n, folder in enumerate(("values", "values-hi", "values-te")):
+    lines = [f'    <string name="{k}">{clean(v[n])}</string>' for k, v in S.items()]
+    lines += [f'    <plurals name="{k}"><item quantity="one">{clean(v[n][0])}</item><item quantity="other">{clean(v[n][1])}</item></plurals>' for k, v in P.items()]
+    (res / folder / "strings.xml").write_text('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n' + "\n".join(lines) + "\n</resources>\n", encoding="utf8", newline="\n")
+print(len(S) + len(P), "texts in 3 languages")

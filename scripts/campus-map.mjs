@@ -1,4 +1,4 @@
-// Build the JalKavach campus layer from a public OSM map API JSON extract.
+// Build the JalPehara campus layer from a public OSM map API JSON extract.
 // Input bounds: 78.648,17.443,78.689,17.47. Strip contributor metadata and private tags.
 import { readFileSync, writeFileSync } from "node:fs";
 const { elements } = JSON.parse(readFileSync(process.argv[2], "utf8"));

@@ -46,7 +46,7 @@ function task(i) {
       i.accessBlocked ? "Route clear" : "Report blockage"),
       !i.accessBlocked && (i.lastPosition?.point.lat !== i.verifiedPoint.lat || i.lastPosition?.point.lng !== i.verifiedPoint.lng) &&
         h("button", { onclick: () => change(i,{action:"progress",rescued:i.rescued,
-          accessBlocked:false,position:i.verifiedPoint}) }, "Report arrival at practice pin")),
+          accessBlocked:false,position:i.verifiedPoint}) }, "Report arrival at the pin")),
       h("form", { onsubmit: e => { e.preventDefault(); send(i.rescued + count.valueAsNumber, i.accessBlocked); } },
         h("label", {}, "Additional people picked up", count), h("button", { class: "primary" }, "Record pickup")));
   }
@@ -83,7 +83,7 @@ let stopUpdates;
 function requestPairing(message) {
   $("status").textContent = "Pairing required";
   const link=h("input",{type:"password",required:true,autocomplete:"off",maxlength:512});
-  const form=h("form",{},h("label",{},"Paste a new practice pairing link",link),
+  const form=h("form",{},h("label",{},"Paste a new pairing link",link),
     h("button",{type:"submit"},"Pair this device"));
   $("tasks").replaceChildren(h("p",{},message),form);
   form.onsubmit=event=>{
@@ -93,7 +93,7 @@ function requestPairing(message) {
     link.value="";
     if(target?.origin!==location.origin || target.username || target.password || target.search ||
         target.pathname!=="/crew-practice.html" || !/^#pair=[a-f0-9]{48}$/.test(target.hash)) {
-      $("error").textContent="Use the pairing link from this practice desk.";
+      $("error").textContent="Use the pairing link from this desk.";
       return;
     }
     history.replaceState(null,"",location.pathname+target.hash);

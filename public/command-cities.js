@@ -1,6 +1,6 @@
 // The big cities of India: the 53 million-plus cities of the national accident reports, and a few that a disaster made known.
-// `kavach` is the shield of the deadliest flood or earthquake that is documented for the city, with `why` as the reason.
-// A city without one has neither. Every city can wear every Kavach at any time. Sources: docs/kavach-cities.md
+// `pehara` is the shield of the deadliest flood or earthquake that is documented for the city, with `why` as the reason.
+// A city without one has neither. Every city can wear every Pehara at any time. Sources: docs/pehara-cities.md
 const kerala = "The 2018 floods killed over 480 people in Kerala.";
 const table = `
 hyderabad|Hyderabad|Telangana|17.3765|78.487|jal|The 2020 floods killed over 70 people in Telangana.
@@ -67,8 +67,8 @@ bhuj|Bhuj|Gujarat|23.2495|69.668|bhu|The 2001 earthquake killed at least 13,800 
 const also = { delhi: "Dilli", mumbai: "Bombay", bengaluru: "Bangalore", chennai: "Madras", kolkata: "Calcutta", pune: "Poona", kochi: "Cochin Ernakulam", kozhikode: "Calicut", thrissur: "Trichur", vadodara: "Baroda", visakhapatnam: "Vizag Waltair", thiruvananthapuram: "Trivandrum", kannur: "Cannanore", kollam: "Quilon", vijayawada: "Bezawada", varanasi: "Banaras Benares Kashi", prayagraj: "Allahabad", sambhajinagar: "Aurangabad", tiruchirappalli: "Trichy", guwahati: "Gauhati", ghaziabad: "NCR", faridabad: "NCR", coimbatore: "Kovai", shillong: "Meghalaya", hyderabad: "Secunderabad", nashik: "Nasik", kanpur: "Cawnpore", jamshedpur: "Tatanagar" };
 
 export const cities = table.trim().split("\n").map((line) => {
-  const [id, name, state, lat, lng, kavach, why] = line.split("|");
-  return { id, name, also: also[id] ?? "", state, kavach, why: why ?? "", own: !!why, center: { lat: +lat, lng: +lng } };
+  const [id, name, state, lat, lng, pehara, why] = line.split("|");
+  return { id, name, also: also[id] ?? "", state, pehara, why: why ?? "", own: !!why, center: { lat: +lat, lng: +lng } };
 });
 const byId = new Map(cities.map((c) => [c.id, c]));
 export const cityOf = (id) => byId.get(id);

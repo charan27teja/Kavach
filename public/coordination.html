@@ -3,20 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Officer coordination · Kavach practice</title>
+  <title>Officer coordination · Pehara</title>
   <link rel="stylesheet" href="/coordination.css">
   <script type="module" src="/coordination.js"></script>
 </head>
 <body>
   <header><div class="line">
-    <img src="/kavach/marks/jal.svg" alt="" width="36" height="40">
-    <strong>JalKavach</strong><span class="practice">Simulation</span>
+    <img src="/pehara/marks/jal.svg" alt="" width="36" height="40">
+    <strong>JalPehara</strong>
     <span id="status" role="status">Connecting…</span>
   </div></header>
   <main>
     <div class="line title">
-      <div><h1>Hyderabad coordination</h1><p>Practice only. Alerts and requests stay on this computer.</p></div>
-      <label>Practice desk
+      <div><h1>Hyderabad coordination</h1><p>Alerts and requests for the duty officer.</p></div>
+      <label>Desk
         <select id="seat">
           <option value="duty">Duty officer</option><option value="backup">Backup officer</option>
           <option value="command">City command</option><option value="state">Telangana state</option>
@@ -25,7 +25,7 @@
       </label>
     </div>
     <div id="error" role="alert"></div>
-    <nav id="deskLinks" aria-label="Other practice views" hidden>
+    <nav id="deskLinks" aria-label="Other desks" hidden>
       <a href="/admin?city=hyderabad">Control room</a>
       <a href="/coordination?city=hyderabad" id="regionDesk">Regional support</a>
     </nav>
@@ -33,8 +33,8 @@
       <section id="inbox">
         <div class="line"><h2>Officer alerts</h2><button id="test" hidden>Test flood alert</button></div>
         <details class="roster" id="watch" hidden>
-          <summary>Simulated hazard readings</summary>
-          <p>Route an active drill warning to the duty inbox for review. No public warning is sent.</p>
+          <summary>Hazard readings</summary>
+          <p>Send an active warning to the duty inbox for review. No public warning is sent.</p>
           <div id="readings"></div>
         </details>
         <div id="alerts">Loading alerts…</div>
@@ -44,23 +44,23 @@
         <div id="requests">Loading requests…</div>
         <div id="reserves"></div>
         <div class="roster"><h3>Available here</h3><p id="available"></p>
-          <div class="line"><button id="team">Add practice team</button><button id="boat">Add practice boat</button></div>
+          <div class="line"><button id="team">Add team</button><button id="boat">Add boat</button></div>
         </div>
       </section>
     </div>
     <section id="rescue" hidden>
-      <div class="line"><h2>Rescue review</h2><a id="residentLink" href="/resident?city=hyderabad&amp;kavach=jal" target="_blank" rel="noopener">Open resident view</a></div>
+      <div class="line"><h2>Rescue review</h2><a id="residentLink" href="/resident?city=hyderabad&amp;pehara=jal" target="_blank" rel="noopener">Open resident view</a></div>
       <details hidden id="devices" class="roster"><summary>Resident device access</summary><div id="phone"></div></details>
       <details class="roster">
-        <summary>Simulate a message or interrupted call</summary>
-        <p>Fictional flood reports only. These channels have no live connection.</p>
+        <summary>Enter a message or an interrupted call</summary>
+        <p>For messages that reach the desk another way.</p>
         <form id="delivery">
           <div class="line">
             <label>Channel<select id="channel"><option value="sms">SMS</option><option value="telegram">Telegram</option><option value="phone">Phone · interrupted after 12 seconds</option></select></label>
             <label>Reported people<input id="count" type="number" min="1" max="1000000" placeholder="Unknown"></label>
           </div>
-          <label>Original message or partial transcript<textarea id="original" required rows="2" maxlength="1000">Water rising at the practice bridge. We need help.</textarea></label>
-          <div class="line"><button class="primary">Submit urgent simulation</button><button id="replay" type="button" hidden>Replay last delivery</button></div>
+          <label>Original message or partial transcript<textarea id="original" required rows="2" maxlength="1000">Water rising at the bridge. We need help.</textarea></label>
+          <div class="line"><button class="primary">Submit as urgent</button><button id="replay" type="button" hidden>Replay last delivery</button></div>
         </form>
         <p id="receipt" role="status"></p>
       </details>

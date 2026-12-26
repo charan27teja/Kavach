@@ -1,4 +1,4 @@
-// Who could go next. The same panel as in JalKavach: the desk picks the crews, Gemini says why, the officer sends them.
+// Who could go next. The same panel as in JalPehara: the desk picks the crews, Gemini says why, the officer sends them.
 import { h, icon } from "./dom.js";
 import { picture } from "./command-art.js";
 import { kit } from "./hazards.js";

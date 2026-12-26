@@ -41,14 +41,14 @@ For SMS and Telegram the source contains `text`, with the channel and fixture se
 ## Reader configuration for the standalone practice server
 
 Readers are off by default. To test an approved local text model, configure
-`KAVACH_LOCAL_CHAT_URL` as `http://127.0.0.1:PORT/v1/chat/completions` and
-`KAVACH_LOCAL_MODEL` with the installed model tag. Only the original text and
+`PEHARA_LOCAL_CHAT_URL` as `http://127.0.0.1:PORT/v1/chat/completions` and
+`PEHARA_LOCAL_MODEL` with the installed model tag. Only the original text and
 extraction instructions go to this endpoint. Redirects are rejected. A response
 of `{"complex":true}` requests Gemini review, subject to permission. Invalid
 results or outages keep the original available to officers.
 
 A Gemini key alone does not enable sharing. Each separately authorized exercise
-requires an entry in `KAVACH_GEMINI_APPROVALS`, a JSON array of objects containing
+requires an entry in `PEHARA_GEMINI_APPROVALS`, a JSON array of objects containing
 the incident UUID in `incident`, its current integer `revision` and the exact
 boolean `audio` flag. The existing gateway uses GEMINI_API_KEY. Never add secrets,
 real reports or approval lists to source control. Leave these settings unset for

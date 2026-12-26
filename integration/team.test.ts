@@ -13,7 +13,7 @@ import { replay } from "../src/forecast.ts";
 const here="/api/coordination/";
 const city="hyderabad",state="state-telangana";
 function source(t:TestContext,offline=false) {
-  const dir=mkdtempSync(join(tmpdir(),"kavach-team-"));
+  const dir=mkdtempSync(join(tmpdir(),"pehara-team-"));
   let at=Date.parse("2025-09-27T00:04:25+05:30");
   const open=()=>team({file:join(dir,"db.sqlite"),key:join(dir,"db.key"),clock:()=>at,offline,
     get:async()=>{throw Error("Offline exercise");}});
@@ -46,7 +46,7 @@ test("navigation and resource controls have separate targets on each desk",()=>{
     assert.equal(new Set(ids).size,ids.length,file+" contains duplicate element IDs");
     if(file==="coordination") {
       assert.match(html,/<nav id="deskLinks"/);
-      assert.match(html,/<button id="team">Add practice team/);
+      assert.match(html,/<button id="team">Add team/);
     }
   }
 });
@@ -108,8 +108,8 @@ test("late resident pins inform review without rewriting evidence, and withdrawa
 test("all four simulation presets reach the city review queue", async t=>{
   const {server}=source(t), local=client(await listen(server.app));
   await local.role(city);
-  for(const [kavach,hazard] of Object.entries({jal:"flood",bhu:"earthquake",cyclone:"cyclone",landslide:"landslide"})) {
-    await local.get("/api/practice/fill",{city,kavach});
+  for(const [pehara,hazard] of Object.entries({jal:"flood",bhu:"earthquake",cyclone:"cyclone",landslide:"landslide"})) {
+    await local.get("/api/practice/fill",{city,pehara});
     assert.ok((await local.view()).reports.some((row:any)=>row.report.hazard===hazard),hazard);
   }
 });

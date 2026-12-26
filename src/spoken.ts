@@ -1,4 +1,4 @@
-// Speak to report, as in JalKavach. The browser talks to Gemini directly with a pass that works once, and this server
+// Speak to report, as in JalPehara. The browser talks to Gemini directly with a pass that works once, and this server
 // keeps the key, the rules of the call and the limits. The report itself takes the same way as a written one.
 import { readFileSync } from "node:fs";
 import express from "express";
@@ -13,7 +13,7 @@ import { cityOf } from "../public/command-cities.js";
 
 /** What a resident can report here. Anything else is written down as Other, never refused. */
 export const KINDS: Hazard[] = ["flood", "earthquake", "cyclone", "landslide", "other"];
-export const LINE = { name: "Pehara", kinds: KINDS, quiet: true };
+export const LINE = { name: "Pehara", kinds: KINDS };
 type Spot = { name: string; lat: number; lng: number; radius: number };
 const HOME = "hyderabad", WINDOW_MS = 600_000;
 const point = z.strictObject({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), accuracy: z.number().nonnegative().optional() });
@@ -25,7 +25,7 @@ class Spots {
   #hoods?: Record<string, { hoods: [string, number, number][] }>;
   #places() { return (this.#home ??= new Places(loadCity(HOME))); }
   #list(id: string): Spot[] {
-    this.#hoods ??= JSON.parse(readFileSync(new URL("../public/kavach/places.json", import.meta.url), "utf8"));
+    this.#hoods ??= JSON.parse(readFileSync(new URL("../public/pehara/places.json", import.meta.url), "utf8"));
     return (this.#hoods![id]?.hoods ?? []).map(([name, lat, lng]) => ({ name, lat, lng, radius: 500 }));
   }
   names(id: string): string[] { return id === HOME ? this.#places().names : this.#list(id).map((s) => s.name); }

@@ -11,10 +11,10 @@ const now = Date.UTC(2026, 6, 2), hour = 3600000;
 function forecast(high: boolean, status: string, local = false) {
   const flow = [...Array(8).fill(8), high ? 80 : 0, 8];
   return {
-    river: { provider: local ? "kavach" : "glofas", status, data: {
+    river: { provider: local ? "pehara" : "glofas", status, data: {
       flow, dischargeM3s: flow.slice(7), times: flow.map((_, i) => now + (i - 7) * 24 * hour),
     } },
-    weather: { provider: local ? "kavach" : "open-meteo", status, data: {
+    weather: { provider: local ? "pehara" : "open-meteo", status, data: {
       times: Array.from({ length: 24 }, (_, i) => now + (i + 1) * hour),
       rainMm: Array(24).fill(high ? 4 : 0), forecastMm: high ? 96 : 0,
       windKmh: 8, windSeries: Array(24).fill(8), temperatures: Array(24).fill(25),

@@ -1,0 +1,144 @@
+package org.kavach.sos
+
+import android.app.Application
+import android.bluetooth.BluetoothAdapter
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.io.File
+import java.util.concurrent.TimeUnit
+
+/** Walks through the real screens without a phone: every touch does what it says, and each page is drawn into build/screens. */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w360dp-h780dp-xhdpi")
+class ScreensTest {
+    private val app get() = RuntimeEnvironment.getApplication() as Application
+    private val hub get() = Hub.of(app)
+    @Before fun set() { Hub.drop(); shadowOf(app).grantPermissions(*(SosService.needed() + listOf(android.Manifest.permission.ACCESS_FINE_LOCATION)).toTypedArray()); @Suppress("DEPRECATION") shadowOf(BluetoothAdapter.getDefaultAdapter()).setEnabled(true); app.getSharedPreferences("kavach", Context.MODE_PRIVATE).edit().clear().putBoolean("welcomed", true).commit() }
+    @After fun drop() = Hub.drop()
+
+    private fun open(): MainActivity = Robolectric.buildActivity(MainActivity::class.java).setup().get().also { rest() }
+    private fun rest(ms: Long = 1600) = shadowOf(Looper.getMainLooper()).idleFor(ms, TimeUnit.MILLISECONDS)
+    /** Wet fingers need big targets, and a screen reader needs a name for each. */
+    private fun check(a: MainActivity, page: String) {
+        val d = a.resources.displayMetrics.density
+        for (v in all(a.window.decorView).filter { it.isClickable && it.isShown && it.width > 0 && it !is android.widget.EditText }) {
+            val name = v.contentDescription?.toString() ?: (v as? android.widget.TextView)?.text?.toString() ?: all(v).filterIsInstance<android.widget.TextView>().joinToString(" ") { it.text }
+            assertTrue("$page: a control without a name, ${v.javaClass.simpleName}", name.isNotBlank())
+            if (v !is android.widget.Switch) assertTrue("$page: '$name' is only ${(v.width / d).toInt()} x ${(v.height / d).toInt()} dp", v.width / d >= 47.5 && v.height / d >= 47.5)
+        }
+        for (v in all(a.window.decorView).filterIsInstance<android.widget.TextView>().filter { it.isShown && it.layout != null && it !is android.widget.EditText }) {
+            assertTrue("$page: '${v.text}' is cut off", v.layout.height <= v.height - v.compoundPaddingTop - v.compoundPaddingBottom + 2 * d)
+            for (i in 0 until v.layout.lineCount) assertEquals("$page: '${v.text}' ends in dots", 0, v.layout.getEllipsisCount(i))
+        }
+    }
+    private fun shot(a: MainActivity, name: String) {
+        check(a, name); draw(a, name)
+    }
+    private fun draw(a: MainActivity, name: String) {
+        val v = a.window.decorView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); v.draw(Canvas(b))
+        File("build/screens").mkdirs(); File("build/screens/$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+    private fun all(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
+    private fun find(a: MainActivity, words: String) = all(a.window.decorView).filter { it.isClickable && it.isShown && (it.contentDescription?.toString() == words || (it as? android.widget.TextView)?.text?.toString() == words) }.also { assertTrue("Nothing to touch says: $words", it.isNotEmpty()) }.last()
+    private fun touch(a: MainActivity, id: Int) = touch(a, a.getString(id))
+    private fun touch(a: MainActivity, words: String) { find(a, words).performClick(); rest() }
+    private fun says(a: MainActivity, words: String) = all(a.window.decorView).any { it.isShown && (it as? android.widget.TextView)?.text?.toString() == words }
+    private fun hear(id: Int, people: Int, lat: Double, where: Where, hops: Int = 0) = hub.relay.hear(Packet.encode(Sos(id, System.currentTimeMillis() - 7 * 60_000, lat, 78.4947, 8, people, true, depth = Depth.WAIST, where = where, hops = hops)), "p$id", -60)
+    private fun answer(a: Answer) { hub.relay.hear(Packet.answers(listOf(hub.relay.mine!!.sos.id to a)), "desk", -50); hub.changed(true); rest(3200) }
+
+    private fun walk(tag: String) {
+        app.getSharedPreferences("kavach", Context.MODE_PRIVATE).edit().putBoolean("welcomed", false).commit()
+        var a = open(); rest(3500); shot(a, "$tag-1-welcome")
+        app.getSharedPreferences("kavach", Context.MODE_PRIVATE).edit().putBoolean("welcomed", true).commit()
+        a = open(); shot(a, "$tag-2-home")
+        touch(a, R.string.sos_action); assertNotNull(hub.relay.mine); shot(a, "$tag-3-people")
+        val people = a.resources.getQuantityString(R.plurals.people, 6, 6); touch(a, people); assertEquals(6, hub.relay.mine!!.sos.people); shot(a, "$tag-4-where")
+        hub.relay.hear(Packet.encode(hub.relay.mine!!.sos.copy(hops = 1)), "n1", -60); hub.relay.hear(Packet.encode(hub.relay.mine!!.sos.copy(hops = 2)), "n2", -60); hub.changed()
+        touch(a, R.string.roof); assertEquals(Where.ROOF, hub.relay.mine!!.sos.where); shot(a, "$tag-5-water")
+        touch(a, R.string.waist); assertEquals(Depth.WAIST, hub.relay.mine!!.sos.depth); shot(a, "$tag-6-move")
+        touch(a, R.string.move_no); assertTrue(hub.relay.mine!!.sos.vulnerable); shot(a, "$tag-7-done")
+        answer(Answer.RECEIVED); assertTrue(says(a, a.getString(R.string.desk_has_it))); shot(a, "$tag-8-received")
+        answer(Answer.SENT); assertTrue(says(a, a.getString(R.string.crew_coming))); shot(a, "$tag-9-crew")
+        assertEquals(Priority.CRITICAL, hub.relay.mine!!.sos.priority)
+    }
+    @Test fun `day, English`() = walk("en")
+    @Test @Config(qualifiers = "w360dp-h780dp-night-xhdpi") fun `night, English`() = walk("night")
+    @Test @Config(qualifiers = "te-w360dp-h780dp-xhdpi") fun `day, Telugu`() = walk("te")
+    @Test @Config(qualifiers = "hi-w320dp-h640dp-xhdpi") fun `small phone, Hindi`() = walk("hi-small")
+    @Test fun `very large letters`() { RuntimeEnvironment.setFontScale(1.3f); walk("large") }
+
+    /** The moments that move, frame by frame: holding the button, the red growing, the desk's answer. */
+    @Test @Config(qualifiers = "w360dp-h780dp-mdpi") fun film() {
+        val a = open(); val b = all(a.window.decorView).filterIsInstance<SosButton>().single()
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true); org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+        var n = 0; val from = android.os.SystemClock.uptimeMillis(); var log = ""
+        fun finger(action: Int) = b.dispatchTouchEvent(android.view.MotionEvent.obtain(0, android.os.SystemClock.uptimeMillis(), action, b.width / 2f, b.height / 2f, 0))
+        fun go(ms: Long, keep: Boolean = true) { var left = ms; while (left > 0) { if (b.isAttachedToWindow) b.draw(Canvas(Bitmap.createBitmap(b.width, b.height, Bitmap.Config.ARGB_8888))); shadowOf(Looper.getMainLooper()).idleFor(16, TimeUnit.MILLISECONDS); left -= 16 }; if (keep) { draw(a, "film-%02d".format(++n)); log += " $n@${android.os.SystemClock.uptimeMillis() - from}" } }
+        try {
+            finger(0); go(400); finger(1); go(180); go(400); assertNull("Letting go too early must not call", hub.relay.mine)
+            finger(0); go(450); go(300); go(220, false); assertNotNull("Holding long enough calls", hub.relay.mine); assertTrue("Nothing may show under the red", says(a, a.getString(R.string.hold)) || says(a, a.getString(R.string.keep_holding))); go(64); go(96); go(96); go(200); go(120); go(160); go(500); finger(1)
+            val h = hub.relay.mine!!; hub.relay.hear(Packet.answers(listOf(h.sos.id to Answer.RECEIVED)), "desk", -50); hub.changed(true)
+            go(96); go(112); go(160); go(700); go(600); go(800)
+            hub.relay.hear(Packet.answers(listOf(h.sos.id to Answer.SENT)), "desk", -50); hub.changed(true); go(500); go(500); go(1500)
+        } finally { org.robolectric.shadows.ShadowChoreographer.setPaused(false) }
+        println("film$log")
+    }
+    @Test fun `every answer can be changed, and not knowing is an answer`() {
+        val a = open(); touch(a, R.string.sos_action); touch(a, R.string.ten_more); assertEquals(10, hub.relay.mine!!.sos.people); touch(a, R.string.more); touch(a, R.string.more); assertEquals(12, hub.relay.mine!!.sos.people); shot(a, "more-1-people"); touch(a, R.string.next)
+        touch(a, R.string.unknown); touch(a, R.string.unknown); touch(a, R.string.move_yes); assertTrue(says(a, a.getString(R.string.tips)))
+        touch(a, a.getString(R.string.q_people) + " 12"); touch(a, R.string.fewer); assertEquals(11, hub.relay.mine!!.sos.people); touch(a, R.string.next); assertTrue(says(a, a.getString(R.string.tips)))
+        touch(a, R.string.change); shot(a, "more-2-what"); touch(a, R.string.earthquake).also { }; assertEquals(Hazard.EARTHQUAKE, hub.relay.mine!!.sos.hazard); shot(a, "more-3-earthquake")
+        for (i in 1..80) { hub.amend { it.copy(people = 1 + i % 9) }; rest(1600) }; assertEquals("The last number is kept for: we are safe", Packet.LAST - 1, hub.relay.mine!!.sos.update)
+    }
+    @Test fun `when only the desk says safe, the phone asks, and a no makes a new call that everybody hears`() {
+        val a = open(); touch(a, R.string.sos_action); hub.amend { it.copy(people = 3, where = Where.ROOF, depth = Depth.WAIST) }; val first = hub.relay.mine!!.sos
+        assertEquals("The highest signs are free for calling again", 0, first.id ushr 28)
+        hub.relay.mine!!.answer = Answer.SAFE; hub.changed(); rest(600)
+        assertTrue(says(a, a.getString(R.string.all_safe_q))); assertFalse("Nobody may be sent home by the desk alone", says(a, a.getString(R.string.done))); shot(a, "more-11-all-safe")
+        touch(a, R.string.still_here); val next = hub.relay.mine!!.sos
+        assertEquals(first.id or (1 shl 28), next.id); assertEquals(Answer.NONE, hub.relay.mine!!.answer); assertEquals("What is known stays known", listOf(3, Where.ROOF, Depth.WAIST, false), listOf(next.people, next.where, next.depth, next.safe))
+        assertTrue(says(a, a.getString(R.string.calling))); assertTrue("It is in the air again", hub.relay.round().any { p -> p != null && Packet.decode(p, System.currentTimeMillis())?.id == next.id }); shot(a, "more-12-still-here")
+        hub.relay.mine!!.answer = Answer.SAFE; hub.changed(); rest(600); touch(a, R.string.yes_all)
+        assertTrue(hub.relay.mine!!.sos.safe); assertTrue("The desk hears that it is true", hub.relay.round().any { p -> p != null && Packet.decode(p, System.currentTimeMillis())?.safe == true })
+        touch(a, R.string.done); assertNull(hub.relay.mine)
+    }
+    @Test fun `we are safe asks once, tells the desk and clears the page`() {
+        val a = open(); touch(a, R.string.sos_action); touch(a, R.string.we_are_safe); assertFalse(hub.relay.mine!!.sos.safe)
+        val d = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog(); d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick(); rest(); assertTrue(hub.relay.mine!!.sos.safe); assertEquals(Packet.LAST, hub.relay.mine!!.sos.update); shot(a, "more-4-safe")
+        touch(a, R.string.done); assertNull(hub.relay.mine); assertFalse("My own finished call is not somebody nearby", says(a, a.getString(R.string.near_you))); assertTrue(says(a, a.getString(R.string.hold))); assertEquals(1, hub.relay.round().filterNotNull().mapNotNull { Packet.decode(it, System.currentTimeMillis()) }.count { it.safe })
+    }
+    @Test fun `calls of others are listed`() {
+        hear(0x11112222, 4, 17.3812, Where.ROOF); hear(0x33334444, 2, 17.3790, Where.VEHICLE, 2); hub.relay.hear(Packet.answers(listOf(0x33334444 to Answer.RECEIVED)), "desk", -50)
+        val m = app.getSystemService(android.location.LocationManager::class.java); shadowOf(m).setLastKnownLocation("gps", android.location.Location("gps").apply { latitude = 17.3797; longitude = 78.4930; accuracy = 6f; time = System.currentTimeMillis() })
+        val a = open(); shot(a, "more-5-home-near"); touch(a, a.getString(R.string.near_you) + ": 2"); shot(a, "more-6-near"); assertTrue(says(a, "2222")); @Suppress("DEPRECATION") a.onBackPressed(); rest(); assertTrue(says(a, a.getString(R.string.hold)))
+    }
+    @Test fun `the page never promises a way that does not lead to the desk`() {
+        val c = app.getSystemService(android.net.ConnectivityManager::class.java); val n = org.robolectric.shadows.ShadowNetworkCapabilities.newInstance(); shadowOf(n).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED); shadowOf(c).setNetworkCapabilities(c.activeNetwork, n)
+        var a = open(); assertFalse(says(a, a.getString(R.string.way3))); assertTrue(says(a, a.getString(R.string.way0))); shot(a, "more-9-no-desk")
+        app.getSharedPreferences("kavach", Context.MODE_PRIVATE).edit().putString("desk", "https://desk.example").commit(); a = open(); assertTrue(says(a, a.getString(R.string.way3))); shot(a, "more-10-internet")
+    }
+    @Test fun `Bluetooth off is said and can be fixed`() { @Suppress("DEPRECATION") shadowOf(BluetoothAdapter.getDefaultAdapter()).setEnabled(false); val a = open(); shot(a, "more-7-off"); touch(a, R.string.turn_on); assertEquals(BluetoothAdapter.ACTION_REQUEST_ENABLE, shadowOf(a).nextStartedActivityForResult.intent.action) }
+    @Test fun `settings keep only a safe address`() {
+        val a = open(); touch(a, R.string.settings); shot(a, "more-8-settings"); val f = all(a.window.decorView).filterIsInstance<android.widget.EditText>().first()
+        f.setText("http://evil.example"); touch(a, R.string.save); assertEquals("", hub.reach.address); assertNotNull(f.error)
+        f.setText("https://desk.example/"); touch(a, R.string.save); assertEquals("https://desk.example", hub.reach.address)
+    }
+    @Test fun `a call survives a restart of the app`() {
+        var a = open(); touch(a, R.string.sos_action); touch(a, a.resources.getQuantityString(R.plurals.people, 3, 3)); val id = hub.relay.mine!!.sos.id
+        Hub.drop(); a = open(); assertEquals(id, hub.relay.mine!!.sos.id); assertEquals(3, hub.relay.mine!!.sos.people); assertTrue(says(a, a.getString(R.string.q_where)))
+    }
+}

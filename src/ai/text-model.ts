@@ -1,13 +1,15 @@
 // Reads text reports with an open model of our own: Gemma 4 26B on Kaggle's GPUs, or any model on this computer that
 // speaks the same chat format. The instructions and settings are the ones measured in docs/gemma.md, so do not change
 // them without running that comparison again.
+import "../old-name.ts";
 import { readFileSync } from "node:fs";
+import { parseEnv } from "node:util";
 import { z } from "zod";
 import type { PracticeReaders } from "../report-queue.ts";
 import { reading } from "../shared/intelligence.ts";
 
-const { system } = z.object({ system: z.string().min(1) }).parse(JSON.parse(readFileSync(new URL("../../models/gemma/messages.json", import.meta.url), "utf8")));
-const facts = z.object({
+export const { system } = z.object({ system: z.string().min(1) }).parse(JSON.parse(readFileSync(new URL("../../models/gemma/messages.json", import.meta.url), "utf8")));
+export const facts = z.object({
   about: reading.shape.about, people: z.int().nonnegative().nullable(), place: z.string().nullable(),
   priority: reading.shape.priority, language: z.string().trim().min(1).max(60), english: z.string().trim().min(1).max(1000),
 });
@@ -50,17 +52,17 @@ export function review({ id, revision, report: r }: Saved, found: Facts, model: 
 export type TextModel = Local & { share: boolean };
 /** Null without an address. A model outside this computer needs HTTPS, its key and a clear yes to sharing practice text. */
 export function textModel(env: NodeJS.ProcessEnv, get: typeof fetch = fetch): TextModel | null {
-  const address = env.KAVACH_MODEL_URL?.trim();
+  const address = env.PEHARA_MODEL_URL?.trim();
   if (!address) return null;
-  const url = new URL(address), device = ["127.0.0.1", "localhost"].includes(url.hostname), key = env.KAVACH_MODEL_KEY?.trim();
+  const url = new URL(address), device = ["127.0.0.1", "localhost"].includes(url.hostname), key = env.PEHARA_MODEL_KEY?.trim();
   if (url.username || url.password || url.search || url.hash || !(url.protocol === "https:" || (device && url.protocol === "http:")))
-    throw Error("KAVACH_MODEL_URL needs a plain HTTPS address, or http://127.0.0.1 for a model on this computer.");
-  if (!device && !key) throw Error("Add KAVACH_MODEL_KEY for the model at " + url.hostname + ".");
-  const base = url.origin + url.pathname.replace(/\/(v1\/?)?$/, ""), model = z.string().trim().min(1).max(100).parse(env.KAVACH_MODEL?.trim() || "Gemma 4 26B");
+    throw Error("PEHARA_MODEL_URL needs a plain HTTPS address, or http://127.0.0.1 for a model on this computer.");
+  if (!device && !key) throw Error("Add PEHARA_MODEL_KEY for the model at " + url.hostname + ".");
+  const base = url.origin + url.pathname.replace(/\/(v1\/?)?$/, ""), model = z.string().trim().min(1).max(100).parse(env.PEHARA_MODEL?.trim() || "Gemma 4 26B");
   const headers = { "content-type": "application/json", ...(key ? { authorization: "Bearer " + key } : {}) };
   let asked = 0, last: Promise<boolean> = Promise.resolve(false);
   return {
-    location: device ? "device" : "hosted", model, share: env.KAVACH_MODEL_SHARE?.trim().toLowerCase() === "yes",
+    location: device ? "device" : "hosted", model, share: env.PEHARA_MODEL_SHARE?.trim().toLowerCase() === "yes",
     /** Whether the model answers. Asked at most every ten seconds. */
     ready() {
       if (Date.now() - asked > 10_000) {
@@ -81,5 +83,34 @@ export function textModel(env: NodeJS.ProcessEnv, get: typeof fetch = fetch): Te
       const found = facts.parse(JSON.parse(content.slice(content.indexOf("{"), content.lastIndexOf("}") + 1)));
       return review(saved, found, model, Math.round(performance.now() - began) / 1000);
     },
+  };
+}
+
+const names = ["PEHARA_MODEL_URL", "PEHARA_MODEL", "PEHARA_MODEL_KEY", "PEHARA_MODEL_SHARE"];
+/** The model named in the settings file right now. Kaggle gives a new address at every start, and a running desk takes it
+ *  over by itself. What was set outside the file stays as it is. */
+export function followModel(env: NodeJS.ProcessEnv, file = ".env", every = 3000): () => TextModel | null {
+  const saved = (): NodeJS.ProcessEnv => {
+    let found: NodeJS.Dict<string> = {};
+    try { found = parseEnv(readFileSync(file, "utf8")); } catch { /* No file means no settings. */ }
+    return Object.fromEntries(names.map((n) => [n, found[n] ?? found[n.replace("PEHARA_", "KAVACH_")]])); // the second is the old name
+  };
+  const first = saved(), outside = Object.fromEntries(names.filter((n) => env[n] !== undefined && env[n] !== first[n]).map((n) => [n, env[n]]));
+  let looked = -Infinity, used = "", model: TextModel | null = null;
+  return () => {
+    if (performance.now() - looked < every) return model;
+    looked = performance.now();
+    const now = { ...saved(), ...outside }, key = JSON.stringify(now);
+    if (key === used) return model;
+    const before = used;
+    used = key;
+    try {
+      model = textModel(now);
+      if (before) console.log(model ? "The settings of " + model.model + " changed and are used from now on." : "No text model is set any more.");
+    } catch (error) {
+      model = null;
+      console.warn("Reports wait for an officer, no model reads them. " + (error as Error).message);
+    }
+    return model;
   };
 }

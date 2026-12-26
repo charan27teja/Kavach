@@ -63,7 +63,7 @@ function client(origin:string, sid=session(), device?:string) {
 }
 
 async function fixture(t:TestContext) {
-  const dir=mkdtempSync(join(tmpdir(),"kavach-p0-"));
+  const dir=mkdtempSync(join(tmpdir(),"pehara-p0-"));
   let now=Date.parse("2025-09-27T00:04:25+05:30");
   let calls=0;
   async function boot() {

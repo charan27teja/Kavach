@@ -1,5 +1,5 @@
 // The desks of the control room and the resident page.
-import { kavachs as original } from "./hazards.js";
+import { peharas as original } from "./hazards.js";
 
 const ground = (hazard, name, steps) => ({ ...original.bhu, hazard, prefix: name, danger: name,
   layers: ["crews", "grounds", "closures"],
@@ -13,4 +13,4 @@ export const residentKey = (...choices) => choices.find(k => carded.includes(k))
 export const commandKey = key => carded.includes(key) ? key : "all";
 export const keyFor = (hazard) => Object.keys(desks).find((k) => desks[k].hazard === hazard) ?? "other";
 /** The shield, colours and moving map layer. Floods and earthquakes have their own. */
-export const artOf = (key) => key === "all" ? "kavach" : original[key] ? key : "bhu";
+export const artOf = (key) => key === "all" ? "pehara" : original[key] ? key : "bhu";

@@ -27,7 +27,7 @@ const urgency = [["critical", "Critical · immediate danger"], ["urgent", "High 
 const state = { delivered: "Received by the desk", acknowledged: "Reviewed by the desk", assigned: "Crew assigned",
   accepted: "Crew accepted", in_progress: "Rescue in progress", rescued: "Rescue complete" };
 const query = new URLSearchParams(location.search);
-let key = residentKey(query.get("kavach"), localStorage.residentShield);
+let key = residentKey(query.get("pehara"), query.get("kavach") /* old name, in saved links and in the first app */, localStorage.residentShield);
 let city = cityOf(query.get("city")) || cityOf(localStorage.residentCity) || cityOf("hyderabad");
 let point = null, accuracy, nearbyText = "", page, clip, controller, sending = false, locating = false, locationTicket = 0;
 let reports = [], outbox = [], disconnected = false, messageTimer, retrying = false;
@@ -71,17 +71,17 @@ const atlas = residentMap({ notify, changeCity, onPin: setPoint, nearby: message
   nearbyText = message;
   if ($("nearby")) $("nearby").textContent = message;
 } });
-const brandOf = k => artOf(k) === k ? k : "kavach";
+const brandOf = k => artOf(k) === k ? k : "pehara";
 const logo = brand(brandOf(key));
 document.querySelector(".emergency")?.prepend(icon("call", 18));
 document.querySelector(".end .plain")?.prepend(icon("shield", 19));
 function header() {
-  document.body.dataset.kavach = key;
-  document.title = "Kavach · " + words[key][0];
+  document.body.dataset.pehara = key;
+  document.title = "Pehara · " + words[key][0];
   document.querySelector("link[rel=icon]").href = face(brandOf(key));
   wear(logo, brandOf(key));
   $("switch").replaceChildren(h("summary", { "aria-label": signs[key].name + ", change disaster" }, logo, icon("down", 17)),
-    h("div", { class: "drop shields" }, carded.map(k => h("button", { type: "button", "data-kavach": k,
+    h("div", { class: "drop shields" }, carded.map(k => h("button", { type: "button", "data-pehara": k,
       "aria-current": String(k === key), onclick: () => {
         $("switch").open = false;
         if (k === key || !canLeave()) return;
@@ -182,7 +182,7 @@ function home() {
   clip = null;
   const model = key === "jal" ? vessel(64, 218) : picture(desks[key].ride, true);
   render("home",
-    h("div", { class: "scene", "aria-hidden": "true" }, h("div", { class: "sky on", "data-kavach": artOf(key) }), model),
+    h("div", { class: "scene", "aria-hidden": "true" }, h("div", { class: "sky on", "data-pehara": artOf(key) }), model),
     !entry && safety.node,
     heading(words[key][0]), locationBox(),
     h("button", { class: "speak", type: "button", onclick: speak },
@@ -200,7 +200,7 @@ function refreshLink() {
     outbox.length ? h("small", {}, outbox.length + " waiting to send") : h("small", {}, disconnected ? "Desk offline" : deskStatus));
 }
 
-/** Talks to Gemini, as in JalKavach: it asks the questions and the report fills in on screen. Without it there is still the recording. */
+/** Talks to Gemini, as in JalPehara: it asks the questions and the report fills in on screen. Without it there is still the recording. */
 async function speak() {
   const line = !entry && navigator.onLine && await request("v1/voice").catch(() => null);
   if (!line?.on) { notify("Live voice is unavailable. Record a message or write instead."); return reportForm(false, true); }
@@ -296,7 +296,7 @@ function reportForm(rescue, voice = false, facts = null) {
   } },
     voice && h("label", {}, "Report type", h("select", { onchange: e => setKind(e.target.value === "rescue") },
       h("option", { value: "observe" }, words[key][1]), h("option", { value: "rescue" }, "Request rescue"))),
-    voice && h("small", {}, "Record up to one minute in any language. Review it before sending."),
+    voice && h("small", {}, "Record up to one minute in any language. Review it before sending it."),
     voice && clip.node,
     locationBox(),
     h("label", { class: "tick" }, unknown, "I don’t know where I am"),
@@ -306,7 +306,7 @@ function reportForm(rescue, voice = false, facts = null) {
       info.steps.map((step, i) => h("option", { value: i + 1 }, step)))),
     h("label", {}, "What’s happening?", details),
     !voice && clip.node,
-    h("label", {}, "Contact number · optional", h("input", { type: "tel", name: "phone", maxlength: 24, pattern: "[+0-9 \\(\\)\\-]*", placeholder: "Phone number" })),
+    h("label", {}, "Contact number · optional", h("input", { type: "tel", name: "phone", maxlength: 24, pattern: "[+0-9 \\(\\)\\-]*", placeholder: "Your number" })),
     h("small", {}, "Sending shares the report and any pin, contact or recording with the desk. Unsent reports stay on this device for retry."),
     err, submit);
   if (facts) {
@@ -400,7 +400,7 @@ async function retry(id) {
 }
 function mine() {
   render("mine", btn("Home", "prev", home, "back"), heading("My reports"),
-    h("p", {}, "Your requests and updates from this browser."),
+    h("p", {}, "Your requests and updates."),
     h("div", { id: "receipts" }));
   refreshList();
   void refresh();
@@ -429,7 +429,7 @@ function refreshList() {
 async function change(item, action, pin) {
   try {
     await request("v1/resident/" + item.id + "/changes", { action, point: pin });
-    notify({ remind: "The desk was reminded.", withdraw: "Report withdrawn.", locate: "Pin added." }[action]);
+    notify({ remind: "Desk reminded.", withdraw: "Report withdrawn.", locate: "Pin added." }[action]);
   } catch (error) { notify(error.message, true); }
   await refresh();
 }
@@ -466,7 +466,7 @@ function receipt(item) {
       else void change(item, "remind");
     }, "link"));
     if (!item.unitId) actions.push(btn("Withdraw report", "close", () => {
-      if (confirm("Withdraw this report?")) void change(item, "withdraw");
+      if (confirm("Withdraw this report from the desk?")) void change(item, "withdraw");
     }, "link withdraw"));
   }
   const date = new Date(item.receivedAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });

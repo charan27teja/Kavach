@@ -8,12 +8,12 @@ import { fileURLToPath } from "node:url";
 import type { Sound } from "./speech.ts";
 
 export type Lang = "en" | "hi" | "te";
-export type Line = "what" | "hazard" | "place" | "people" | "silent" | "wait" | "unsure" | "saved" | "lost" | "none" | "failed" | "practice";
+export type Line = "what" | "hazard" | "place" | "people" | "silent" | "wait" | "unsure" | "saved" | "lost" | "none" | "failed" | "danger";
 export const RATE = 8000; // what a phone call carries
 
 /** The first words of every call, one language after the other. */
 export const menu: [Lang, string][] = [
-  ["en", "This is the Kavach practice line. For English, press 1."],
+  ["en", "This is the Pehara disaster line. For English, press 1."],
   ["hi", "हिन्दी के लिए 2 दबाइए।"],
   ["te", "తెలుగు కోసం 3 నొక్కండి."],
 ];
@@ -29,7 +29,7 @@ export const lines: Record<Line, Record<Lang, string>> = {
   lost: { en: "The rescue desk has your report, but not your location. A crew cannot come until the desk knows where you are.", hi: "कंट्रोल रूम को आपकी रिपोर्ट मिल गई है, लेकिन जगह पता नहीं है। जगह पता चलने तक टीम नहीं आ सकती।", te: "కంట్రోల్ రూమ్‌కు మీ రిపోర్ట్ అందింది, కానీ మీరు ఎక్కడ ఉన్నారో తెలియదు. స్థలం తెలిసే వరకు బృందం రాలేదు." },
   none: { en: "I did not hear an emergency, so nothing was reported. Call again if you need help.", hi: "मुझे कोई आपातकाल सुनाई नहीं दिया, इसलिए कोई रिपोर्ट नहीं बनी। मदद चाहिए तो फिर कॉल कीजिए।", te: "అత్యవసరం ఏదీ వినపడలేదు, కాబట్టి రిపోర్ట్ నమోదు కాలేదు. సహాయం కావాలంటే మళ్ళీ కాల్ చేయండి." },
   failed: { en: "Your report could not be saved. Please call again.", hi: "आपकी रिपोर्ट दर्ज नहीं हो सकी। कृपया फिर कॉल कीजिए।", te: "మీ రిపోర్ట్ నమోదు కాలేదు. దయచేసి మళ్ళీ కాల్ చేయండి." },
-  practice: { en: "This is only practice. No real crew will come. In a real emergency, call 1 1 2.", hi: "यह केवल अभ्यास है। कोई असली टीम नहीं आएगी। असली आपातकाल में 1 1 2 पर कॉल कीजिए।", te: "ఇది ప్రాక్టీస్ మాత్రమే. నిజమైన బృందం రాదు. నిజమైన అత్యవసరంలో 1 1 2 కు కాల్ చేయండి." },
+  danger: { en: "If life is in danger, call 1 1 2 now.", hi: "जान को खतरा हो तो अभी 1 1 2 पर कॉल कीजिए।", te: "ప్రాణాపాయం ఉంటే వెంటనే 1 1 2 కు కాల్ చేయండి." },
 };
 export const sentences = [...menu.map(([, text]) => text), ...Object.values(lines).flatMap((l) => Object.values(l))];
 

@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { PracticeReaders } from "../report-queue.ts";
 import { readForReview } from "./report-reader.ts";
 import { createLiveGateway } from "./gateway.ts";
-import { textModel } from "./text-model.ts";
+import { textModel, type TextModel } from "./text-model.ts";
 
 const response = z.object({ choices:z.array(z.object({
   message:z.object({content:z.string().min(1).max(16000)}),
@@ -48,19 +48,20 @@ function localReader(address: string, model: string): NonNullable<PracticeReader
 }
 
 const approval = z.strictObject({incident:z.uuid(), revision:z.int().positive(), audio:z.boolean()});
-export function practiceReaders(env: NodeJS.ProcessEnv): PracticeReaders {
+/** `follow` names the model of the moment. Without it the one in `env` stays for good. */
+export function practiceReaders(env: NodeJS.ProcessEnv, follow?: () => TextModel | null): PracticeReaders {
   const readers: PracticeReaders = {};
-  const model = textModel(env);
+  const first = follow ? null : textModel(env), model = follow ?? (() => first);
   // Exercise reports are fictional, but sending even those to a rented GPU takes one written yes for the whole rehearsal.
-  const text = (audio: boolean) => !!model?.share && !audio;
-  if (model) {
-    readers.local = model;
-    readers.canShare = (_id, _revision, audio, provider) => provider === "local" && text(audio);
-  } else if (env.KAVACH_LOCAL_CHAT_URL) readers.local = localReader(env.KAVACH_LOCAL_CHAT_URL,
-    z.string().trim().min(1).max(100).parse(env.KAVACH_LOCAL_MODEL));
+  const text = (audio: boolean) => !!model()?.share && !audio;
+  const device = !first && env.PEHARA_LOCAL_CHAT_URL ? localReader(env.PEHARA_LOCAL_CHAT_URL,
+    z.string().trim().min(1).max(100).parse(env.PEHARA_LOCAL_MODEL)) : undefined;
+  if (follow) Object.defineProperty(readers, "local", { enumerable: true, get: () => model() ?? device });
+  else if (first ?? device) readers.local = first ?? device;
+  if (follow || first) readers.canShare = (_id, _revision, audio, provider) => provider === "local" && text(audio);
   // A provider key on its own never enables data sharing.
-  if (env.KAVACH_GEMINI_APPROVALS) {
-    const grants = z.array(approval).parse(JSON.parse(env.KAVACH_GEMINI_APPROVALS));
+  if (env.PEHARA_GEMINI_APPROVALS) {
+    const grants = z.array(approval).parse(JSON.parse(env.PEHARA_GEMINI_APPROVALS));
     if (grants.length) {
       readers.canShare = (id,revision,audio,provider) => provider === "local" ? text(audio) :
         grants.some(g => g.incident === id && g.revision === revision && g.audio === audio);

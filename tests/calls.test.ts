@@ -32,7 +32,7 @@ test("a call asks only for what is missing, and the report is on the desk before
   assert.deepEqual([c.via, c.place, c.people, c.depth], ["call", "Chaderghat", 4, "unknown"], "saved before the call is over");
   assert.match(await say({ SpeechResult: "up to the chest" }), /landmark are you closest to/);
   const end = await say({ SpeechResult: "next to the mosque" });
-  assert.match(end, /The rescue desk has your report.*No real crew will be sent.*<Hangup\/>/s);
+  assert.match(end, /The rescue desk has your report.*call 1 1 2 now.*<Hangup\/>/s);
   assert.ok(!/on the way|coming to you/.test(end));
   const list = (await admin("desk")).cases;
   [c] = list;

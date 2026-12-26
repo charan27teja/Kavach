@@ -26,7 +26,6 @@ const lines: Record<Line, Record<Lang, string>> = {
 };
 const last = {
   real: { en: "If life is in danger, call 1 1 2 now.", hi: "जान को खतरा हो तो अभी 1 1 2 पर कॉल कीजिए।", te: "ప్రాణాపాయం ఉంటే వెంటనే 1 1 2 కు కాల్ చేయండి." },
-  demo: { en: "This is a simulation. No real crew will be sent. In a real emergency, call 1 1 2.", hi: "यह केवल अभ्यास है। कोई असली टीम नहीं भेजी जाएगी। असली आपातकाल में 1 1 2 पर कॉल कीजिए।", te: "ఇది ప్రాక్టీస్ మాత్రమే. నిజమైన బృందాన్ని పంపరు. నిజమైన అత్యవసరంలో 1 1 2 కు కాల్ చేయండి." },
 };
 const xml = (s: string) => s.replace(/[<>&"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
 const speak = (lang: Lang, ...text: string[]) => '<Say language="' + VOICE[lang][0] + '" voice="' + VOICE[lang][1] + '">' + xml(text.join(" ")) + "</Say>";
@@ -62,7 +61,7 @@ export class Calls {
       c = { who: String((/^outbound/.test(String(b.Direction)) ? b.To : b.From) ?? sid), lang: null, steps: 0, quiet: 0, ear: 0, words: false, asked: {}, now: "what", until: now + KEEP_MS };
       this.#live.set(sid, c);
       return reply('<Gather input="dtmf" numDigits="1" timeout="5" actionOnEmptyResult="true" method="POST" action="' + xml(next) + '">' +
-        speak("en", "This is the automated Kavach disaster line. For English, press 1.") + speak("hi", "हिन्दी के लिए 2 दबाइए।") + speak("te", "తెలుగు కోసం 3 నొక్కండి.") + "</Gather>");
+        speak("en", "This is the automated Pehara disaster line. For English, press 1.") + speak("hi", "हिन्दी के लिए 2 दबाइए।") + speak("te", "తెలుగు కోసం 3 నొక్కండి.") + "</Gather>");
     }
     c.steps++;
     if (!c.lang) {
@@ -104,7 +103,7 @@ export class Calls {
     this.#live.delete(sid);
     if (!c.words) this.#intake.missed("call", sid, sid);
     const lang = c.lang!, left = c.words ? this.#intake.needs("call", sid) : ["again"];
-    return reply(speak(lang, lines[left.includes("again") ? "person" : left.includes("place") ? "lost" : "bye"][lang], last[this.#demo ? "demo" : "real"][lang]), "<Hangup/>");
+    return reply(speak(lang, lines[left.includes("again") ? "person" : left.includes("place") ? "lost" : "bye"][lang], last.real[lang]), "<Hangup/>");
   }
 }
 

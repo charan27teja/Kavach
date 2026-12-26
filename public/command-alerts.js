@@ -1,4 +1,4 @@
-// The pop-up for every report that comes in, as in JalKavach: one card at a time, the most urgent first.
+// The pop-up for every report that comes in, as in JalPehara: one card at a time, the most urgent first.
 import { h } from "./dom.js";
 
 const SHOWN_MS = 9000, urgency = ["critical", "urgent", "standard"];

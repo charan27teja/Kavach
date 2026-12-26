@@ -42,7 +42,7 @@ test("warning replay is attributed, idempotent and scoped to the right state",as
   await officer(root+"watch",{});
   assert.equal(store.view(state).signals.length,1);
   assert.equal(store.view("state-maharashtra").signals.length,0);
-  assert.equal(store.view(country).signals[0].source,"Kavach drill · Flood");
+  assert.equal(store.view(country).signals[0].source,"Pehara · Flood");
   assert.equal(store.db.prepare("SELECT COUNT(*) AS n FROM desk_signals WHERE kind='reading'").get()?.n,4);
   loadWatch(store,city,[{key:"jal",name:"Flood",level:"Normal",value:0,unit:"m",at:1758911666000,alert:null}]);
   assert.equal(store.view(country).signals.length,0);

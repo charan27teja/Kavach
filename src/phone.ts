@@ -299,7 +299,7 @@ class Call {
       asked[line] = (asked[line] ?? 0) + 1;
     }
     const result = await this.#save();
-    await this.#say(result === "saved" && !this.#spot ? "lost" : result, "practice");
+    await this.#say(result === "saved" && !this.#spot ? "lost" : result, "danger");
   }
 
   /** Puts what is known on the desk, once. Whatever is not known is said in the report, never filled in. */

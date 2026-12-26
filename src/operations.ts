@@ -277,8 +277,8 @@ export function operations(options: { file: string; exercise?: boolean; commandF
   ]) {
     const html = shell
       .replace('data-role="resident"', 'data-role="' + role + '"' + (showcase ? ' data-showcase="true"' : ""))
-      .replace("<title>Kavach · Disaster response</title>", "<title>" + title + " · Kavach</title>")
-      .replace('class="brand"', 'class="brand" aria-label="Kavach · ' + title + '"')
+      .replace("<title>Pehara · Disaster response</title>", "<title>" + title + " · Pehara</title>")
+      .replace('class="brand"', 'class="brand" aria-label="Pehara · ' + title + '"')
       .replace(
         'href="/" class="brand"',
         'href="' + (role === "resident" ? "/" : "/" + role) + '" class="brand"',
@@ -374,10 +374,10 @@ export function operations(options: { file: string; exercise?: boolean; commandF
       app.locals.incidents = store; // the support desks and the tagged posts work on the same exercise
       api.use((req,res,next) => {
         if (!/^\/(access|login|logout|desk|units|command|v1)(\/|$)/.test(req.path))
-          return res.status(404).json({error:"Unavailable in the command exercise."});
+          return res.status(404).json({error:"Not available here."});
         decisionActor.run(res.locals.staff ? res.locals.token : res.locals.owner, next);
       });
-      processing = reportQueue(store, options.practiceReaders);
+      processing = app.locals.reading = reportQueue(store, options.practiceReaders);
       app.locals.reviewState = processing.summary;
       const command = commandApi(store,home.id,()=>state,options.environment,options.advice);
       desks = coordination(store, () => state, home.id, token => (sessions.get(token)?.until ?? 0) > Date.now(), options.alertPolicy, options.practiceClock);
@@ -390,7 +390,7 @@ export function operations(options: { file: string; exercise?: boolean; commandF
           res.locals.officerRegion=bound?.region;
           if (bound && (bound.region!==home.id || bound.seat==="state" || bound.seat==="national") &&
               !/^\/command\/coordination(\/|$)/.test(req.path))
-            return res.status(403).json({error:"Use your selected practice desk."});
+            return res.status(403).json({error:"Use your selected desk."});
         }
         next();
       });
@@ -401,7 +401,7 @@ export function operations(options: { file: string; exercise?: boolean; commandF
       api.post(["/v1/reports","/v1/resident/reports"], (req,res,next) => {
         if (!app.locals.regional) return next();
         const officer = res.locals.staff?.role==="admin";
-        if (res.locals.staff && !officer) return res.status(403).json({error:"Use the resident practice entry."});
+        if (res.locals.staff && !officer) return res.status(403).json({error:"Use the resident entry."});
         const resident = req.path==="/v1/resident/reports";
         const report = resident ? req.body?.report : req.body;
         // The officer's preset loader supplies synthetic channels. The public
@@ -409,13 +409,13 @@ export function operations(options: { file: string; exercise?: boolean; commandF
         if (!resident && !officer && report?.channel!=="app")
           return res.status(400).json({error:"Use the simulated intake adapter."});
         if (!["flood","earthquake","cyclone","landslide"].includes(report?.hazard) || !practiceCities.some(c=>c.id===report?.region))
-          return res.status(400).json({error:"Select a supported practice city and hazard."});
+          return res.status(400).json({error:"Select a supported city and hazard."});
         next();
       });
       api.use(["/v1/incidents","/v1/live"], (req,res,next) => {
         // An expired crew session must never silently turn into a resident view.
         if (req.get("authorization") && req.get("authorization")!=="Bearer" && !res.locals.staff)
-          return res.status(401).json({ error:"Reopen the practice session." });
+          return res.status(401).json({ error:"Open the desk again." });
         next();
       });
       api.get("/v1/live", (req,res) => {
@@ -429,6 +429,7 @@ export function operations(options: { file: string; exercise?: boolean; commandF
       desks.review.mount(command, res => desks?.seatFor(res)?.region);
       command.use("/coordination", desks.router);
       command.use("/intake", practiceIntake(store, processing));
+      app.locals.command = command; // src/messages.ts adds its page behind the same officer check
       api.use("/command", command);
       api.use("/v1/resident", residentApi(store,home.id));
     }
@@ -563,7 +564,7 @@ export function operations(options: { file: string; exercise?: boolean; commandF
       if (action === "clear") {
         demo.reset();
         const gone = new Set(d.cases.filter((c) => c.demo).map((c) => c.id));
-        check(!d.units.some((u) => !u.demo && [...u.stops, ...u.aboard].some((s) => gone.has(s.caseId))), "A real crew is on a simulated case. Finish it first.");
+        check(!d.units.some((u) => !u.demo && [...u.stops, ...u.aboard].some((s) => gone.has(s.caseId))), "A crew is still on a case. Finish it first.");
         d.cases = d.cases.filter((c) => !c.demo);
         // A real person on a demo boat goes back to the queue.
         for (const ride of d.units.filter((u) => u.demo).flatMap((u) => u.aboard)) {
@@ -624,7 +625,7 @@ export function operations(options: { file: string; exercise?: boolean; commandF
   );
   api.get("/pair", (_req, res) => {
     staff(res, true);
-    check(showcase, "Device pairing is only available in the local simulation.", 404);
+    check(showcase, "Device pairing is not available here.", 404);
     const origin = showcase.phoneOrigin;
     const qr = (path: string) => {
       if (!origin) return null;
@@ -767,7 +768,7 @@ export function operations(options: { file: string; exercise?: boolean; commandF
       now = Date.now(),
       ref = id(),
       city = b.point ? cityAt(b.point) : state.cities.find((c) => c.id === b.city) ?? (state.cities.length === 1 ? state.cities[0] : undefined);
-    check(city, b.point ? "Kavach has no rescue desk near this place yet. In India, call 112." : "Choose a city or set a pin. In India, call 112 for immediate help.", 422);
+    check(city, b.point ? "Pehara has no rescue desk near this place yet. In India, call 112." : "Choose a city or set a pin. In India, call 112 for immediate help.", 422);
     check(
       !state.cases.some(
         (c) =>
@@ -926,7 +927,7 @@ export function operations(options: { file: string; exercise?: boolean; commandF
   });
   api.post("/landmarks", (req, res) => {
     const { city } = staff(res, true);
-    check(!showcase, "This simulation uses predefined relief points.", 403);
+    check(!showcase, "The relief points are fixed here.", 403);
     const b = landmark.parse(req.body);
     change("Administrator", city, (d) => {
       d.landmarks.push({ id: id(), city, ...b });
@@ -936,7 +937,7 @@ export function operations(options: { file: string; exercise?: boolean; commandF
   });
   api.post("/landmarks/:id/remove", (req, res) => {
     const { city } = staff(res, true);
-    check(!showcase, "This simulation uses predefined relief points.", 403);
+    check(!showcase, "The relief points are fixed here.", 403);
     change("Administrator", city, (d) => {
       const item = d.landmarks.find((l) => l.id === req.params.id && l.city === city);
       check(item, "That landmark is no longer available.");
@@ -948,7 +949,7 @@ export function operations(options: { file: string; exercise?: boolean; commandF
   });
   api.post("/units", (req, res) => {
     const { city } = staff(res, true);
-    check(!showcase, "Use the dedicated phone crew for this simulation.", 403);
+    check(!showcase, "Use the dedicated phone crew.", 403);
     const b = options.commandFile ? unit.extend({
       region, equipment:z.enum(["ladder","boat","ground"])
     }).refine(x => (x.kind === "boat") === (x.equipment === "boat")).parse(req.body) : unit.parse(req.body);
@@ -1074,7 +1075,7 @@ export function operations(options: { file: string; exercise?: boolean; commandF
     const who = staff(res);
     check(who.role === "admin" || who.unitId === req.params.id, "This boat belongs to another crew.", 403);
     const b = action.parse(req.body);
-    check(!incidents?.reserved(req.params.id), "Unit reserved by the exercise desk.");
+    check(!incidents?.reserved(req.params.id), "Unit reserved by the desk.");
     const admin = who.role === "admin";
     if (["assign", "next", "remove", "route"].includes(b.action))
       check(admin, "Administrator access required.", 403);

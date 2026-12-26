@@ -1,15 +1,15 @@
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingHttpHeaders } from "node:http";
 import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { practiceReaders } from "../src/ai/practice-readers.ts";
-import { askPlace, review, textModel, type Facts } from "../src/ai/text-model.ts";
-import { kavach } from "../src/kavach.ts";
+import { askPlace, followModel, review, textModel, type Facts } from "../src/ai/text-model.ts";
+import { pehara } from "../src/pehara.ts";
 import { listen } from "./helpers/app.ts";
 
 const found: Facts = { about: "rescue", people: 6, place: "Musa Nagar", priority: "critical", language: "Telugu", english: "Six people are on the upper floor." };
@@ -35,20 +35,20 @@ async function model(t: TestContext, reply: () => unknown = () => found) {
 
 test("the address is checked, and a hosted model needs HTTPS and a key", () => {
   assert.equal(textModel({}), null);
-  for (const KAVACH_MODEL_URL of ["http://models.example", "https://user:word@models.example", "https://models.example/?key=1"])
-    assert.throws(() => textModel({ KAVACH_MODEL_URL, KAVACH_MODEL_KEY: "k" }));
-  assert.throws(() => textModel({ KAVACH_MODEL_URL: "https://models.example" }), /KEY/);
-  assert.equal(textModel({ KAVACH_MODEL_URL: "https://models.example", KAVACH_MODEL_KEY: "k" })!.location, "hosted");
-  const allowed = (env: NodeJS.ProcessEnv, audio = false, who: "local" | "gemini" = "local") => practiceReaders({ KAVACH_MODEL_URL: "https://models.example", KAVACH_MODEL_KEY: "k", ...env }).canShare!("", 1, audio, who);
+  for (const PEHARA_MODEL_URL of ["http://models.example", "https://user:word@models.example", "https://models.example/?key=1"])
+    assert.throws(() => textModel({ PEHARA_MODEL_URL, PEHARA_MODEL_KEY: "k" }));
+  assert.throws(() => textModel({ PEHARA_MODEL_URL: "https://models.example" }), /KEY/);
+  assert.equal(textModel({ PEHARA_MODEL_URL: "https://models.example", PEHARA_MODEL_KEY: "k" })!.location, "hosted");
+  const allowed = (env: NodeJS.ProcessEnv, audio = false, who: "local" | "gemini" = "local") => practiceReaders({ PEHARA_MODEL_URL: "https://models.example", PEHARA_MODEL_KEY: "k", ...env }).canShare!("", 1, audio, who);
   assert.equal(allowed({}), false);
-  assert.equal(allowed({ KAVACH_MODEL_SHARE: "yes" }), true);
-  assert.equal(allowed({ KAVACH_MODEL_SHARE: "yes" }, true), false);
-  assert.equal(allowed({ KAVACH_MODEL_SHARE: "yes" }, false, "gemini"), false);
+  assert.equal(allowed({ PEHARA_MODEL_SHARE: "yes" }), true);
+  assert.equal(allowed({ PEHARA_MODEL_SHARE: "yes" }, true), false);
+  assert.equal(allowed({ PEHARA_MODEL_SHARE: "yes" }, false, "gemini"), false);
 });
 
 test("the request is the one that was measured and carries the text alone", async (t) => {
   const { url, seen } = await model(t);
-  const reader = textModel({ KAVACH_MODEL_URL: url + "/v1", KAVACH_MODEL_KEY: "secret" })!;
+  const reader = textModel({ PEHARA_MODEL_URL: url + "/v1", PEHARA_MODEL_KEY: "secret" })!;
   const item = saved({ landmark: "Private lane 4", point: { lat: 17.4, lng: 78.4 } });
   const result = await reader.read(item, AbortSignal.timeout(5000));
   const [{ body, headers }] = seen, measured = JSON.parse(readFileSync(new URL("../models/gemma/messages.json", import.meta.url), "utf8"));
@@ -77,7 +77,7 @@ test("the form is never overruled quietly", () => {
 });
 
 async function desk(t: TestContext, practiceReaders_: ReturnType<typeof practiceReaders>) {
-  const dir = mkdtempSync(join(tmpdir(), "kavach-model-")), app = kavach({ file: join(dir, "x.sqlite"), key: join(dir, "x.key"), practiceReaders: practiceReaders_ });
+  const dir = mkdtempSync(join(tmpdir(), "pehara-model-")), app = pehara({ file: join(dir, "x.sqlite"), key: join(dir, "x.key"), practiceReaders: practiceReaders_ });
   const url = await listen(app), session = "4".repeat(32);
   t.after(() => { app.locals.close(); rmSync(dir, { recursive: true, force: true }); });
   let token = "";
@@ -99,7 +99,7 @@ async function desk(t: TestContext, practiceReaders_: ReturnType<typeof practice
 }
 /** The same reader, but treated as if it stood on somebody else's computer. */
 const hosted = (url: string, share: string) => {
-  const readers = practiceReaders({ KAVACH_MODEL_URL: url, KAVACH_MODEL_KEY: "k", KAVACH_MODEL_SHARE: share });
+  const readers = practiceReaders({ PEHARA_MODEL_URL: url, PEHARA_MODEL_KEY: "k", PEHARA_MODEL_SHARE: share });
   readers.local!.location = "hosted";
   return readers;
 };
@@ -138,4 +138,26 @@ test("when the model goes away the original waits for an officer and can be read
   state.down = false;
   await call("command/intake/" + item.id + "/retry", { revision: 1 });
   assert.equal((await wait(item.id, "read")).row.reading.people, 6);
+});
+
+test("a running desk takes over a model that is switched on later, and its next address", async (t) => {
+  t.mock.method(console, "log", () => {}); t.mock.method(console, "warn", () => {});
+  const dir = mkdtempSync(join(tmpdir(), "pehara-env-")), file = join(dir, ".env"), one = await model(t), two = await model(t);
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const readers = practiceReaders({}, followModel({}, file, 0)), { call, wait } = await desk(t, readers);
+  const send = async () => (await call("v1/reports", form({ priority: "critical", details: "Six people are on the upper floor " + randomUUID() }))).id as string;
+  assert.equal(readers.local, undefined);
+  await wait(await send(), "manual");
+  writeFileSync(file, "PEHARA_MODEL_URL=" + one.url + "\nPEHARA_MODEL_KEY=k\n");
+  await wait(await send(), "read");
+  writeFileSync(file, "PEHARA_MODEL_URL=" + two.url + "\nPEHARA_MODEL_KEY=k\n");
+  await wait(await send(), "read");
+  assert.deepEqual([one.seen.length, two.seen.length], [1, 1]);
+  writeFileSync(file, "PEHARA_MODEL_URL=http://models.example\nPEHARA_MODEL_KEY=k\n"); // a wrong address switches it off and never breaks the desk
+  assert.equal(readers.local, undefined);
+  writeFileSync(file, "PEHARA_MODEL_URL=https://models.example\nPEHARA_MODEL_KEY=k\n");
+  assert.deepEqual([readers.local!.location, readers.canShare!("", 1, false, "local")], ["hosted", false]);
+  writeFileSync(file, "PEHARA_MODEL_URL=https://models.example\nPEHARA_MODEL_KEY=k\nPEHARA_MODEL_SHARE=yes\n");
+  assert.deepEqual([readers.canShare!("", 1, false, "local"), readers.canShare!("", 1, true, "local"), readers.canShare!("", 1, false, "gemini")], [true, false, false]);
+  assert.equal(followModel({ PEHARA_MODEL_URL: one.url }, file, 0)()!.location, "device"); // set outside the file, so it stays
 });

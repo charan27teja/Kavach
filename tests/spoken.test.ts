@@ -6,7 +6,7 @@ import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { kavach } from "../src/kavach.ts";
+import { pehara } from "../src/pehara.ts";
 import { KINDS } from "../src/spoken.ts";
 // @ts-expect-error Browser code has no type file.
 import { spokenReport } from "../public/voice-report.js";
@@ -14,10 +14,10 @@ import { spokenReport } from "../public/voice-report.js";
 let dir: string, on: { base: string; close(): Promise<void>; app: any }, off: typeof on;
 const asked: any[] = [], fake = (async (_url: string, init: any) => { asked.push(JSON.parse(init.body)); return Response.json({ name: "auth_tokens/one-call" }); }) as unknown as typeof fetch;
 async function open(name: string, voice: { key: string; get: typeof fetch } | null) {
-  const app = kavach({ file: join(dir, name + ".sqlite"), key: join(dir, name + ".key"), voice }), server: Server = await new Promise((ready) => { const s = app.listen(0, "127.0.0.1", () => ready(s)); });
+  const app = pehara({ file: join(dir, name + ".sqlite"), key: join(dir, name + ".key"), voice }), server: Server = await new Promise((ready) => { const s = app.listen(0, "127.0.0.1", () => ready(s)); });
   return { app, base: "http://127.0.0.1:" + (server.address() as AddressInfo).port, close: async () => { await new Promise((done) => server.close(done)); app.locals.incidents.db.close(); } };
 }
-before(async () => { dir = mkdtempSync(join(tmpdir(), "kavach-spoken-")); on = await open("on", { key: "real-key", get: fake }); off = await open("off", null); });
+before(async () => { dir = mkdtempSync(join(tmpdir(), "pehara-spoken-")); on = await open("on", { key: "real-key", get: fake }); off = await open("off", null); });
 after(async () => { await on.close(); await off.close(); rmSync(dir, { recursive: true, force: true }); });
 async function api(desk: typeof on, path: string, body?: unknown, status = 200, session = "ab".repeat(16), more: Record<string, string> = {}): Promise<any> {
   const res = await fetch(desk.base + "/api/" + path, { method: body ? "POST" : "GET", ...(body ? { body: JSON.stringify(body) } : {}), headers: { "content-type": "application/json", "x-session-id": session, ...more } });
@@ -37,7 +37,7 @@ test("the resident page gets a pass that works once, without the key, for the di
   assert.match(text, /^You are Pehara, an automated/);
   assert.ok(/Never bring up practice, simulation/.test(text) && /asks whether this is a real emergency service, say truthfully/.test(text) && !text.includes("Say it is practice") && text.includes(pass.near) && /Never say that help, a boat or a team is coming/.test(text) && /Never tell the caller to wait for rescue/.test(text));
   assert.deepEqual(setup.tools[0].functionDeclarations[0].parameters.properties.hazard.enum, KINDS);
-  assert.doesNotMatch(text, /\nfire:|forest fire|Kavach/, "there is no fire desk");
+  assert.doesNotMatch(text, /\nfire:|forest fire|Kavach/, "there is no fire desk"); // the last word is the old name
 });
 
 test("one person cannot start many calls, and other sites cannot start any", async () => {

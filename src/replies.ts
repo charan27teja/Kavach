@@ -1,13 +1,13 @@
 // Every automatic reply, word for word. Gemini never writes to the public: a reply must not
 // promise a rescue that nobody has sent. A native speaker should check the Hindi and Telugu.
 export type Lang = "en" | "hi" | "te";
-export type Line = "hello" | "where" | "closer" | "got" | "many" | "pin" | "exact" | "added" | "person" | "unread" | "outside" | "sent" | "arrived" | "aboard" | "landed" | "closed" | "nocall" | "tips" | "unclear" | "count" | "spot" | "received" | "flooded" | "askAll" | "askPlace" | "askCount" | "joined" | "review" | "nature" | "cause" | "askNature" | "askCause";
+export type Line = "hello" | "where" | "closer" | "got" | "many" | "pin" | "exact" | "added" | "person" | "unread" | "outside" | "sent" | "arrived" | "aboard" | "landed" | "closed" | "nocall" | "tips" | "kind" | "far" | "understood" | "standing" | "noted" | "exactly" | "unclear" | "count" | "spot" | "received" | "flooded" | "askAll" | "askPlace" | "askCount" | "joined" | "review" | "nature" | "cause" | "askNature" | "askCause";
 
 const lines: Record<Line, Record<Lang, string>> = {
   hello: {
-    en: "Kavach disaster desk. Tell us what happened, where and how many need help. Send text, voice, a photo or a location.",
-    hi: "कवच सहायता केंद्र। क्या हुआ, कहाँ और कितने लोगों को मदद चाहिए? आप संदेश, आवाज़, तस्वीर या लोकेशन भेज सकते हैं।",
-    te: "కవచ్ సహాయ కేంద్రం. ఏం జరిగింది, ఎక్కడ, ఎంత మందికి సహాయం కావాలి? సందేశం, వాయిస్, ఫోటో లేదా లొకేషన్ పంపవచ్చు.",
+    en: "Pehara disaster desk. Tell us what happened, where and how many need help. Send text, voice, a photo or a location.",
+    hi: "पहरा सहायता केंद्र। क्या हुआ, कहाँ और कितने लोगों को मदद चाहिए? आप संदेश, आवाज़, तस्वीर या लोकेशन भेज सकते हैं।",
+    te: "పెహరా సహాయ కేంద్రం. ఏం జరిగింది, ఎక్కడ, ఎంత మందికి సహాయం కావాలి? సందేశం, వాయిస్, ఫోటో లేదా లొకేషన్ పంపవచ్చు.",
   },
   where: {
     en: "We read your message, but not where you are. Please send your location, or the nearest landmark.",
@@ -50,6 +50,16 @@ const lines: Record<Line, Record<Lang, string>> = {
     te: "ఇప్పుడు సురక్షితంగా ఉండండి:\n1. అన్నిటికంటే పై అంతస్తుకు వెళ్లండి. తప్పనిసరి అయితేనే మేడ పైకి వెళ్లి, అక్కడి నుంచి సైగ చేయండి.\n2. తడిగా ఉన్నా, నీటిలో నిలబడి ఉన్నా కరెంటు వస్తువులను తాకకండి. అక్కడ పొడిగా ఉంటేనే మెయిన్ స్విచ్ ఆపండి.\n3. నీటిలో నడవకండి, ఈదకండి, వాహనం నడపకండి.\n4. వరద నీరు తగిలిన ఆహారం, నీరు తీసుకోకండి.\n5. ఫోన్ బ్యాటరీ ఆదా చేయండి.",
   },
   nocall: { en: "We could not call you. Text us what happened, where you are and how many people need help.", hi: "हम आपको कॉल नहीं कर पाए। लिखकर बताइए क्या हुआ, आप कहाँ हैं और कितने लोगों को मदद चाहिए।", te: "మీకు కాల్ చేయలేకపోయాము. ఏం జరిగిందో, మీరు ఎక్కడ ఉన్నారో, ఎంత మందికి సహాయం కావాలో మెసేజ్ చేయండి." },
+  understood: { en: "We understood: {place}.", hi: "हमने समझा: {place}।", te: "మాకు అర్థమైంది: {place}." },
+  noted: { en: "Your report is on the desk. An officer will review it.", hi: "आपकी रिपोर्ट डेस्क पर है। एक अधिकारी इसे देखेंगे।", te: "మీ రిపోర్ట్ డెస్క్‌లో ఉంది. ఒక అధికారి దీన్ని చూస్తారు." },
+  exactly: { en: "Please send your exact location or the nearest landmark, so that a crew can find you.", hi: "कृपया अपनी सही लोकेशन या पास की कोई पहचान वाली जगह भेजें, ताकि टीम आपको ढूँढ सके।", te: "బృందం మిమ్మల్ని కనుగొనడానికి దయచేసి మీ ఖచ్చితమైన లొకేషన్ లేదా దగ్గరలోని గుర్తు పంపండి." },
+  standing: {
+    en: "Your report is on the desk. No crew has been sent yet. We will write to you when one is on the way.",
+    hi: "आपकी रिपोर्ट डेस्क पर है। अभी कोई टीम नहीं भेजी गई है। टीम निकलने पर हम आपको लिखेंगे।",
+    te: "మీ రిపోర్ట్ డెస్క్‌లో ఉంది. ఇంకా బృందాన్ని పంపలేదు. బృందం బయలుదేరగానే మీకు రాస్తాము.",
+  },
+  kind: { en: "What happened? Flood, earthquake, landslide or cyclone?", hi: "क्या हुआ? बाढ़, भूकंप, भूस्खलन या चक्रवात?", te: "ఏం జరిగింది? వరద, భూకంపం, కొండచరియలు విరిగిపడటం లేదా తుఫాను?" },
+  far: { en: "No Pehara desk covers that place, so we cannot help there.", hi: "उस जगह के लिए पहरा का कोई डेस्क नहीं है, इसलिए हम वहाँ मदद नहीं कर सकते।", te: "ఆ ప్రదేశానికి పెహరా డెస్క్ లేదు, కాబట్టి అక్కడ సహాయం చేయలేము." },
   // Only for direct messages. They are private, so an address and a phone number may be asked for.
   askAll: {
     en: "This is the Pehara Disaster Response Desk. To register a report, please state the nature of the emergency, your location and the number of people affected.",
@@ -126,11 +136,6 @@ const lines: Record<Line, Record<Lang, string>> = {
   closed: { en: "The desk closed your report. If you still need help, write to us again.", hi: "कंट्रोल रूम ने आपकी रिपोर्ट बंद कर दी है। अगर अब भी मदद चाहिए तो फिर लिखें।", te: "కంట్రోల్ రూమ్ మీ రిపోర్ట్‌ను ముగించింది. ఇంకా సహాయం కావాలంటే మళ్లీ రాయండి." },
 };
 const real = { en: "If life is in danger, call 112.", hi: "जान को खतरा हो तो 112 पर कॉल करें।", te: "ప్రాణాపాయం ఉంటే 112 కు కాల్ చేయండి." };
-const demo = {
-  en: "This is a simulation. No real rescue team will be sent. In a real emergency, call 112.",
-  hi: "यह केवल अभ्यास है। कोई वास्तविक बचाव दल नहीं भेजा जाएगा। असली आपातकाल में 112 पर कॉल करें।",
-  te: "ఇది ప్రాక్టీస్ మాత్రమే. నిజమైన సహాయక బృందాన్ని పంపరు. నిజమైన అత్యవసరంలో 112 కు కాల్ చేయండి.",
-};
 // A public reply must not show where somebody is, or that their home is being emptied.
 const open: Partial<Record<Line, Record<Lang, string>>> = {
   where: { en: "We saw your post, but not the place. Reply with the area or nearest landmark. Do not post phone numbers.", hi: "आपकी पोस्ट मिली, लेकिन जगह पता नहीं चली। इलाका या पास की पहचान वाली जगह लिखें। फ़ोन नंबर न लिखें।", te: "మీ పోస్ట్ చూశాము, కానీ స్థలం తెలియలేదు. ప్రాంతం లేదా దగ్గరలోని గుర్తు రాయండి. ఫోన్ నంబర్లు పెట్టకండి." },
@@ -142,9 +147,9 @@ const direct = { en: "Please share further details by direct message.", hi: "क
 const formal = new Set<Line>(["askAll", "askPlace", "askCount", "joined", "review", "unclear", "count", "spot", "received", "flooded", "nature", "cause", "askNature", "askCause"]);
 const risk = { en: "If life is at risk, please call 112.", hi: "जान को ख़तरा हो तो कृपया 112 पर कॉल करें।", te: "ప్రాణాపాయం ఉంటే దయచేసి 112 కు కాల్ చేయండి." };
 
-export function say(line: Line, lang: Lang, facts: { place?: string; crew?: string; demo?: boolean; then?: Line; open?: boolean; dm?: boolean }): string | null {
+export function say(line: Line, lang: Lang, facts: { place?: string; crew?: string; demo?: boolean; then?: Line; open?: boolean; dm?: boolean; bare?: boolean }): string | null { // bare: 112 was already named in this talk
   if (facts.open && !["where", "closer", "got", "person", "unclear", "count", "spot", "received", "flooded", "review", "nature", "cause"].includes(line)) return null;
   if (line === "tips") return lines.tips[lang]; // the message before it already says to call 112
   const text = ((facts.open && open[line]) || lines[line])[lang].replace("{place}", facts.place || "…").replace("{crew}", facts.crew || "…");
-  return [text, facts.then && !facts.open && lines[facts.then][lang], facts.dm && direct[lang], (facts.demo ? demo : formal.has(line) ? risk : real)[lang]].filter(Boolean).join(facts.open ? " " : "\n\n");
+  return [text, facts.then && !facts.open && lines[facts.then][lang], facts.dm && direct[lang], !facts.bare && (formal.has(line) ? risk : real)[lang]].filter(Boolean).join(facts.open ? " " : "\n\n");
 }

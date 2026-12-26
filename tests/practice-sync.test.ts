@@ -124,7 +124,7 @@ test("S07 · crew arrival is an explicit practice action which preserves headcou
   });
   await ui;
   assert.equal(updates.length,0);
-  await buttons.get("Report arrival at practice pin")!();
+  await buttons.get("Report arrival at the pin")!();
   assert.deepEqual(updates,[{action:"progress",position:item.verifiedPoint,rescued:1,accessBlocked:false}]);
   expired=true;
   await assert.rejects(refresh());

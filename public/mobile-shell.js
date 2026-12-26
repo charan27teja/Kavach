@@ -3,10 +3,10 @@
 const page=new URL(self.registration.scope).pathname;
 const bundles={
   "/quick":["practice-report.js","resident-client.js","command-cities.js"],
-  "/crew-practice.html":["crew-practice.js","crew.webmanifest","dom.js","coordination.css","practice-sync.js","kavach/marks/jal.svg"]
+  "/crew-practice.html":["crew-practice.js","crew.webmanifest","dom.js","coordination.css","practice-sync.js","pehara/marks/jal.svg"]
 };
 const paths=new Set([page,...[...bundles[page],"exercise-client.js","voice-report.js"].map(file=>"/"+file)]);
-const prefix="kavach-mobile-"+page+"-";
+const prefix="pehara-mobile-"+page+"-";
 const version=prefix+"v2";
 self.addEventListener("install",event=>event.waitUntil((async()=>{
   const cache=await caches.open(version);

@@ -20,17 +20,17 @@ export function commandApi(store: SqliteIncidents, desk: string, state: () => St
     readFileSync(new URL("../data/exercise-reports.json",import.meta.url),"utf8")));
   const samples = reportInput.array().parse([fire,flood,quake,
     {...fire,channel:"telegram",clientReportId:"a54cd888-22f0-4325-b351-cac79ac7e204",
-      details:"Exercise: the same family of five is upstairs on floor four.",point:undefined},
+      details:"The same family of five is upstairs on floor four.",point:undefined},
     {...flood,region:"hyderabad",landmark:"Musi footbridge",point:{lat:17.379,lng:78.503},channel:"sms",
       clientReportId:"a54cd888-22f0-4325-b351-cac79ac7e205"},
     {...quake,region:"hyderabad",landmark:"North market",people:2,hazard:"industrial_accident",
-      details:"Exercise: two workers report a leak in the loading area.",point:{lat:17.405,lng:78.473},
+      details:"Two workers report a leak in the loading area.",point:{lat:17.405,lng:78.473},
       clientReportId:"a54cd888-22f0-4325-b351-cac79ac7e206"}
   ].map(r=>JSON.parse(JSON.stringify(r))));
   router.use((_req,res,next) => {
     const who = res.locals.staff;
     if (!who || who.role !== "admin" || who.city !== desk)
-      return res.status(who ? 403 : 401).json({error:"Sign in as the exercise administrator."});
+      return res.status(who ? 403 : 401).json({error:"Sign in as the officer."});
     next();
   });
   watchRoutes(router, store.db, environment);

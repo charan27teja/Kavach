@@ -3,7 +3,7 @@
 import { h } from "./dom.js";
 import { brand, calm, ease, icon, picture, ping } from "./command-art.js";
 import { cities, cityOf } from "./command-cities.js";
-import { kavachs, kit, priorities, shields } from "./hazards.js";
+import { peharas, kit, priorities, shields } from "./hazards.js";
 import { scene } from "./practice.js";
 import { link, pointAhead, unlink } from "./command-crew.js";
 import { metres } from "./roads.js";
@@ -11,10 +11,10 @@ import { nextPace, pace, plan, Track } from "./tracks.js";
 import { banner, eta, far, minutes } from "./ride.js";
 
 const $ = (id) => document.getElementById(id), body = document.body, KEY = "unit:me";
-const air = new BroadcastChannel("kavach-drive"), button = (cls, name, text, onclick, props = {}) => h("button", { type: "button", class: cls, onclick, ...props }, name && icon(name, 21), text);
+const air = new BroadcastChannel("pehara-drive"), button = (cls, name, text, onclick, props = {}) => h("button", { type: "button", class: cls, onclick, ...props }, name && icon(name, 21), text);
 let map, crew, client, job = null, track = null, drawn = "", busy = false, planning = false, bringing = 1, toastTimer;
 
-const file = (name) => fetch("/kavach/" + name).then((r) => r.json());
+const file = (name) => fetch("/pehara/" + name).then((r) => r.json());
 const [places, written] = await Promise.all([file("places.json"), file("practice.json").then((f) => f.cities)]);
 /** The crew with this name, and where it belongs. */
 function find(name) {
@@ -41,14 +41,14 @@ function sheet(state, key, build) {
 }
 
 // ---------- Choosing a crew ----------
-function choose(id = sessionStorage.kavachCity || "hyderabad") {
-  const city = cityOf(id) ?? cities[0], worn = JSON.parse(localStorage.kavachWorn || "{}")[city.id] ?? city.kavach;
-  body.dataset.kavach = worn;
+function choose(id = sessionStorage.peharaCity || "hyderabad") {
+  const city = cityOf(id) ?? cities[0], worn = JSON.parse(localStorage.peharaWorn || "{}")[city.id] ?? city.pehara;
+  body.dataset.pehara = worn;
   sheet("choose", city.id, () => {
     const mark = brand(worn);
     return [h("div", { class: "stack" }, mark, h("h1", {}, "Which crew are you?"),
       h("select", { "aria-label": "City", onchange: (e) => choose(e.target.value) }, cities.map((c) => h("option", { value: c.id, selected: c.id === city.id }, c.name))),
-      ...[worn, ...shields.filter((k) => k !== worn)].map((key) => h("div", { class: "crewlist" }, h("h2", {}, kavachs[key].prefix + "Kavach"), scene(city, key, places, written).crews.map((c) =>
+      ...[worn, ...shields.filter((k) => k !== worn)].map((key) => h("div", { class: "crewlist" }, h("h2", {}, peharas[key].prefix + "Pehara"), scene(city, key, places, written).crews.map((c) =>
         h("button", { type: "button", class: "row", onclick: () => { location.hash = encodeURIComponent(c.name); } }, picture(kit[c.equipment].model), h("span", { class: "about" }, h("strong", {}, c.name.replace(city.name + " ", "")), h("small", {}, kit[c.equipment].label + ", " + c.capacity + " places")), icon("next", 20))))))];
   });
 }
@@ -57,7 +57,7 @@ function choose(id = sessionStorage.kavachCity || "hyderabad") {
 const place = (i) => i.report.landmark || "The place on the map";
 const at = () => job?.lastPosition?.point ?? crew.point;
 const there = () => job && job.lastPosition && metres(job.lastPosition.point, job.verifiedPoint) < 25;
-const turn = banner(), left = eta(), chip = h("span", { class: "chip" }, icon("info", 15), "Simulated drive");
+const turn = banner(), left = eta(), chip = h("span", { class: "chip" }, icon("info", 15), "Drive");
 async function prepare(avoid = []) {
   planning = true;
   const from = track && avoid.length ? track.where() : at(), way = await plan(from, job.verifiedPoint, avoid);
@@ -155,7 +155,7 @@ function draw() {
       button("go big safe", "check", bringing === 1 ? "1 person is safe" : bringing + " people are safe", safe))]);
   } else {
     hud.push(turn.node);
-    sheet("going", job.id, () => [h("div", { class: "stack" }, h("div", { class: "going" }, left.node, h("button", { type: "button", class: "round tempo", title: "Speed of the practice", onclick: (e) => { nextPace(); track?.tempo(pace()); e.currentTarget.textContent = pace() + "×"; } }, pace() + "×"),
+    sheet("going", job.id, () => [h("div", { class: "stack" }, h("div", { class: "going" }, left.node, h("button", { type: "button", class: "round tempo", title: "Speed", onclick: (e) => { nextPace(); track?.tempo(pace()); e.currentTarget.textContent = pace() + "×"; } }, pace() + "×"),
       h("button", { type: "button", class: "round view", onclick: () => { if (map.riding()) { map.follow(null); overview(); } else ride(); draw(); } })), h("div", { class: "ways" }),
       h("div", { class: "goal" }, ping(job.report.priority, 18), h("span", {}, place(job)), button("soft", "cone", "Road blocked", blocked)))]);
     const view = $("sheet").querySelector(".view"), riding = !!map?.riding(), sign = riding ? "expand" : "follow";
@@ -182,8 +182,8 @@ async function open() {
   crew = name ? find(name) : null;
   if (!crew) return choose();
   $("sheet").textContent = "Signing in " + crew.short + "…";
-  body.dataset.kavach = crew.key;
-  document.title = crew.short + ", " + kavachs[crew.key].prefix + "Kavach";
+  body.dataset.pehara = crew.key;
+  document.title = crew.short + ", " + peharas[crew.key].prefix + "Pehara";
   try { client = await link(crew.name); } catch (error) { crew = null; $("sheet").replaceChildren(h("div", { class: "stack" }, h("h1", {}, "This crew is not on the desk yet"), h("p", {}, "Open its city in the control room first."), button("go big", "again", "Try again", () => location.reload()))); console.warn(error.message); return; }
   air.postMessage({ crew: crew.name });
   setInterval(() => air.postMessage({ crew: crew.name }), 2000);

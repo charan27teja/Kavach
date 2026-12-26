@@ -62,7 +62,7 @@ function mutate(body) {
     data=await request("coordination/actions",body);
     editor.close();
     draw();
-    notice("Saved to the exercise log.");
+    notice("Saved to the log.");
   });
 }
 function edit(title,contents,submit,confirmed) {
@@ -165,7 +165,7 @@ function layers() {
   if(integrated) {
     const quick=kind==="cyclone"||kind==="landslide";
     const route=quick?"/quick?":"/resident?";
-    const params=new URLSearchParams({city:data.desk,...(quick?{hazard:kind}:{kavach:codes[kind]})});
+    const params=new URLSearchParams({city:data.desk,...(quick?{hazard:kind}:{pehara:codes[kind]})});
     $("residentLink").href=(data.residentOrigin || "http://127.0.0.1:"+data.reportPort)+route+params;
   }
   const release=$("release").checked?850:0;
@@ -177,7 +177,7 @@ function episode(s) {
   const city=level==="City" && s.region===data.desk;
   return h("div",{class:"episode"},h("div",{},
     h("b",{},label(s.region)+" · "+s.source+" · "+s.data.level),
-    h("small",{},format(s.at)+" · "+(integrated?"Simulation":"Replay")),
+    h("small",{},format(s.at)+" · "+(integrated?"Rescue":"Replay")),
     s.data.alert&&h("small",{},s.data.alert)),
     s.data.delivered && h("small",{},"Delivered "+format(s.data.delivered)),
     ack?h("small",{},"Acknowledged "+format(ack)):
@@ -188,7 +188,7 @@ function episode(s) {
   function receipt(action) {
     return run(async()=>{
       data=await request("coordination/ack",{id:s.data.alert,action});
-      draw();notice(action==="delivered"?"Practice delivery confirmed.":"Practice warning acknowledged.");
+      draw();notice(action==="delivered"?"Delivery confirmed.":"Warning acknowledged.");
     });
   }
 }
@@ -210,7 +210,7 @@ function summary() {
     h("div",{},h("h3",{},"Reserve units"),...["teams","boats"].map(k=>{
       const pool=reserve.filter(u=>u.kind===k),free=pool.filter(u=>!u.booking).length;
       return h("div",{class:"reserve"},h("strong",{},free+" of "+pool.length+" "+k+" available"),h("meter",{min:0,max:pool.length,value:String(free)}));
-    }),h("h3",{},"Practice warnings"),...(data.signals.length?data.signals.map(episode):[h("p",{},"No active warnings.")]))));
+    }),h("h3",{},"Warnings"),...(data.signals.length?data.signals.map(episode):[h("p",{},"No active warnings.")]))));
 }
 function draw() {
   const city=level==="City";
@@ -232,7 +232,7 @@ function draw() {
   const pending=data.requests.filter(({request:r})=>r.status==="asked"&&(city||r.to===data.desk));
   const metrics=[["Open cases",sum(data.totals,c=>c.open)],["People waiting",sum(data.totals,c=>c.waiting)+(data.totals.some(c=>c.unknown)?" + ?":"")],
     [city?"Free crews":"Free reserve units",city?data.totals[0].free:data.units.filter(u=>u.home===data.desk&&!u.booking).length],
-    ["Drill warnings",warnings.length],["Pending requests",pending.length]];
+    ["Warnings",warnings.length],["Pending requests",pending.length]];
   $("metrics").replaceChildren(...metrics.map(([name,n])=>h("div",{},h("strong",{},String(n)),h("small",{},name))));
   $("city").hidden=$("ask").hidden=!city;
   $("queue").replaceChildren(...(data.requests.length?data.requests.map(row):[h("p",{},"No support requests yet.")]));
@@ -249,16 +249,16 @@ function draw() {
     for(const item of $("review").querySelectorAll("details")) {
       if(expanded.has(item.firstChild.textContent)) item.open=true;
     }
-    const fill=btn("Load practice reports",()=>run(async()=>{
+    const fill=btn("Load reports",()=>run(async()=>{
       if(!integrated&&!["flood","earthquake"].includes(kind)) return;
-      await request("practice/fill",{city:data.desk,kavach:codes[kind]});
+      await request("practice/fill",{city:data.desk,pehara:codes[kind]});
       data=await request("coordination/view");draw();
     }));
-    const alert=btn(integrated?(data.watching?"Stop following drill":"Follow city drill"):"Replay warning",()=>run(async()=>{
+    const alert=btn(integrated?(data.watching?"Stop following":"Follow city"):"Replay warning",()=>run(async()=>{
       data=await request("coordination/watch",integrated?{enabled:!data.watching}:{});draw();
     }));
     $("summary").append(h("div",{class:"bar compact"},h("div",{class:"controls"},fill,(integrated||data.desk==="hyderabad")&&alert),
-      h("small",{},integrated?"Four simulated signals · Replay is independent of the drill.":"Reports available for floods and earthquakes.")),
+      h("small",{},integrated?"Four test signals · The replay runs separately.":"Reports available for floods and earthquakes.")),
       ...warnings.map(episode));
     const sync=()=>{fill.disabled=!integrated&&!["flood","earthquake"].includes(kind);};
     sync();

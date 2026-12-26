@@ -1,4 +1,4 @@
-/* Resident panel follows the JalKavach map and assistance layout. */
+/* Resident panel follows the JalPehara map and assistance layout. */
 #connection {font-size:13px;line-height:1.45;font-weight:620;color:#80440c;background:#fff2d8;border-radius:10px;padding:9px 12px}
 #connection:empty {display:none}
 #top .end {align-items:center}
@@ -20,7 +20,7 @@
   display:grid;place-items:center;
 }
 .scene .sky {background-size:cover,cover}
-.scene .sky[data-kavach=jal] {background:#e1f2ff url(/river.svg) center center/cover no-repeat}
+.scene .sky[data-pehara=jal] {background:#e1f2ff url(/river.svg) center center/cover no-repeat}
 .scene canvas {position:absolute;top:54%;left:54%;width:min(58%,216px);height:auto;transform:translate(-50%,-50%);filter:drop-shadow(0 8px 3px #20445f47)}
 .scene img {position:absolute;top:49%;left:50%;transform:translate(-50%,-50%);height:96%;filter:drop-shadow(0 6px 4px #112a402e)}
 #atlas > .map-depth {border-radius:var(--tool-radius)}

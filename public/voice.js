@@ -135,7 +135,7 @@ class Call {
  * `where()` gives the phone's position or null. `done(id)` runs when the caller wants to follow the report.
  * `form(facts)` opens the written form with whatever was collected.
  */
-export function talk(api, { where, city, done, form, notify, demo, submit, name = "Kavach" }) {
+export function talk(api, { where, city, done, form, notify, demo, submit, name = "Pehara" }) {
   if (document.getElementById("voice")) return;
   let call = null, frame = 0, facts = {}, spot = null, reference = "", lines = [], language = "en", near = null, starting = false;
   const box = h("dialog", { id: "voice", "aria-labelledby": "voice-title" });
@@ -148,7 +148,7 @@ export function talk(api, { where, city, done, form, notify, demo, submit, name 
       h("h2", { id: "voice-title" }, "Tell us what is happening"),
       div("voice-languages", ...Object.entries(WORDS).map(([k, w]) => h("button", { type: "button", lang: k, onclick: () => begin(k) }, icon("microphone", 22), w.hello))),
       button("Use the written form", "list", openForm, "soft"),
-      h("small", {}, (demo ? "Practice only. " : "") + "Google Gemini listens and answers. In danger, call ", h("a", { href: "tel:112" }, "112"), "."));
+      h("small", {}, "Google Gemini listens and answers. In danger, call ", h("a", { href: "tel:112" }, "112"), "."));
   }
   async function begin(k, again = false) {
     if (starting) return;

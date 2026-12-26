@@ -3,7 +3,7 @@ import { z } from "zod";
 import { region, type Incident } from "./contracts.ts";
 import { SqliteIncidents, decisionActor } from "./sqlite-incidents.ts";
 import { candidates, compareReports, undoLink } from "./desk-matches.ts";
-// @ts-expect-error Shared browser catalogue, as used by kavach.ts.
+// @ts-expect-error Shared browser catalogue, as used by pehara.ts.
 import { cities } from "../../public/command-cities.js";
 
 const catalogue: {name:string;id:string;state:string}[] = cities;

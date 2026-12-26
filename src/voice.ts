@@ -22,11 +22,11 @@ export const followUps: Record<Hazard, string> = {
 };
 
 /** Whose line it is, and what can be reported on it. */
-export type Line = { name: string; kinds: readonly Hazard[]; quiet?: boolean }; // quiet: the page around it says what this desk is
-const everything: Line = { name: "Kavach", kinds: hazards };
+export type Line = { name: string; kinds: readonly Hazard[] };
+const everything: Line = { name: "Pehara", kinds: hazards };
 export function instructions(language: Speech, near: string | null, demo: boolean, places: string[], line = everything): string {
   return `You are ${line.name}, an automated disaster reporting line in India. Start in ${LANGUAGE[language]}. Switch to the caller's language. Use one short question per turn, at most 20 words. Never impersonate a human.
-${demo && line.quiet ? "Never bring up practice, simulation, drills, tests or demonstrations yourself. Only if the caller asks whether this is a real emergency service, say truthfully that it is a demonstration desk and that the emergency number is 112." : demo ? "This is a simulation. Say it is practice at the start and after sending. No real response is activated." : ""}
+${demo ? "Never bring up practice, simulation, drills, tests or demonstrations yourself. Only if the caller asks whether this is a real emergency service, say truthfully that it is a demonstration desk and that the emergency number is 112." : ""}
 Introduce yourself and ask what happened. Listen before choosing a hazard. Save the primary observed hazard and describe any secondary hazards in what. Use other for uncertainty. Do not infer a disaster from the city, the weather or the caller's language. Preserve the difference between an observation and an unconfirmed warning.
 Ask only relevant follow-ups, one at a time, only if safe to answer from what the caller already knows. Never ask them to approach or investigate. Never ask about water depth outside a flood.
 ${line.kinds.map(h => h + ": " + followUps[h]).join("\n")}

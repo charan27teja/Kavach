@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Night. Most floods are worst after dark, and a dark screen saves battery and night vision. -->
+    <color name="ground">#091624</color>
+    <color name="ink">#EDF4FB</color>
+    <color name="grey">#A9BACA</color>
+    <color name="line">#2C4760</color>
+    <color name="mist">#12263A</color>
+    <color name="pale">#1B3B5C</color>
+    <color name="blue">#8CC1FF</color>
+    <color name="action">#1F6BCB</color>
+    <color name="red">#FF8496</color>
+    <color name="alarm">#B80F31</color>
+    <color name="teal">#4CC9AC</color>
+    <color name="calm">#06705B</color>
+    <color name="figure">#DCE8F3</color>
+    <color name="figure_cut">#12263A</color>
+    <color name="press">#33FFFFFF</color>
+    <style name="Pehara" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ground</item>
+        <item name="android:colorAccent">@color/blue</item>
+        <item name="android:statusBarColor">@color/ground</item>
+        <item name="android:navigationBarColor">@color/ground</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:alertDialogTheme">@style/Dialog</item>
+    </style>
+    <style name="Dialog" parent="android:Theme.Material.Dialog.Alert"><item name="android:colorAccent">@color/blue</item></style>
+</resources>

@@ -14,7 +14,7 @@ export function commandDatabase(path: string) {
     const id = db.prepare("PRAGMA application_id").get()!.application_id;
     const version = db.prepare("PRAGMA user_version").get()!.user_version;
     if (id !== application && (id !== 0 || version !== 0 || db.prepare("SELECT 1 FROM sqlite_schema").get()))
-      throw Error("Use a dedicated Kavach exercise database.");
+      throw Error("Use a dedicated Pehara exercise database.");
     if (version !== 0 && version !== 1) throw Error("Unsupported exercise schema.");
     if (version === 0) db.exec(`
       CREATE TABLE incidents(

@@ -21,8 +21,8 @@ export function plan(from, to, avoid = []) {
 
 // Practice runs faster than life, so a trip of ten minutes can be watched. Every window uses the same speed.
 export const paces = [1, 3, 6, 12];
-export const pace = () => (paces.includes(+localStorage.kavachPace) ? +localStorage.kavachPace : 3);
-export const nextPace = () => (localStorage.kavachPace = paces[(paces.indexOf(pace()) + 1) % paces.length]);
+export const pace = () => (paces.includes(+localStorage.peharaPace) ? +localStorage.peharaPace : 3);
+export const nextPace = () => (localStorage.peharaPace = paces[(paces.indexOf(pace()) + 1) % paces.length]);
 
 /** Where one vehicle is on its trip. It either drives by itself, or follows the positions that its crew reports. */
 export class Track {

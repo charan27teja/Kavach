@@ -1,10 +1,12 @@
-# Kavach
+# Pehara
 
 **Integrated Disaster Intelligence & Response System**
 
-Kavach is a proposed 24/7 disaster monitoring and response platform for India. It builds on JalKavach, a flood rescue coordination project, to help district officers anticipate hazards, detect unexpected incidents and coordinate rescue teams.
+Called Kavach until 26 December 2026 (old name). *Pehara* means standing guard. For a branch from before that day, follow the four steps at the top of [scripts/rename-pehara.mjs](scripts/rename-pehara.mjs).
 
-**Project status** — This repository includes the JalKavach flood app, a local exercise API and the [master plan (PDF)](Kavach-Master.pdf). The resident and desk screens accept multi-hazard reports. The original planning engine remains flood-specific. Kavach is not an operational emergency service.
+Pehara is a proposed 24/7 disaster monitoring and response platform for India. It builds on JalKavach, a flood rescue coordination project, to help district officers anticipate hazards, detect unexpected incidents and coordinate rescue teams.
+
+**Project status** — This repository includes the JalKavach flood app, a local exercise API and the [master plan (PDF)](Kavach-Master.pdf). The resident and desk screens accept multi-hazard reports. The original planning engine remains flood-specific. Pehara is not an operational emergency service.
 
 ## Combined practice dashboard
 
@@ -12,7 +14,7 @@ Run `npm run team` with the existing dependencies. Open the [control room](http:
 
 ## JalKavach baseline
 
-The [flood app guide](JALKAVACH.md) covers the original app, configuration and deployment from [JalKavach 6d470b6](https://github.com/Zaraar21-cloud/JalKavach/tree/6d470b6cbbb2beaf466b29477e101d09678bdac7). Keep credentials local. The [Kavach master plan](Kavach-Master.pdf), [agent instructions](AGENTS.md) and issues #3–#5 govern current work. Earlier team scripts, instructions and GitHub templates are archived as text under docs/legacy-jalkavach to avoid sending updates to the old project.
+The [flood app guide](JALKAVACH.md) covers the original app, configuration and deployment from [JalKavach 6d470b6](https://github.com/Zaraar21-cloud/JalKavach/tree/6d470b6cbbb2beaf466b29477e101d09678bdac7). Keep credentials local. The [Pehara master plan](Kavach-Master.pdf), [agent instructions](AGENTS.md) and issues #3–#5 govern current work. Earlier team scripts, instructions and GitHub templates are archived as text under docs/legacy-jalkavach to avoid sending updates to the old project.
 
 ## Start developing
 
@@ -30,17 +32,36 @@ The example uses three synthetic cases and independent resident, officer and cre
 
 Read the [API guide](docs/shared-api.md), [shared types](src/shared/contracts.ts), [storage interface](src/shared/incident-store.ts) and [browser client](public/exercise-client.js).
 
-## Open the Kavach control room
+## Open the Pehara control room
 
-Run `npm run kavach` and open [the control room](http://127.0.0.1:3215/admin). One server runs everything: the control room, the [city, state and national support desks](docs/support-desk.md), the [duty desk](docs/sriram-practice.md) and a separate port for residents. Text reports are read by [Gemma 4 26B](docs/gemma.md) once it is connected, and `npm run phone` adds the [phone line](docs/phone-line.md). Select a city and open Floods, Earthquakes, Cyclones or Landslides for a full map and time series. The [monitoring guide](docs/monitoring.md) explains data coverage and gaps. Use each hazard’s Test meter for a fictional exercise. The combined practice server runs with local data and external feeds disabled by default.
+Run `npm run pehara` and open [the control room](http://127.0.0.1:3215/admin). One server runs everything: the control room, the [city, state and national support desks](docs/support-desk.md), the [duty desk](docs/sriram-practice.md) and a separate port for residents. Text reports are read by [Gemma 4 26B](docs/gemma.md) once it is connected, and `npm run phone` adds the [phone line](docs/phone-line.md). Telegram, SMS and calls that ring back are connected with `npm run connect` ([guide](docs/messages.md)). Select a city and open Floods, Earthquakes, Cyclones or Landslides for a full map and time series. The [monitoring guide](docs/monitoring.md) explains data coverage and gaps. Use each hazard’s Test meter for a fictional exercise. The combined practice server runs with local data and external feeds disabled by default.
+
+## Pehara as a desktop program
+
+On Windows 11, `npm run desktop` builds `Pehara.exe` and puts it on the desktop. It opens the control room in full screen, without a browser, and starts the desk when none is running on port 3215. Nothing else has to be installed.
+
+- **F11** switches between full screen and a window. In full screen, move the mouse to the upper edge for minimise, window and close.
+- A desk that the program started stops when you close it, and it asks first. A desk that was already running goes on, and the program never replaces it by itself.
+- It follows the branch of the project folder. When it opens, it takes the newest version from GitHub first. While it is open it looks once a minute and shows **New version** with an **Update** button. Nothing changes until somebody presses it. The desk restarts only when its own code changed, and only then do messages and calls wait a few seconds.
+- If a new version does not start, **Version before** goes back to the last one that did. Changes that somebody has not committed in the folder are never overwritten.
+- When a running desk needs a restart, **Update** ends it, also one that was started in a terminal, and the program runs the desk from then on. Its output is in `desk.log`.
+- Changes in `desktop` build the program again by themselves. They are used from the next start on.
+- `npm run desktop -- --folder <path>` runs the desk of another copy of the project.
+- It lives in `%LOCALAPPDATA%\Pehara`, together with `desk.log`. To remove it, delete that folder and the icon.
+
+## Call for help without a network
+
+The Android app in `android` sends an SOS through the internet, by SMS or from phone to phone by Bluetooth, and the control room counts it once. See the [offline SOS guide](docs/offline-sos.md).
+
+The control room suggests which reports are about the same family, across languages and channels, and marks flooded areas that nobody calls from. See [how it works and what it measured](docs/matching.md).
 
 ## Take reports from social media posts
 
-Somebody tags the desk's account in a post, the post becomes a report in the control room, and a bot answers them once. It works on Bluesky, which is free, and on X, which is paid. Run `npm run kavach` and open [the practice page](http://127.0.0.1:3215/tagged) to try it without an account. The [guide](docs/social-posts.md) covers the setup, costs and rules.
+Somebody tags the desk's account in a post, the post becomes a report in the control room, and a bot answers them once. It works on Bluesky, which is free, and on X, which is paid. Run `npm run pehara` and open [the practice page](http://127.0.0.1:3215/tagged) to try it without an account. The [guide](docs/social-posts.md) covers the setup, costs and rules.
 
 ## Speak to report
 
-Run `npm run kavach` with a `GEMINI_API_KEY` in `.env` and open [the resident page](http://127.0.0.1:3215/resident). **Speak to report** opens a live conversation with Gemini in English, Hindi or Telugu, as in JalKavach. It asks what happened, where, and how many people need help, and sends the report to the control room. The browser gets a pass that works once, never the key. One person can start six calls in ten minutes. Without a key the page offers a recording and the written form. Phones allow the microphone only on https or on this computer.
+Run `npm run pehara` with a `GEMINI_API_KEY` in `.env` and open [the resident page](http://127.0.0.1:3215/resident). **Speak to report** opens a live conversation with Gemini in English, Hindi or Telugu, as in JalPehara. It asks what happened, where, and how many people need help, and sends the report to the control room. The browser gets a pass that works once, never the key. One person can start six calls in ten minutes. Without a key the page offers a recording and the written form. Phones allow the microphone only on https or on this computer.
 
 ## Monitor public environmental data
 
@@ -63,7 +84,7 @@ Run `npm run exercise` and open [the reporting drill](http://127.0.0.1:3100/exer
 
 Set up an exercise desk password, submit a fictional urgent report, then acknowledge it from the officer inbox. The inbox shows alert provenance and routes unanswered SOS reports to the backup and command queues. These are local exercise states. No external officer notifications, public warnings or dispatches are sent. See the [shared API guide](docs/shared-api.md) for reservation and crew commands.
 
-## Try the Kavach voice agent
+## Try the Pehara voice agent
 
 Use Node 24.22+ and run `npm run voice:demo` with a local GEMINI_API_KEY. To reuse a private configuration file without copying it, run `npm run voice:demo -- <path-to-env-file>`. The launcher reads only the Gemini key and optional GEMINI_LIVE_MODEL from that file. Keep the file outside version control.
 
@@ -112,10 +133,10 @@ Each region could operate independently in Normal, Watch, Alert, Emergency, Reco
 
 | Proposed module | Focus |
 | --- | --- |
-| JalKavach | Floods |
-| BhuKavach | Earthquakes and landslides |
-| VayuKavach | Cyclones and atmospheric threats |
-| SamudraKavach | Tsunamis and coastal hazards |
+| JalPehara | Floods |
+| BhuPehara | Earthquakes and landslides |
+| VayuPehara | Cyclones and atmospheric threats |
+| SamudraPehara | Tsunamis and coastal hazards |
 
 The broader plan also covers heatwaves and industrial accidents. For earthquakes, the focus is rapid detection, official warnings where available and impact assessment. See [USGS on earthquake prediction](https://www.usgs.gov/faqs/can-you-predict-earthquakes).
 
@@ -157,7 +178,7 @@ Estimated shares of the remaining work for the first integrated rescue exercise.
 | [Zaraar](https://github.com/charan27teja/Kavach/issues/4) | 35% | Hyderabad 3D terrain, buildings, schools and infrastructure 16%, database 8%, command centre and dispatch 7%, integration and deployment 4% |
 | [Sriram](https://github.com/charan27teja/Kavach/issues/5) | 30% | Resident intake and voice controls 8%, responder screens 7%, regional exercises 5%, mobile testing and rehearsal 5%, backend reliability and testing 5% |
 
-Kavach reuses the JalKavach microphone and Gemini Live session for multi-hazard reporting. All medical features remain waitlisted and excluded from these estimates.
+Pehara reuses the JalKavach microphone and Gemini Live session for multi-hazard reporting. All medical features remain waitlisted and excluded from these estimates.
 
 ## Team workflow
 

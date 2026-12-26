@@ -52,7 +52,7 @@ export function practiceIntake(store: SqliteIncidents, queue: ReturnType<typeof 
   function receive(req:express.Request,res:express.Response,input:z.infer<typeof delivery> & {sender?:string}) {
     const { simulated, channel, deliveryId, call, sender, ...fields } = input;
     if (req.app.locals.regional && !["flood","earthquake","cyclone","landslide"].includes(fields.hazard))
-      return res.status(400).json({error:"Select a supported practice hazard."});
+      return res.status(400).json({error:"Select a supported hazard."});
     if (call && channel !== "phone") return res.status(400).json({ error: "Call details require a phone delivery." });
     const report = reportInput.parse({ ...fields, channel: channel === "phone" ? "voice" : channel });
     // An officer changing shifts must not create another case for a redelivery.

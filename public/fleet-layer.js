@@ -14,7 +14,7 @@ const fleet = {
 const meshes = {};
 /** Reads a baked model. The format is that of scripts/hyderabad/models/kit.mjs. */
 async function unpack(name) {
-  const response = await fetch("/kavach/vehicles/" + name + ".bin");
+  const response = await fetch("/pehara/vehicles/" + name + ".bin");
   if (!response.ok) throw Error("Vehicle " + name + " " + response.status);
   const buffer = await new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer(), size = new DataView(buffer).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, size))), n = head.vertices;
   let at = (4 + size + 3) & ~3;

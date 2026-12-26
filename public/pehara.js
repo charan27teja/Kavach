@@ -256,7 +256,7 @@ export function operatorShell(context) {
     mount(hazard,choices.join(),()=>choices.map(key=>h("option",{value:key},key === "all" ? "All hazards" : signs[key].name)));
     hazard.value = shield;
     mount(sign,shield,()=>glyph(shield,20));
-    mode.textContent = pending.length || drill ? "Test active" : "";
+    mode.textContent = pending.length ? "Test alert" : drill ? "Test running" : "Desk open";
     alerts.hidden = !pending.length;
     if (pending.length) {
       alerts.textContent = pending.length === 1 ? pending[0].name + " test alert" : pending.length + " test alerts";

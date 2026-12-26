@@ -7,11 +7,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import express from "express";
 import { mobileAccess } from "../src/mobile-access.ts";
-import { kavach } from "../src/kavach.ts";
+import { pehara } from "../src/pehara.ts";
 
 test("S05: phone listener isolates officer routes, preserves receipts and pairs one crew once", async t => {
-  const dir = mkdtempSync(join(tmpdir(), "kavach-phone-"));
-  const desk = kavach({ file: join(dir,"mobile.sqlite"), key: join(dir,"mobile.key") });
+  const dir = mkdtempSync(join(tmpdir(), "pehara-phone-"));
+  const desk = pehara({ file: join(dir,"mobile.sqlite"), key: join(dir,"mobile.key") });
   const phone = express();
   const a = desk.listen(0,"127.0.0.1"), b = phone.listen(0,"127.0.0.1");
   t.after(() => {
@@ -66,7 +66,7 @@ test("S05: phone listener isolates officer routes, preserves receipts and pairs 
     assert.equal((await get(path,{authorization:auth})).status,404,path);
   assert.equal((await post("/api/practice/open",{})).status,404);
   assert.equal((await get("/resident",{origin:"https://unrelated.example"})).status,403);
-  for (const path of ["/resident","/resident-sw.js","/resident.webmanifest","/resident.js","/crew-practice.html","/kavach/marks/jal.svg"])
+  for (const path of ["/resident","/resident-sw.js","/resident.webmanifest","/resident.js","/crew-practice.html","/pehara/marks/jal.svg"])
     assert.equal((await get(path)).status,200,path);
   const point = {lat:17.38,lng:78.48};
   const payload = { grade:2,report:{ region:"hyderabad",channel:"app",hazard:"flood",priority:"urgent",

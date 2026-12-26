@@ -1,6 +1,5 @@
 .gradle/
 build/
 local.properties
-gradle.properties
-.idea/
-*.iml
+*.jks
+*.keystore

@@ -1,6 +1,7 @@
 // Bump with changes to the offline bundle. Never cache API traffic or user input.
-const prefix = "kavach-resident-";
-const version = prefix + "v18";
+const prefix = "pehara-resident-";
+const version = prefix + "v19";
+const before = "kavach-resident-"; // old name
 const files = new Set(`
   resident resident.webmanifest resident.js resident-client.js resident-map.js resident-voice.js practice-sync.js
   dom.js command-art.js hazards.js command-cities.js vessel.js roads.js water-level.js
@@ -10,11 +11,11 @@ const files = new Set(`
   vendor/maplibre/maplibre-gl.css vendor/maplibre/maplibre-gl.mjs vendor/maplibre/maplibre-gl-worker.mjs
   city.css command.css flood-desk.css voice.css resident.css resident-outlook.css
   fonts/archivo.woff2 fonts/anek-telugu.woff2 fonts/anek-devanagari.woff2
-  river.svg hyderabad.svg rescue.svg icons.svg cities.svg kavach/glyphs.svg
-  kavach/cities/portraits.svg kavach/cities/street.svg kavach/cities/ground.svg
-  kavach/marks/jal.svg kavach/marks/kavach.svg kavach/marks/bhu.svg
-  kavach/models/large/engine.webp kavach/models/large/truck.webp
-  kavach/places.json kavach/practice.json geo/base.json geo/region.json geo/campus.json
+  river.svg hyderabad.svg rescue.svg icons.svg cities.svg pehara/glyphs.svg
+  pehara/cities/portraits.svg pehara/cities/street.svg pehara/cities/ground.svg
+  pehara/marks/jal.svg pehara/marks/pehara.svg pehara/marks/bhu.svg
+  pehara/models/large/engine.webp pehara/models/large/truck.webp
+  pehara/places.json pehara/practice.json geo/base.json geo/region.json geo/campus.json
 `.trim().split(/\s+/).map(path => "/" + path));
 
 self.addEventListener("install", event => event.waitUntil((async () => {
@@ -25,7 +26,7 @@ self.addEventListener("install", event => event.waitUntil((async () => {
 
 self.addEventListener("activate", event => event.waitUntil((async () => {
   for (const name of await caches.keys()) {
-    if (name.startsWith(prefix) && name !== version) await caches.delete(name);
+    if ((name.startsWith(prefix) && name !== version) || name.startsWith(before)) await caches.delete(name);
   }
   await self.clients.claim();
 })()));

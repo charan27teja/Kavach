@@ -1,13 +1,13 @@
 // Lets somebody try a tagged post without an account. The desk handles it exactly like a real one.
 import { h } from "./dom.js";
-const $ = (id) => document.getElementById(id), DESK = "KavachDesk";
+const $ = (id) => document.getElementById(id), DESK = "PeharaDesk";
 const session = crypto.randomUUID().replaceAll("-", "");
 const examples = [
-  ["No place given", "ravi_hyd", "@KavachDesk please help, water has entered our house and we are stuck upstairs"],
-  ["Everything given", "sana_m", "@KavachDesk 5 people stuck on the first floor near Chaderghat, water is chest deep"],
-  ["In Telugu", "lakshmi_t", "@KavachDesk మలక్‌పేటలో వరద నీరు ఇంట్లోకి వచ్చింది. 4 మంది చిక్కుకున్నాం, సహాయం చేయండి"],
-  ["Tagged for somebody else", "arjun_k", "@KavachDesk please look at this", "Earthquake damage at Malakpet, 3 people trapped on the second floor"],
-  ["Not an emergency", "movie_fan", "@KavachDesk good morning"],
+  ["No place given", "ravi_hyd", "@PeharaDesk please help, water has entered our house and we are stuck upstairs"],
+  ["Everything given", "sana_m", "@PeharaDesk 5 people stuck on the first floor near Chaderghat, water is chest deep"],
+  ["In Telugu", "lakshmi_t", "@PeharaDesk మలక్‌పేటలో వరద నీరు ఇంట్లోకి వచ్చింది. 4 మంది చిక్కుకున్నాం, సహాయం చేయండి"],
+  ["Tagged for somebody else", "arjun_k", "@PeharaDesk please look at this", "Earthquake damage at Malakpet, 3 people trapped on the second floor"],
+  ["Not an emergency", "movie_fan", "@PeharaDesk good morning"],
 ];
 let thread = null; // set while somebody answers the desk
 

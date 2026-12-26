@@ -20,7 +20,7 @@ function aside(e) {
 }
 
 /** Everything the map shows, from what the desk has already filtered. */
-export function markers({ mixed, reports, units, places, closures, quakes, selected, draft, color, act, short, riding, under = () => false, priorityIcon = ping }) {
+export function markers({ mixed, reports, groups = [], quiet = [], units, places, closures, quakes, selected, draft, color, act, short, riding, under = () => false, priorityIcon = ping }) {
   const list = [], legs = [];
   for (const p of places) {
     const free = p.capacity ? p.capacity - p.taken + " free" : "";
@@ -42,6 +42,19 @@ export function markers({ mixed, reports, units, places, closures, quakes, selec
         h("span", { class: "tip" }, gauge(kind, grade, 58), h("span", { class: "about" }, h("strong", {}, place),
           h("span", { class: "quiet" }, h("span", {}, icon("people", 16), waiting), h("span", {}, icon(sign, 16), state)),
           h("span", { class: "quiet" }, h("span", {}, icon(sources[via[0]].icon, 15), sources[via[0]].label + (via.length > 1 ? " and " + (via.length - 1) + " more" : "")), ago(item.receivedAt))))) });
+  }
+  for (const g of groups) {
+    const people = g.people + (g.unknown ? "+" : ""), name = g.of.length + " reports";
+    list.push({ key: "group:" + g.of[0].item.id, signature: JSON.stringify([g.level, people, name]), point: g.point, fit: true,
+      build: () => pin("report group alone " + g.level, ping(g.level, 26), name + " close together, " + people + " people waiting, " + priorities[g.level].label.toLowerCase() + ". Zoom in", () => act.group(g), {},
+        h("span", { class: "count" }, people), h("span", { class: "name" }, name)) });
+  }
+  for (const a of quiet) {
+    const about = Math.round(a.homes / 10) * 10, name = "Silent: about " + about + " buildings in the water, " + (a.calls || "no") + (a.calls === 1 ? " call" : " calls");
+    list.push({ key: "quiet:" + a.id, signature: JSON.stringify([about, a.calls, Math.round(a.expected)]), point: a.point,
+      build: () => pin("hush", h("span", { class: "ping silent" }, icon("eye", 24)), name + ". Send a crew to look", () => act.look(a), { onpointerenter: aside, onfocus: aside },
+        h("span", { class: "tip" }, h("span", { class: "about" }, h("strong", {}, a.calls ? "Hardly anybody calls from here" : "Nobody calls from here"),
+          h("span", { class: "quiet" }, h("span", {}, icon("apartment", 16), "About " + about + " buildings in the water")), h("span", { class: "quiet" }, h("span", {}, "About " + Math.round(a.expected) + " calls expected. The network may be down.")), h("b", {}, "Send a crew to look")))) });
   }
   for (const { unit, point, task, live, leg } of units) {
     list.push({ key: "unit:" + unit.id, signature: JSON.stringify([unit.name, !!task, "unit:" + unit.id === riding]), point, live, glide: true, turned, fit: true,

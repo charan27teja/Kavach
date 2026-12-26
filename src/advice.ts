@@ -1,4 +1,4 @@
-// Who could go next, as in JalKavach. The reports are matched and ranked by the same steps, the desk picks the
+// Who could go next, as in JalPehara. The reports are matched and ranked by the same steps, the desk picks the
 // fewest crews that can take everybody, and Gemini says why. Nothing here sends anybody: the officer does.
 // Every answer of Gemini is saved. When it is slow, busy or switched off, the saved answer is shown instead.
 import { z } from "zod";
@@ -23,7 +23,7 @@ export type World = (region: string, hazard: Hazard) => { relief: DeskRelief[]; 
 
 /** Boats go to floods. Everything else is for the rescue teams. */
 const equipmentFor = (hazard: Hazard) => (hazard === "flood" ? "boat" : "ground");
-const FAR_KM = 60, CHANNEL = { app: undefined, field: undefined, voice: "voice", sms: "sms", telegram: "telegram", social: "bluesky" } as const;
+const FAR_KM = 60, CHANNEL = { app: undefined, field: undefined, relay: undefined, voice: "voice", sms: "sms", telegram: "telegram", social: "bluesky" } as const;
 const rank = { critical: 0, urgent: 1, standard: 2 };
 const SYSTEM = `You advise the officer of a disaster control room in India. For each proposal write \`reason\`: one or two plain English sentences, at most 35 words. First the danger and who is in it, then why these crews fit: their places together and the distance of the farthest.
 Write it as a short briefing note, such as "20 people are in chest-deep water. Boat 5 and Boat 1 have 20 places together, the farthest 7.8 km away." For one crew write "Boat 1 has 8 places and is 2.3 km away." Never begin with "This report".

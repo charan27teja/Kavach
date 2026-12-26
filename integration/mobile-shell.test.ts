@@ -13,7 +13,7 @@ test("S01/S05 · offline voice and quick submissions survive reopening, lost res
   const statuses:number[]=[];
   function reopen() {
     return runInNewContext(source,{
-      localStorage:{kavachReporter:sid},exerciseClient(){},AbortSignal,navigator,
+      localStorage:{peharaReporter:sid},exerciseClient(){},AbortSignal,navigator,
       indexedDB:{open(){
         const handle={onsuccess(){},result:{close(){},transaction(){
           const tx={oncomplete(){},objectStore:()=>({
@@ -109,7 +109,7 @@ test("S05 · quick and crew reopen independently without caching pair codes, tas
       handlers.fetch({request:{url:mobile+path,mode,method},respondWith(p:Promise<string>){reply=p;}});
       return reply;
     }
-    assert.match((await offline(page+"?city=pune"))!,page==="/quick"?/Send a practice report/:/Crew simulation/);
+    assert.match((await offline(page+"?city=pune"))!,page==="/quick"?/Send a report/:/Crew assignment/);
     assert.equal(offline(page==="/quick"?"/crew-practice.html":"/quick"),undefined);
     assert.equal(offline("/api/v1/incidents","cors"),undefined);
     assert.equal(offline("/pair","cors","POST"),undefined);

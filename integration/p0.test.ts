@@ -67,7 +67,7 @@ test("Combined support desk shares receipts and test reset preserves resident ev
   assert.equal((await duty.desk()).warnings.filter((w:any)=>w.warning.id===id).length,1);
   const user=client(f.mobile), input=report(), path="v1/resident/reports";
   const saved=await user.request(path,input,201);
-  const where={city,kavach:"jal"};
+  const where={city,pehara:"jal"};
   await support.request("practice/fill",where);
   assert.ok((await duty.request("command")).incidents.length>1);
   assert.equal((await duty.request("command/archive",{region:city,hazard:"flood",receipts:[input.report.clientReportId]})).test,null);

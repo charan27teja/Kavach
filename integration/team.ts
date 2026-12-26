@@ -11,7 +11,7 @@ import { startMobile } from "../src/mobile-access.ts";
 import { practiceReaders } from "../src/ai/practice-readers.ts";
 import type { PracticeReaders } from "../src/report-queue.ts";
 import { directory, DeskError } from "../src/shared/desk-store.ts";
-import { kavach } from "../src/kavach.ts";
+import { pehara } from "../src/pehara.ts";
 import { contracts } from "../src/shared/intelligence.ts";
 import { replay } from "../src/forecast.ts";
 import { drill } from "../src/watch.ts";
@@ -42,7 +42,7 @@ export function team(settings:Settings) {
   }))));
   const bridge:ExerciseBridge={
     offline:settings.offline,
-    command:options=>kavach({...options,environment,storms,ground,practiceReaders:settings.readers,practiceClock:now,alertPolicy:settings.alertPolicy}),
+    command:options=>pehara({...options,environment,storms,ground,practiceReaders:settings.readers,practiceClock:now,alertPolicy:settings.alertPolicy}),
     frames,
     attach(store,app,resident,api,command) {
       const duty:ReturnType<typeof dutyCoordination>=command.locals.coordination;
@@ -50,7 +50,7 @@ export function team(settings:Settings) {
       mountResidents(resident,command);
       const commandShell=shell.replace('<body ', '<body data-team="true" data-offline="'+!!settings.offline+'" ');
       app.get(["/","/admin","/command","/command.html"],(_req,res)=>res.type("html").send(commandShell));
-      app.post("/api/command/clear",(_req,res)=>res.status(403).json({error:"Shared practice reports cannot be reset from this desk."}));
+      app.post("/api/command/clear",(_req,res)=>res.status(403).json({error:"Shared reports cannot be reset from this desk."}));
       const db=store.db;
       // drill_ack is created by the existing watch router. Sharing it makes receipts
       // visible on both desks without creating a second warning or posting to a provider.
@@ -128,7 +128,7 @@ export function team(settings:Settings) {
       }
       api.post("/watch",(req,res)=>{
         const city=res.locals.desk;
-        if(!cityIds.has(city)) throw new DeskError(403,"Only a city desk can operate its drill.");
+        if(!cityIds.has(city)) throw new DeskError(403,"Only a city desk can run its test.");
         const {enabled}=follow.parse(req.body);
         set.run(city,Number(enabled));
         res.json(view(city));
@@ -139,7 +139,7 @@ export function team(settings:Settings) {
         const {id,action}=ack.parse(req.body), at=now();
         if(!db.prepare("SELECT 1 FROM coordination_watch WHERE region=? AND enabled=1").get(city) ||
             !drill(city,at).some(t=>t.alert?.id===id))
-          throw new DeskError(409,"This drill episode has ended. Refresh the desk.");
+          throw new DeskError(409,"This test has ended. Refresh the desk.");
         if(!duty.alerts.receive(id,city,"duty",action,decisionActor.getStore() ?? "city"))
           throw new DeskError(409,"Check the current warning and its recipient.");
         res.json(view(city));
@@ -162,10 +162,10 @@ export function startTeam(){
   const data=process.env.TEAM_DATA??"var/team";
   const offline=process.env.TEAM_OFFLINE!=="0";
   const desk=team({file:join(data,"exercise.sqlite"),key:join(data,"exercise.key"),reportPort,offline,
-    readers:practiceReaders(offline ? { KAVACH_LOCAL_CHAT_URL:process.env.KAVACH_LOCAL_CHAT_URL,
-      KAVACH_LOCAL_MODEL:process.env.KAVACH_LOCAL_MODEL } : process.env)});
+    readers:practiceReaders(offline ? { PEHARA_LOCAL_CHAT_URL:process.env.PEHARA_LOCAL_CHAT_URL,
+      PEHARA_LOCAL_MODEL:process.env.PEHARA_LOCAL_MODEL } : process.env)});
   const phone=startMobile(desk.command,commandPort,{...process.env,
-    KAVACH_PHONE_ORIGIN:process.env.KAVACH_PHONE_ORIGIN||"http://127.0.0.1:"+reportPort});
+    PEHARA_PHONE_ORIGIN:process.env.PEHARA_PHONE_ORIGIN||"http://127.0.0.1:"+reportPort});
   const servers=[desk.app.listen(commandPort,"127.0.0.1"),phone];
   let stopping=false;
   function stop() {

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import WebSocket from "ws";
 import { AiUnavailableError } from "../src/ai/gateway.ts";
 import { haversineKm } from "../src/geo.ts";
-import { placeFinder } from "../src/kavach.ts";
+import { placeFinder } from "../src/pehara.ts";
 import { Ear, phoneLine, wav, type PhoneOptions } from "../src/phone.ts";
 import { cut, lines, menu, sentences, toPhone, voices } from "../src/phone-lines.ts";
 import { reportInput, type ReportInput } from "../src/shared/contracts.ts";
@@ -75,7 +75,7 @@ test("one full answer is enough: the report is on the desk and nothing more is a
   await c.hears(lines.what.te);
   c.says();
   await c.hears(lines.saved.te);
-  await c.hears(lines.practice.te);
+  await c.hears(lines.danger.te);
   await c.ends();
   assert.equal(c.reports.length, 1);
   const { clientReportId, ...r } = c.reports[0];

@@ -50,7 +50,7 @@ export function arrivalsPanel({open, place, waiting, keyOf, simulated, ago, avai
           if (await open(i.id,key)) toggle(false,false);
         };
         return h("article",{"data-level":i.report.priority},
-          h("div",{class:"arrival-meta"},h("b",{},clay(i.report.priority,18),label),simulated(i) ? "Practice report" : "Resident report",ago(i.receivedAt)),
+          h("div",{class:"arrival-meta"},h("b",{},clay(i.report.priority,18),label),simulated(i) ? "Test report" : "Resident report",ago(i.receivedAt)),
           h("strong",{},place(i)),
           h("div",{class:"arrival-info"},glyph(key,18),signs[key].name," · ",waiting(i)),
           h("div",{class:"arrival-actions"},
@@ -98,7 +98,7 @@ export function arrivalsPanel({open, place, waiting, keyOf, simulated, ago, avai
       const first=active.rows.find(i=>active.fresh.includes(i.id));
       const region=first.report.priority==="critical" ? urgent : announce;
       region.textContent=active.fresh.length+" new. "+priorities[first.report.priority].label+" · "+
-        (simulated(first) ? "Practice report" : "Resident report")+" · "+place(first)+" · "+waiting(first);
+        (simulated(first) ? "Test report" : "Resident report")+" · "+place(first)+" · "+waiting(first);
       deferred=true;
       if (!panel.contains(document.activeElement)) reveal();
       return active.fresh.length;

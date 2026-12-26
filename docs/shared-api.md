@@ -1,4 +1,4 @@
-# Kavach exercise API v1
+# Pehara exercise API v1
 
 Use fictional data. This is an opt-in localhost exercise with one in-memory SQLite desk. Restarting clears its records and credentials. The original resident screens and dispatch records are separate. Voice and a normalized alert gateway are optional. Medical features remain waitlisted. External notifications, public warnings and real dispatch are disabled.
 
@@ -51,7 +51,7 @@ The exercise uses a single server. The hosted legacy demo's Supabase Storage sna
 
 ### Several crews for one report
 
-The command desk (`npm run kavach`) can send more than one crew to a report with a known number of people. Add `"more":["<unit id>"]` to `dispatch`, or send `{"action":"reinforce","units":["<unit id>"]}` while crews are working. An empty `more` sends one crew that is too small, and the others keep waiting. The server divides the people over the crews and stores one entry for each in `runs`. The older fields (`status`, `rescued`, `outstanding`, `unitId`) stay the sum, so existing screens keep working. Reports with one crew that fits have no `runs`.
+The command desk (`npm run pehara`) can send more than one crew to a report with a known number of people. Add `"more":["<unit id>"]` to `dispatch`, or send `{"action":"reinforce","units":["<unit id>"]}` while crews are working. An empty `more` sends one crew that is too small, and the others keep waiting. The server divides the people over the crews and stores one entry for each in `runs`. The older fields (`status`, `rescued`, `outstanding`, `unitId`) stay the sum, so existing screens keep working. Reports with one crew that fits have no `runs`.
 
 Each crew sees only its own people and progress, and sends the same `accept` and `progress` commands as before. A crew that has finished its share is free for another report. The rules are in [crews.ts](../src/shared/crews.ts). The database of an older desk is updated when it opens.
 
@@ -59,13 +59,13 @@ Each crew sees only its own people and progress, and sends the same `accept` and
 
 GET /api/command/advice/:region returns suggestions for the officer. The desk ranks the reports by rules, picks the fewest and nearest crews that can take everybody, and asks Gemini for one short reason. It never sends anybody. `source` is `gemini`, `saved` or `rules`. An answer with a number that is not in the facts, or with a promise of help, is thrown away.
 
-Answers are saved in `var/kavach-answers.json`. `data/desk-answers.json` holds answers for the practice tests in Hyderabad, so the panel also works without Gemini. Run `npm run warm-desk` after changing the practice reports, crews or the instructions in [advice.ts](../src/advice.ts).
+Answers are saved in `var/pehara-answers.json`. `data/desk-answers.json` holds answers for the practice tests in Hyderabad, so the panel also works without Gemini. Run `npm run warm-desk` after changing the practice reports, crews or the instructions in [advice.ts](../src/advice.ts).
 
 ### SOS and alert sources
 
 Every urgent or critical report enters the officer inbox on receipt, even without location, voice or a working alert feed. Acknowledgment removes it. The inbox polls every three seconds. The server derives duty, backup and command targets from the unacknowledged report's receipt time on each read. The default exercise thresholds are 60 and 180 seconds. Override them with `operations({file: ":memory:", exercise: true, escalation: {backupMs: 60000, commandMs: 180000}})`. These are simulation values. No real-world escalation procedure is implied.
 
-The default drill adds a fictional gauge bulletin marked exercise. For an authorized gateway, set KAVACH_ALERT_URL to its HTTPS endpoint and KAVACH_ALERT_SOURCE to the expected source. The server fetches a complete JSON array independently of SOS submissions. Each item follows this [schema](../src/shared/alerts.ts), with ISO timestamps that span the current time for active alerts.
+The default drill adds a fictional gauge bulletin marked exercise. For an authorized gateway, set PEHARA_ALERT_URL to its HTTPS endpoint and PEHARA_ALERT_SOURCE to the expected source. The server fetches a complete JSON array independently of SOS submissions. Each item follows this [schema](../src/shared/alerts.ts), with ISO timestamps that span the current time for active alerts.
 
 ```json
 [{"id":"sample-1","region":"hyderabad","hazard":"flood","headline":"Synthetic rising gauge","source":"Test gateway","severity":"moderate","issuedAt":"2026-01-01T00:00:00Z","expiresAt":"2026-01-01T01:00:00Z"}]
