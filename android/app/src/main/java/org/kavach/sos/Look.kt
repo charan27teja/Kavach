@@ -25,16 +25,11 @@ const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
 /** Fast in, long settle. The one curve of the app. */
 val ease: TimeInterpolator = PathInterpolator(0.16f, 1f, 0.3f, 1f)
 
-/** The app in the language that was chosen in it, whatever the phone speaks. It is light like the residents' page, unless the dark screen was chosen. */
+/** The app in the language that was chosen in it, whatever the phone speaks. */
 fun Context.spoken(): Context {
-    val own = getSharedPreferences("kavach", Context.MODE_PRIVATE)
-    return createConfigurationContext(Configuration(resources.configuration).apply {
-        own.getString("lang", null)?.let { setLocale(Locale.forLanguageTag(it)) }
-        uiMode = uiMode and Configuration.UI_MODE_NIGHT_MASK.inv() or if (own.getBoolean("dark", false)) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
-    })
+    val lang = getSharedPreferences("kavach", Context.MODE_PRIVATE).getString("lang", null) ?: return this
+    return createConfigurationContext(Configuration(resources.configuration).apply { setLocale(Locale.forLanguageTag(lang)) })
 }
-/** Tells the phone as well, so that the picture at the start and the page have the same colours. */
-fun Context.shade() { if (android.os.Build.VERSION.SDK_INT >= 31) getSystemService(android.app.UiModeManager::class.java).setApplicationNightMode(if (getSharedPreferences("kavach", Context.MODE_PRIVATE).getBoolean("dark", false)) android.app.UiModeManager.MODE_NIGHT_YES else android.app.UiModeManager.MODE_NIGHT_NO) }
 fun Context.dp(n: Number) = (n.toFloat() * resources.displayMetrics.density).toInt()
 fun View.px(n: Number) = n.toFloat() * resources.displayMetrics.density
 /** "Remove animations" in the phone's settings. */

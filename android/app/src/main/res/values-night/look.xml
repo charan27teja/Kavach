@@ -19,10 +19,10 @@
     <color name="logo_flag">#23C7BA</color>
     <color name="press">#33FFFFFF</color>
     <style name="Pehara" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/ground</item>
+        <item name="android:windowBackground">@color/start</item>
         <item name="android:colorAccent">@color/brand</item>
-        <item name="android:statusBarColor">@color/ground</item>
-        <item name="android:navigationBarColor">@color/ground</item>
+        <item name="android:statusBarColor">@color/start</item>
+        <item name="android:navigationBarColor">@color/start</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
         <item name="android:alertDialogTheme">@style/Dialog</item>
