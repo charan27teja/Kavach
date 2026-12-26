@@ -36,10 +36,12 @@ function describe(error: unknown): string {
 }
 
 export function createGeminiGateway(opts: { sdk: GeminiSdk; models: string[]; embedModel: string; embedDims: number;
-  maxCallsPerMinute: number; sleep?: (ms: number) => Promise<void>; now?: () => number }): AiGateway {
+  maxCallsPerMinute: number; resting?: Map<string, number>; sleep?: (ms: number) => Promise<void>; now?: () => number }): AiGateway {
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); }));
   const now = opts.now ?? Date.now;
   const stats: AiStats = { live_calls: 0, failures: 0, last_model: null, degraded: false };
+  // A model whose free limit is used up rests, and the next one answers at once instead of after three tries.
+  const resting = opts.resting ?? new Map<string, number>();
   let sent: number[] = []; // start times of requests inside the window
 
   async function takeSlot(): Promise<void> {
@@ -54,7 +56,8 @@ export function createGeminiGateway(opts: { sdk: GeminiSdk; models: string[]; em
   /** Tries each model up to ATTEMPTS times. Errors that a retry cannot fix are thrown at once. */
   async function withRetry<R>(models: string[], call: (model: string) => Promise<R>): Promise<{ model: string; result: R }> {
     let last: unknown;
-    for (const model of models) {
+    const awake = models.filter((m) => (resting.get(m) ?? 0) <= now());
+    for (const model of awake.length ? awake : models) {
       for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
         if (attempt > 0) await sleep(1000 * 2 ** (attempt - 1) + Math.random() * 250);
         await takeSlot();
@@ -63,6 +66,7 @@ export function createGeminiGateway(opts: { sdk: GeminiSdk; models: string[]; em
         } catch (error) {
           if (!isRetryable(error)) throw error;
           last = error;
+          if (statusOf(error) === 429 && models.length > 1) { resting.set(model, now() + (/per ?day|daily/i.test(describe(error)) ? 30 * 60_000 : 45_000)); console.warn("Gemini: " + model + " has reached its limit, the next model answers."); break; }
         }
       }
     }
@@ -118,17 +122,19 @@ export function createGeminiGateway(opts: { sdk: GeminiSdk; models: string[]; em
 
 /** The SDK with its own retries off: they would multiply ours and bypass the rate budget. */
 function liveSdk(): GeminiSdk {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
+  // A second key of another project is taken when the limit of the first is reached. Both stay on the server.
+  const keys = [process.env.GEMINI_API_KEY, process.env.GEMINI_API_KEY_2].map((k) => k?.trim()).filter((k): k is string => !!k);
+  if (!keys.length) {
     const noKey = async (): Promise<never> => { throw Object.assign(new Error("GEMINI_API_KEY is not set"), { status: 401 }); };
     return { interactions: { create: noKey }, models: { embedContent: noKey } };
   }
-  const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: REQUEST_TIMEOUT_MS } });
+  const all = keys.map((apiKey) => new GoogleGenAI({ apiKey, httpOptions: { timeout: REQUEST_TIMEOUT_MS } }));
+  const each = async <T>(work: (ai: GoogleGenAI) => Promise<T>): Promise<T> => { let last: unknown; for (const ai of all) try { return await work(ai); } catch (error) { last = error; if (statusOf(error) !== 429) throw error; } throw last; };
   return {
-    interactions: { create: async (args) => await ai.interactions.create(
+    interactions: { create: (args) => each(async (ai) => await ai.interactions.create(
       args as unknown as Parameters<typeof ai.interactions.create>[0],
-      { retries: { strategy: "none" }, timeout_ms: REQUEST_TIMEOUT_MS }) as { output_text?: string | null } },
-    models: { embedContent: (args) => ai.models.embedContent(args as unknown as Parameters<typeof ai.models.embedContent>[0]) },
+      { retries: { strategy: "none" }, timeout_ms: REQUEST_TIMEOUT_MS }) as { output_text?: string | null }) },
+    models: { embedContent: (args) => each((ai) => ai.models.embedContent(args as unknown as Parameters<typeof ai.models.embedContent>[0])) },
   };
 }
 
@@ -147,7 +153,8 @@ export function hedged(ai: AiGateway, after: number, give = 14_000): AiGateway {
   };
 }
 
-export function createLiveGateway(maxCallsPerMinute = CONFIG.MAX_CALLS_PER_MIN): AiGateway {
-  return createGeminiGateway({ sdk: liveSdk(), models: CONFIG.MODELS, embedModel: CONFIG.EMBED_MODEL,
+const tired = new Map<string, number>(); // shared, so that one part of the desk warns the others
+export function createLiveGateway(maxCallsPerMinute = CONFIG.MAX_CALLS_PER_MIN, models = CONFIG.MODELS): AiGateway {
+  return createGeminiGateway({ sdk: liveSdk(), resting: tired, models, embedModel: CONFIG.EMBED_MODEL,
     embedDims: CONFIG.EMBED_DIMS, maxCallsPerMinute });
 }

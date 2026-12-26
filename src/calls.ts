@@ -4,23 +4,25 @@
 // allow live audio and ends a call after ten steps.
 import { timingSafeEqual } from "node:crypto";
 import express from "express";
+import { repair } from "./hearing.ts";
 import type { Intake, Need } from "./intake.ts";
 import type { Lang } from "./replies.ts";
 
 const VOICE: Record<Lang, [language: string, voice: string]> = { en: ["en-IN", "Google.en-IN-Chirp3-HD-Kore"], hi: ["hi-IN", "Google.hi-IN-Chirp3-HD-Kore"], te: ["te-IN", "Google.te-IN-Chirp3-HD-Kore"] };
 const STEPS = 9, THINK_MS = 3600, KEEP_MS = 20 * 60_000;
-type Line = Exclude<Need, null> | "what" | "silent" | "wait" | "unsure" | "bye" | "lost" | "person";
+type Line = Exclude<Need, null> | "name" | "noted" | "what" | "silent" | "wait" | "bye" | "lost" | "person";
 const lines: Record<Line, Record<Lang, string>> = {
-  what: { en: "Tell me where you are, what happened and how many people need help.", hi: "बताइए, क्या हुआ, आप कहाँ हैं और कितने लोगों को मदद चाहिए?", te: "ఏం జరిగింది, మీరు ఎక్కడ ఉన్నారు, ఎంత మందికి సహాయం కావాలో చెప్పండి." },
-  place: { en: "Where are you? Say your area, and a landmark near you.", hi: "आप कहाँ हैं? अपना इलाका और पास की कोई पहचान वाली जगह बताइए।", te: "మీరు ఎక్కడ ఉన్నారు? మీ ప్రాంతం, దగ్గరలోని గుర్తు చెప్పండి." },
+  what: { en: "Tell me what happened, how many people need help, and where you are.", hi: "बताइए, क्या हुआ, आप कहाँ हैं और कितने लोगों को मदद चाहिए?", te: "ఏం జరిగింది, మీరు ఎక్కడ ఉన్నారు, ఎంత మందికి సహాయం కావాలో చెప్పండి." },
+  place: { en: "Where are you? Say the area or a well known place near you.", hi: "आप कहाँ हैं? अपना इलाका और पास की कोई पहचान वाली जगह बताइए।", te: "మీరు ఎక్కడ ఉన్నారు? మీ ప్రాంతం, దగ్గరలోని గుర్తు చెప్పండి." },
   people: { en: "How many people need help? Say the number, or press it on the keypad.", hi: "कितने लोगों को मदद चाहिए? संख्या बोलिए, या कीपैड पर दबाइए।", te: "ఎంత మందికి సహాయం కావాలి? సంఖ్య చెప్పండి, లేదా కీప్యాడ్‌పై నొక్కండి." },
   depth: { en: "How deep is the water? Say it, or press 1 for ankle, 2 for knee, 3 for waist, 4 for chest.", hi: "पानी कितना गहरा है? बोलिए, या दबाइए: टखने तक 1, घुटने तक 2, कमर तक 3, छाती तक 4।", te: "నీరు ఎంత లోతుగా ఉంది? చెప్పండి, లేదా నొక్కండి: చీలమండ 1, మోకాలు 2, నడుము 3, ఛాతీ 4." },
   landmark: { en: "Which street, building or landmark are you closest to?", hi: "आप किस गली, इमारत या पहचान वाली जगह के सबसे पास हैं?", te: "మీరు ఏ వీధి, భవనం, లేదా గుర్తుకు దగ్గరగా ఉన్నారు?" },
   again: { en: "What happened? Tell me the place or a landmark.", hi: "क्या हुआ? जगह या पास की कोई पहचान बताइए।", te: "ఏం జరిగింది? స్థలం లేదా దగ్గరి గుర్తు చెప్పండి." },
   silent: { en: "I did not hear you.", hi: "मुझे आपकी आवाज़ नहीं आई।", te: "మీ మాట వినపడలేదు." },
   wait: { en: "One moment.", hi: "एक पल रुकिए।", te: "ఒక్క క్షణం." },
-  unsure: { en: "I did not find that place.", hi: "वह जगह नहीं मिली।", te: "ఆ స్థలం దొరకలేదు." },
-  bye: { en: "The rescue desk has your report. A person will review it. Keep this phone on.", hi: "कंट्रोल रूम को आपकी रिपोर्ट मिल गई है। कोई इसे देखेगा। अपना फ़ोन चालू रखिए।", te: "కంట్రోల్ రూమ్‌కు మీ రిపోర్ట్ అందింది. ఒకరు దీన్ని చూస్తారు. మీ ఫోన్ ఆన్‌లో ఉంచండి." },
+  name: { en: "I did not find that place. Say only the name of your area, for example Uppal or Ghatkesar.", hi: "वह जगह नहीं मिली। सिर्फ़ अपने इलाके का नाम बोलिए, जैसे उप्पल या घटकेसर।", te: "ఆ స్థలం దొరకలేదు. మీ ప్రాంతం పేరు మాత్రమే చెప్పండి, ఉదాహరణకు ఉప్పల్ లేదా ఘట్‌కేసర్." },
+  noted: { en: "I have noted:", hi: "मैंने लिख लिया है:", te: "నేను నమోదు చేసుకున్నాను:" },
+  bye: { en: "Your emergency report is with the rescue desk. An officer will check it. Keep this phone on, and stay in the safest place you can reach.", hi: "आपकी आपातकालीन रिपोर्ट रेस्क्यू डेस्क के पास है। एक अधिकारी इसे देखेंगे। फ़ोन चालू रखिए और सबसे सुरक्षित जगह पर रहिए।", te: "మీ అత్యవసర రిపోర్ట్ రెస్క్యూ డెస్క్ వద్ద ఉంది. ఒక అధికారి దీన్ని చూస్తారు. ఫోన్ ఆన్‌లో ఉంచి, మీరు చేరగల సురక్షితమైన చోట ఉండండి." },
   lost: { en: "The rescue desk has your report, but not your location. A crew cannot come until the desk knows where you are. Keep this phone on.", hi: "कंट्रोल रूम को आपकी रिपोर्ट मिल गई है, लेकिन जगह पता नहीं है। जगह पता चलने तक टीम नहीं आ सकती। अपना फ़ोन चालू रखिए।", te: "కంట్రోల్ రూమ్‌కు మీ రిపోర్ట్ అందింది, కానీ మీరు ఎక్కడ ఉన్నారో తెలియదు. స్థలం తెలిసే వరకు బృందం రాలేదు. మీ ఫోన్ ఆన్‌లో ఉంచండి." },
   person: { en: "Someone at the desk will read what you said.", hi: "कंट्रोल रूम से कोई आपकी बात पढ़ेगा।", te: "కంట్రోల్ రూమ్‌లో ఒకరు మీరు చెప్పింది చదువుతారు." },
 };
@@ -38,7 +40,7 @@ const DEPTHS = ["", "ankle deep", "knee deep", "waist deep", "chest deep"];
 
 // Every call is its own conversation. Neighbours share phones in a flood, so the number is not the person.
 type Live = { who: string; lang: Lang | null; steps: number; quiet: number; ear: 0 | 1; words: boolean; asked: Partial<Record<Line, number>>; now: Line; thinking?: Promise<void>; until: number };
-type Desk = Pick<Intake, "receive" | "needs" | "missed">;
+type Desk = Pick<Intake, "receive" | "needs" | "missed"> & { summary?(via: "call", from: string): string };
 export class Calls {
   #live = new Map<string, Live>();
   #intake: Desk;
@@ -69,7 +71,7 @@ export class Calls {
       return this.#ask(c, "what", next);
     }
     const pressed = String(b.Digits ?? "").replace(/\D/g, "").slice(0, 3), key = !pressed ? "" : c.now === "people" ? Number(pressed) + " people" : c.now === "depth" ? (DEPTHS[Number(pressed)] ?? "") : "";
-    const heard = key || String(b.SpeechResult ?? "").trim().slice(0, 1000);
+    const heard = key || (c.lang === "en" ? repair : (t: string) => t)(String(b.SpeechResult ?? "").trim().slice(0, 1000));
     // What was said is never logged, only whether anything arrived.
     if (!c.thinking) console.log("Call, step " + c.steps + " (" + c.now + "): " + (key ? "keypad" : heard ? heard.split(/\s+/).length + " words, confidence " + Number(b.Confidence ?? 0).toFixed(2) : "nothing heard"));
     if (!c.thinking) {
@@ -86,10 +88,11 @@ export class Calls {
     // Every return trip uses up one of the ten steps, so wait on the line rather than come straight back.
     if (!done && c.steps < STEPS) return reply(speak(c.lang, lines.wait[c.lang]), '<Pause length="3"/>', '<Redirect method="POST">' + xml(next) + "</Redirect>");
     c.thinking = undefined;
-    // Each question is asked at most twice, the small ones once. Whatever is still open, the desk sees.
-    const asked = c.asked, need = this.#intake.needs("call", sid).find((n) => (asked[n] ?? 0) < (n === "depth" || n === "landmark" || n === "again" ? 1 : 2));
+    // Everything is asked once. Only a place that nobody could find is asked for a second time, in other words, and whoever has
+    // already said where they are is not asked again for a street. Whatever is still open, the desk sees.
+    const asked = c.asked, need = this.#intake.needs("call", sid).find((n) => n === "place" ? !asked.name : n === "landmark" ? !asked.landmark && !asked.place : !asked[n]);
     if (!need || c.steps >= STEPS) return this.#end(sid, c);
-    return this.#ask(c, need, next, need === "place" && asked.place ? "unsure" : undefined);
+    return this.#ask(c, need === "place" && asked.place ? "name" : need, next);
   }
   #ask(c: Live, line: Line, next: string, before?: Line): string {
     const lang = c.lang!;
@@ -102,8 +105,8 @@ export class Calls {
   #end(sid: string, c: Live): string {
     this.#live.delete(sid);
     if (!c.words) this.#intake.missed("call", sid, sid);
-    const lang = c.lang!, left = c.words ? this.#intake.needs("call", sid) : ["again"];
-    return reply(speak(lang, lines[left.includes("again") ? "person" : left.includes("place") ? "lost" : "bye"][lang], last.real[lang]), "<Hangup/>");
+    const lang = c.lang!, left = c.words ? this.#intake.needs("call", sid) : ["again"], facts = c.words ? this.#intake.summary?.("call", sid) : "";
+    return reply(speak(lang, ...(facts ? [lines.noted[lang] + " " + facts + "."] : []), lines[left.includes("again") ? "person" : left.includes("place") ? "lost" : "bye"][lang], last.real[lang]), "<Hangup/>");
   }
 }
 

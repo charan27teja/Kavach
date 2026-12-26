@@ -11,7 +11,7 @@ import type { Ask, Incoming, Intake, Via } from "./intake.ts";
 import { say } from "./replies.ts";
 import { sosInSms } from "./sos-packet.ts";
 import type { Speak } from "./speech.ts";
-import { openLink } from "./tunnel.ts";
+import { publicLink } from "./held-link.ts";
 
 export type Link = { via: Via; state: "off" | "wait" | "on" | "down"; note: string; url?: string; hook?: string };
 type Env = Record<string, string | undefined>;
@@ -397,6 +397,6 @@ export class Channels {
       });
     };
     if (this.#env.PUBLIC_HOOK_URL) return ready(this.#env.PUBLIC_HOOK_URL.trim().replace(/\/$/, ""));
-    this.#tunnel = openLink(port, { ready: (url) => void ready(url), down });
+    this.#tunnel = publicLink(port, { ready: (url) => void ready(url), down });
   }
 }
