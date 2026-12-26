@@ -44,7 +44,7 @@ test("every Kavach has its logo, 3D models and icons", () => {
   const models = [...Object.values(kit).map((k: any) => k.model), ...["shelter", "station", "ground", "hospital"].map(placeModel), "closure", "epicentre"];
   for (const name of models) { there(`kavach/models/${name}.webp`); assert.ok(feet[name], name + " has no foot, so its marker would drift"); }
   assert.equal(new Set(Object.values(priorities).map((p: any) => p.icon)).size, 3, "every level needs its own icon");
-  const sprites = read("kavach/glyphs.svg") + read("icons.svg"), code = ["command", "command-map", "command-directory", "command-dash"].map((n) => read(n + ".js")).join("");
+  const sprites = read("kavach/glyphs.svg") + read("icons.svg"), code = ["command", "command-map", "command-directory", "command-dash", "command-reader"].map((n) => read(n + ".js")).join("");
   const used = [...code.matchAll(/icon\("(\w+)"/g)].map((m) => m[1]);
   const named = [...Object.values(layers), ...Object.values(priorities), ...Object.values(sources), ...Object.values(kit), ...Object.values(kavachs).map((k: any) => k.map)].map((x: any) => x.icon);
   for (const id of new Set([...used, ...named])) assert.ok(sprites.includes(`id="${id}"`), `icon ${id} is missing`);

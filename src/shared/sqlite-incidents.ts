@@ -57,6 +57,7 @@ function decode(row: Record<string,unknown>): Entry {
 
 export class SqliteIncidents implements IncidentStore {
   db: DatabaseSync;
+  canDispatch?: (incident: Incident, unit: string) => boolean;
   crew: (id: string) => Crew | undefined;
   constructor(db: DatabaseSync, crew: (id: string) => Crew | undefined) {
     this.db = db;
@@ -104,10 +105,16 @@ export class SqliteIncidents implements IncidentStore {
   insert(owner: string, item: Incident, audio?: { mime: string; clip: Buffer }): WriteResult {
     return this.transact(() => {
       const receipt = item.report.clientReportId;
+      if (item.simulation) {
+        const prior = this.db.prepare(`SELECT receipt FROM incidents WHERE owner=?
+          AND json_extract(snapshot,'$.simulation.deliveryId')=?`).get(owner, item.simulation.deliveryId);
+        if (prior && prior.receipt !== receipt) return failure("Delivery already received. Retry with the original client report ID.");
+      }
       const row = this.db.prepare("SELECT id FROM incidents WHERE owner=? AND receipt=?").get(owner,receipt);
       if (row) {
         const prior = this.get(String(row.id))!.incident;
-        if (!isDeepStrictEqual(prior.report,item.report) || prior.resident?.grade !== item.resident?.grade ||
+        const oldReceipt = !prior.simulation && item.simulation?.deliveryId === receipt && !item.simulation.call;
+        if (!isDeepStrictEqual(prior.report,item.report) || (!oldReceipt && !isDeepStrictEqual(prior.simulation,item.simulation)) || prior.resident?.grade !== item.resident?.grade ||
             prior.resident?.phone !== item.resident?.phone || prior.resident?.recording !== item.resident?.recording)
           return failure("Report ID already used for different content.");
         if (audio) {
@@ -141,6 +148,7 @@ export class SqliteIncidents implements IncidentStore {
       if (!isDeepStrictEqual(item.report,next.report) || item.receivedAt !== next.receivedAt)
         return failure("Original evidence cannot be changed.");
       if (next.unitId && !item.unitId) {
+        if (this.canDispatch && !this.canDispatch(item, next.unitId)) return failure("Refresh the access review and choose an available crew.");
         const error = unavailable(item,this.crew(next.unitId));
         if (error) return failure(error);
         const reserved = this.db.prepare("INSERT INTO reservations VALUES (?,?) ON CONFLICT DO NOTHING")

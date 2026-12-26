@@ -1,44 +1,83 @@
 <!doctype html>
-<html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Kavach · Coordination</title>
-<link rel="icon" href="/kavach/marks/kavach.svg">
-<link rel="stylesheet" href="/vendor/maplibre/maplibre-gl.css">
-<link rel="stylesheet" href="/city.css">
-<link rel="stylesheet" href="/coordination.css">
-<script type="module" src="/coordination.js"></script>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Officer coordination · Kavach practice</title>
+  <link rel="stylesheet" href="/coordination.css">
+  <script type="module" src="/coordination.js"></script>
 </head>
-<body data-role="admin" data-schools="off">
-<header>
-  <a class="brand" href="/coordination"><img width="36" height="40" alt="" src="/kavach/marks/kavach.svg">Kavach</a>
-  <nav aria-label="Practice role" id="roles"></nav>
-  <span class="practice">Simulation</span>
-</header>
-<main>
-<div class="bar"><div><span class="eyebrow" id="tier">Coordination</span><h1 id="title">Opening desk…</h1></div>
-<div class="controls"><a id="monitor" href="/admin">Control room ↗</a><a id="residentLink" hidden target="_blank" rel="noopener">Resident ↗</a><select aria-label="Choose a city and its state" id="cities"></select>
-<button id="refresh">Refresh</button></div></div>
-<div id="message" role="status" hidden></div>
-<div class="metrics" id="metrics"></div>
-<section id="city" hidden>
-  <div class="bar compact"><nav id="hazards" aria-label="Practice overlays"></nav>
-    <div class="controls"><label class="pick" id="releaseControl" hidden><input type="checkbox" id="release">Simulate release · 850 m³/s</label>
-      <select id="frame" aria-label="Replay time"></select></div>
-  </div>
-  <div class="split">
-    <div id="atlas">
-      <div id="map" aria-label="Practice hazard map"></div>
-      <div class="zoom"><button aria-label="Zoom in" id="plus">+</button><button aria-label="Zoom out" id="minus">−</button></div>
-      <details class="credits"><summary>Map credits</summary><a href="/LICENSES.txt">Map sources</a> · © OpenStreetMap contributors, OpenMapTiles, OpenFreeMap</details>
+<body>
+  <header><div class="line">
+    <img src="/kavach/marks/jal.svg" alt="" width="36" height="40">
+    <strong>JalKavach</strong><span class="practice">Simulation</span>
+    <span id="status" role="status">Connecting…</span>
+  </div></header>
+  <main>
+    <div class="line title">
+      <div><h1>Hyderabad coordination</h1><p>Practice only. Alerts and requests stay on this computer.</p></div>
+      <label>Practice desk
+        <select id="seat">
+          <option value="duty">Duty officer</option><option value="backup">Backup officer</option>
+          <option value="command">City command</option><option value="state">Telangana state</option>
+          <option value="national">National command</option>
+        </select>
+      </label>
     </div>
-    <div id="zones"></div>
-  </div>
-</section>
-<div id="summary"></div>
-<div class="bar"><h2>Support requests</h2><button class="primary" id="ask" hidden>Request support</button></div>
-<div id="queue"></div>
-<div id="review"></div>
-<footer>Practice only · Fictional incidents and units · No emergency services will be contacted.</footer>
-</main>
-<dialog id="editor" aria-labelledby="formTitle"></dialog>
-</body></html>
+    <div id="error" role="alert"></div>
+    <div class="layout">
+      <section id="inbox">
+        <div class="line"><h2>Officer alerts</h2><button id="test" hidden>Test flood alert</button></div>
+        <details class="roster" id="watch" hidden>
+          <summary>Simulated hazard readings</summary>
+          <p>Route an active drill warning to the duty inbox for review. No public warning is sent.</p>
+          <div id="readings"></div>
+        </details>
+        <div id="alerts">Loading alerts…</div>
+      </section>
+      <section>
+        <div class="line"><h2>Resource requests</h2><button class="primary" id="new" hidden>New request</button></div>
+        <div id="requests">Loading requests…</div>
+        <div id="reserves"></div>
+        <div class="roster"><h3>Available here</h3><p id="available"></p>
+          <div class="line"><button id="team">Add practice team</button><button id="boat">Add practice boat</button></div>
+        </div>
+      </section>
+    </div>
+    <section id="rescue" hidden>
+      <div class="line"><h2>Rescue review</h2><a href="/resident?city=hyderabad&amp;kavach=jal" target="_blank" rel="noopener">Open resident view</a></div>
+      <details hidden id="devices" class="roster"><summary>Resident device access</summary><div id="phone"></div></details>
+      <details class="roster">
+        <summary>Simulate a message or interrupted call</summary>
+        <p>Fictional flood reports only. These channels have no live connection.</p>
+        <form id="delivery">
+          <div class="line">
+            <label>Channel<select id="channel"><option value="sms">SMS</option><option value="telegram">Telegram</option><option value="phone">Phone · interrupted after 12 seconds</option></select></label>
+            <label>Reported people<input id="count" type="number" min="1" max="1000000" placeholder="Unknown"></label>
+          </div>
+          <label>Original message or partial transcript<textarea id="original" required rows="2" maxlength="1000">Water rising at the practice bridge. We need help.</textarea></label>
+          <div class="line"><button class="primary">Submit urgent simulation</button><button id="replay" type="button" hidden>Replay last delivery</button></div>
+        </form>
+        <p id="receipt" role="status"></p>
+      </details>
+      <div id="suggestions"></div>
+    </section>
+    <dialog id="link-dialog" aria-labelledby="link-title"><h2 id="link-title">Pair a crew device</h2>
+      <div id="pair"></div><form method="dialog"><button>Close</button></form>
+    </dialog>
+    <dialog id="request-dialog" aria-labelledby="request-title">
+      <form id="form">
+        <h2 id="request-title">Request help for Hyderabad</h2>
+        <div class="line">
+          <label>Resource<select name="kind"><option value="team">Teams</option><option value="boat">Boats</option></select></label>
+          <label>Quantity<input type="number" min="1" max="100" required name="quantity" value="4"></label>
+        </div>
+        <label>Urgency<select name="urgency"><option value="urgent">Urgent</option><option value="critical">Critical</option><option value="standard">Standard</option></select></label>
+        <label>Needed within (minutes)<input type="number" min="1" max="1440" value="30" required name="minutes"></label>
+        <label>Reason · omit names and contact details<textarea required name="reason" minlength="3" maxlength="240" rows="3"></textarea></label>
+        <div class="line"><button type="button" id="cancel">Cancel</button><button class="primary">Create request</button></div>
+      </form>
+    </dialog>
+  </main>
+</body>
+</html>

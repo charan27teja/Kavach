@@ -28,7 +28,7 @@ Read the [API guide](docs/shared-api.md), [shared types](src/shared/contracts.ts
 
 ## Open the Kavach control room
 
-Run `node src/kavach.ts` and open [the control room](http://127.0.0.1:3215/admin). Select a city and open Floods, Earthquakes, Cyclones or Landslides for a full map and time series. The [monitoring guide](docs/monitoring.md) explains data coverage and gaps. The header switch defaults to **Live**. Turn on **Simulation** for fictional incidents, thresholds and rescue exercises on the same map.
+Run `npm run kavach` and open [the control room](http://127.0.0.1:3215/admin). One server runs everything: the control room, the [city, state and national support desks](docs/support-desk.md), the [duty desk](docs/sriram-practice.md) and a separate port for residents. Text reports are read by [Gemma 4 26B](docs/gemma.md) once it is connected, and `npm run phone` adds the [phone line](docs/phone-line.md). Select a city and open Floods, Earthquakes, Cyclones or Landslides for a full map and time series. The [monitoring guide](docs/monitoring.md) explains data coverage and gaps. The header switch defaults to **Live**. Turn on **Simulation** for fictional incidents, thresholds and rescue exercises on the same map.
 
 ## Monitor public environmental data
 

@@ -1,159 +1,228 @@
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { randomBytes,randomUUID } from "node:crypto";
-import { mkdtempSync,rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { coordination,loadWatch } from "../src/coordination.ts";
-import { action,DeskStore } from "../src/shared/desk-store.ts";
-import { SqliteIncidents,commandDatabase } from "../src/shared/sqlite-incidents.ts";
-import { listen } from "./helpers/app.ts";
+import { tmpdir } from "node:os";
+import { kavach } from "../src/kavach.ts";
+import { drill } from "../src/watch.ts";
 
-const state="state-telangana",city="hyderabad",country="national";
-const request=(teams=4)=>({action:"ask" as const,id:randomUUID(),need:{teams,boats:0},reason:"Practice rescue",
-  neededBy:new Date(Date.now()+3600000).toISOString()});
-const approve=(id:string,units:string[],escalate=false)=>({action:"decide" as const,id,revision:1,units,escalate,reason:"Exercise review"});
-const fixture=(t:TestContext)=>{
-  const dir=mkdtempSync(join(tmpdir(),"z4-"));
-  const options={file:join(dir,"desk.sqlite"),key:join(dir,"key")};
-  const app=coordination(options);
-  t.after(()=>{app.close();rmSync(dir,{recursive:true,force:true});});
-  return {...app,options};
-};
-function client(base:string) {
-  let auth="";
-  const session=randomBytes(24).toString("hex");
-  return async(path:string,body?:unknown,status=200)=>{
-    const r=await fetch(base+path,{method:body?"POST":"GET",headers:{"x-session-id":session,
-      "content-type":"application/json",authorization:auth},body:body?JSON.stringify(body):undefined});
-    assert.equal(r.status,status,path+" expected "+status+" got "+r.status);
-    if(!r.headers.get("content-type")?.includes("application/json")) return;
-    const result=await r.json();
-    if(result.token) auth="Bearer "+result.token;
-    return result;
-  };
+const root = "command/coordination";
+const point = { lat: 17.385, lng: 78.4867 };
+const request = () => ({ id: randomUUID(), kind: "team", quantity: 4, reason: "Blocked crossing",
+  urgency: "critical", neededBy: new Date(Date.now() + 3600000).toISOString() });
+async function setup(t: TestContext) {
+  const dir = mkdtempSync(join(tmpdir(), "kavach-coordination-"));
+  let base = "", token = "", close: () => void;
+  async function start() {
+    const app = kavach({ file: join(dir,"test.sqlite"), key: join(dir,"test.key") });
+    const server = app.listen(0,"127.0.0.1");
+    close = () => { server.closeAllConnections(); server.close(); app.locals.close(); };
+    await once(server,"listening");
+    const addr = server.address();
+    assert.ok(addr && typeof addr === "object");
+    base = "http://127.0.0.1:" + addr.port + "/api/";
+    token = (await client().api("practice/open", {})).token;
+  }
+  function client() {
+    const session = randomUUID().replaceAll("-", "");
+    let credential: string | undefined;
+    const headers = () => ({ "content-type": "application/json", "x-session-id": session, authorization: "Bearer " + (credential ?? token) });
+    async function api(path: string, body?: unknown, status = 200) {
+      const r = await fetch(base + path, { method: body ? "POST" : "GET", headers: headers(), body: body ? JSON.stringify(body) : undefined });
+      const text = await r.text();
+      assert.equal(r.status, status, path + " " + text.slice(0,160));
+      return JSON.parse(text);
+    }
+    const call = (path = "", body?: unknown, status = 200) => api(root + path, body, status);
+    const stream = async (since: number) => {
+      const r = await fetch(base + root + "/live?since=" + since, { headers: headers(), signal: AbortSignal.timeout(5000) });
+      const reader = r.body!.pipeThrough(new TextDecoderStream()).getReader();
+      let data = "";
+      while (!data.includes("data: ")) data += (await reader.read()).value;
+      await reader.cancel();
+      return data;
+    };
+    return { api, call, stream, login: (value: string) => { credential = value; } };
+  }
+  async function open(seat: string) {
+    const c = client();
+    await c.call("/seat", { seat });
+    return c;
+  }
+  t.after(() => { close?.(); rmSync(dir,{recursive:true,force:true}); });
+  await start();
+  return { open, client, restart: async () => { close(); token = ""; await start(); } };
 }
-const root="/api/coordination/";
-test("warning replay is attributed, idempotent and scoped to the right state",async t=>{
-  const {app,store}=fixture(t);
-  const officer=client(await listen(app));
-  await officer(root+"open",{desk:city});
-  await officer(root+"watch",{});
-  await officer(root+"watch",{});
-  assert.equal(store.view(state).signals.length,1);
-  assert.equal(store.view("state-maharashtra").signals.length,0);
-  assert.equal(store.view(country).signals[0].source,"Kavach drill · Flood");
-  assert.equal(store.db.prepare("SELECT COUNT(*) AS n FROM desk_signals WHERE kind='reading'").get()?.n,4);
-  loadWatch(store,city,[{key:"jal",name:"Flood",level:"Normal",value:0,unit:"m",at:1758911666000,alert:null}]);
-  assert.equal(store.view(country).signals.length,0);
+
+test("S03: watch ID, delivery, escalation, backup acknowledgment and durable history", async t => {
+  let now = 120 * 5000 * 2900000 + 53 * 5000;
+  t.mock.method(Date, "now", () => now);
+  const { open, restart } = await setup(t);
+  const duty = await open("duty"), backup = await open("backup");
+  const alertId = drill("hyderabad", now)[0].alert!.id;
+  const watch = await duty.api("command/watch/hyderabad");
+  assert.deepEqual(watch.tracks.map((t:{key:string}) => t.key), ["jal","bhu","cyclone","landslide"]);
+  assert.equal(watch.tracks[0].alert.id,alertId);
+  await duty.call("/notifications",{alertId:"outdated"},409);
+  await backup.call("/notifications",{alertId},403);
+  const path = "/notifications/" + alertId;
+  await duty.call("/notifications", { alertId });
+  await duty.call("/notifications", { alertId });
+  assert.equal((await duty.call()).warnings.length, 1);
+  await duty.call(path, { action: "delivered" });
+  assert.equal((await duty.call()).warnings[0].acknowledged, null);
+  now += 16000;
+  assert.equal((await duty.call()).warnings[0].attempts, 2);
+  now += 30000;
+  const n = (await backup.call()).warnings[0];
+  assert.equal(n.stage, "backup");
+  assert.equal(n.delivered, null);
+  await duty.call(path, { action: "acknowledge" }, 409);
+  await backup.call(path, { action: "acknowledge" });
+  const acknowledged = (await backup.call()).warnings[0];
+  assert.equal(acknowledged.acknowledged, now);
+  assert.equal(acknowledged.next, null);
+  now += 100000;
+  await restart();
+  const desk = await open("command");
+  assert.deepEqual((await desk.call()).warnings[0], acknowledged);
+  await desk.call("/seat", { seat: "duty" }, 409);
 });
-const report=(details:string)=>({clientReportId:randomUUID(),region:city,hazard:"flood",channel:"app",
-  people:6,landmark:"Practice quay",priority:"urgent",details});
-test("practice intake is separate, role scopes hide originals and only explicitly shared summaries appear",async t=>{
-  const {app,resident}=fixture(t);
-  const publicUrl=await listen(resident), privateUrl=await listen(app);
-  const send=client(publicUrl), a=client(privateUrl), b=client(privateUrl);
-  for(const path of ["/admin","/coordination","/command.html","/api/command",root+"view","/api/practice/open"]) await send(path,undefined,404);
-  await send(root+"open",{desk:state},404);
-  await a(root+"view",undefined,401);
-  const rejected=await fetch(privateUrl+"/admin",{headers:{"x-forwarded-for":"127.0.0.1"}});
-  assert.equal(rejected.status,403);
-  const r=report("Sensitive exercise text 9999999999");
-  const one=await send("/api/v1/reports",r,201);
-  assert.equal((await send("/api/v1/reports",r)).id,one.id);
-  await send("/api/v1/reports",{...r,people:9},409);
-  await send("/api/v1/reports",report("Second case"),201);
-  await a(root+"open",{desk:city});
-  await b(root+"open",{desk:state});
-  assert.equal((await a(root+"view")).reports.length,2);
-  assert.equal((await b(root+"view")).shared.length,0);
-  await a(root+"actions",{...request(),share:one.id});
-  const view=await b(root+"view");
-  assert.equal(view.shared.length,1);
-  assert.equal(view.totals[0].open,2);
-  assert.doesNotMatch(JSON.stringify(view),/Sensitive|9999999999|Practice quay|Second case/);
-  await b(root+"actions",request(),403);
-  await a(root+"actions",{...request(),reason:"Phone 9876543210"},400);
-  await a(root+"actions",approve(view.requests[0].request.id,[]),403);
+
+test("S04/S07: contested grants, partial escalation, separate desks, SSE replay, restart and exclusive return", async t => {
+  const { open, restart, client } = await setup(t);
+  const city = await open("duty"), state = await open("state"), nation = await open("national");
+  await client().call("", undefined, 403);
+  const add = async (name: string, region = "hyderabad") => city.api("units", {
+    name, kind: "team", equipment: "ground", region, capacity: 8, point, password: randomUUID(),
+  },201);
+  await add("First"); await add("Second"); await add("Third", "telangana");
+  const { available } = await city.call();
+  const ids = available.map((u: {id:string}) => u.id);
+  const input = request(), path = "/help-requests/" + input.id;
+  await city.call("/help-requests", input);
+  await city.call("/help-requests", input);
+  assert.equal((await city.call()).requests.length, 1);
+  assert.equal((await state.call()).requests.length, 0);
+  const approve = { action: "approve", revision: 1, units: ids };
+  await state.call(path, approve, 409);
+  const results = await Promise.all([city.call(path, approve), city.call(path, approve, 409)]);
+  assert.equal(results[0].unfilled, 2);
+  assert.equal((await city.call()).available.length, 0);
+  const incident = await city.api("v1/reports", { clientReportId: randomUUID(), region: "hyderabad", channel: "app",
+    hazard: "earthquake", people: 2, priority: "urgent", details: "Practice", point }, 201);
+  const events = "v1/incidents/" + incident.id + "/events";
+  await city.api(events, { revision: 1, command: { action: "acknowledge" } });
+  const dispatch = { revision: 2, command: { action: "dispatch", unitId: ids[0], verifiedPoint: point } };
+  await city.api(events, dispatch, 409);
+  const before = (await state.call()).cursor;
+  const partial = await city.call(path, { action: "escalate", revision: 2 });
+  assert.equal(partial.escalations[0].request.need.teams, 2);
+  assert.equal((await nation.call()).requests.length, 0);
+  const replay = await state.stream(before);
+  assert.match(replay, /data: "transfers"/);
+  assert.doesNotMatch(replay, /reports|Practice/);
+  const seen = Number(/id: (\d+)/.exec(replay)![1]);
+  const s = await state.call();
+  await state.call(path, { action: "approve", units: [s.available[0].id], revision: 3 });
+  const up = await state.call(path, { action: "escalate", revision: 4 });
+  assert.equal(up.escalations[1].request.need.teams, 1);
+  assert.equal(up.escalations[1].parent, partial.escalations[0].request.id);
+  const next = await city.stream(seen);
+  assert.ok([...next.matchAll(/id: (\d+)/g)].every(m => Number(m[1]) > seen));
+  assert.deepEqual((await nation.call()).requests, (await city.call()).requests);
+  await restart();
+  const own = await open("command"), other = await open("state");
+  assert.equal((await own.call()).available.length, 0);
+  for (const [i, action] of ["depart","arrive","return"].entries()) {
+    const change = { action, unit: ids[0], revision: 5 + i };
+    await other.call(path, change, 409);
+    await own.call(path, change);
+  }
+  assert.equal((await own.call()).available.length, 1);
+  await own.api(events, dispatch);
+  assert.equal((await own.call()).available.length, 0);
 });
-test("partial grants forward only the shortfall, preserve identity and return units once",t=>{
-  const {store:s}=fixture(t);
-  const r=request();
-  s.act(city,r);
-  const grant=approve(r.id,[state+"-teams-1",state+"-teams-2"],true);
-  s.act(state,grant);
-  assert.throws(()=>s.act(state,grant));
-  const national=s.view(country);
-  assert.equal(national.requests.length,1);
-  const child=national.requests[0];
-  assert.equal(child.parent,r.id);
-  assert.deepEqual(child.request.need,{teams:2,boats:0});
-  const unit="national-teams-1";
-  const amended=approve(child.request.id,[unit]);
-  s.act(country,amended);
-  assert.throws(()=>s.act(country,amended));
-  assert.equal(s.view(city).requests[0].request.units[0],unit);
-  const change=(status:"en-route"|"arrived"|"returned",revision:number)=>({action:"move" as const,id:child.request.id,revision,status});
-  assert.throws(()=>s.act(country,change("arrived",2)));
-  s.act(country,change("en-route",2));
-  s.act(country,change("arrived",3));
-  assert.equal(s.view(city).units.find(u=>u.id===unit)?.current,city);
-  assert.throws(()=>s.act(city,change("returned",4)));
-  s.act(country,change("returned",4));
-  assert.equal(s.view(country).units.find(u=>u.id===unit)?.booking,null);
-  assert.equal(s.view(country).history.length,5);
-  assert.throws(()=>s.db.exec("DELETE FROM desk_history"));
+
+test("S04: Zaraar's state and national reserves take only the city shortfall and use one booking per unit", async t => {
+  const { open, restart } = await setup(t);
+  const city = await open("duty"), state = await open("state"), nation = await open("national");
+  for (let i=0;i<2;i++) await city.api("practice/unit",{kind:"team",region:"hyderabad"});
+  const input = request(), path = "/help-requests/" + input.id;
+  await city.call("/help-requests",input);
+  const units = (await city.call()).available.map((u:{id:string}) => u.id);
+  await city.call(path,{action:"approve",revision:1,units});
+  await city.call(path,{action:"reserve",revision:2});
+  await city.call(path,{action:"escalate",revision:3},409);
+  const pool = (await state.call()).reserves;
+  assert.equal(pool.requests[0].request.need.teams,2);
+  assert.equal(pool.requests[0].urgency,input.urgency);
+  assert.equal(pool.requests[0].request.id,input.id);
+  const unit = pool.units.find((u:{kind:string}) => u.kind==="teams");
+  const grant = {action:"decide",id:input.id,revision:1,units:[unit.id],escalate:true,reason:"One available"};
+  await nation.call("/reserves",grant,403);
+  await state.call("/reserves",grant);
+  await state.call("/reserves",grant,409);
+  const next = (await nation.call()).reserves.requests[0];
+  assert.equal(next.request.need.teams,1);
+  assert.equal(next.urgency,input.urgency);
+  assert.equal(next.parent,input.id);
+  assert.equal((await city.call()).reserves.requests.length,2);
+  await restart();
+  const reopened = await open("state");
+  const free = async () => (await reopened.call()).reserves.units.some((u:{id:string}) => u.id===unit.id);
+  assert.equal(await free(),false);
+  for (const [i,status] of ["en-route","arrived","returned"].entries())
+    await reopened.call("/reserves",{action:"move",revision:i+2,id:input.id,status});
+  assert.equal(await free(),true);
 });
-test("concurrent officers cannot double book a team, and invalid batches roll back",async t=>{
-  const {app,store:s}=fixture(t);
-  const base=await listen(app);
-  const a=client(base),b=client(base);
-  await a(root+"open",{desk:state});await b(root+"open",{desk:state});
-  const x=request(), y=request();
-  s.act(city,x);s.act(city,y);
-  const unit=state+"-teams-1";
-  await a(root+"actions",approve(x.id,[unit,unit]),409);
-  assert.equal(s.view(state).units.filter(u=>u.booking).length,0);
-  const issue=async(id:string)=>{
-    const idHeader=randomBytes(24).toString("hex");
-    const headers={"x-session-id":idHeader,"content-type":"application/json"};
-    const {token}=await (await fetch(base+root+"open",{method:"POST",headers,body:JSON.stringify({desk:state})})).json();
-    return (await fetch(base+root+"actions",{method:"POST",headers:{...headers,authorization:"Bearer "+token},
-      body:JSON.stringify(approve(id,[unit]))})).status;
-  };
-  assert.deepEqual((await Promise.all([issue(x.id),issue(y.id)])).sort(),[200,409]);
-  assert.equal(s.view(state).units.filter(u=>u.booking).length,1);
-});
-test("three multilingual witnesses count six once, unlink preserves original receipts and stale actions fail",async t=>{
-  const {resident,store:s}=fixture(t);
-  const send=client(await listen(resident));
-  const [a,b,c]=await Promise.all(["Children on roof","छत पर बच्चे","డాబా మీద పిల్లలు"].map(x=>send("/api/v1/reports",report(x),201)));
-  const first=s.view(city);
-  assert.equal(first.matches?.length,3);
-  assert.match(JSON.stringify(first.matches),/roof/);
-  const link={action:"join" as const,parent:a.id,witness:b.id,revision:1,otherRevision:1};
-  s.act(city,link);
-  s.act(city,{...link,witness:c.id,revision:2});
-  assert.equal(s.view(state).totals[0].waiting,6);
-  assert.throws(()=>s.act(city,{...link,action:"separate"}));
-  s.act(city,{...link,action:"separate",revision:3,otherRevision:2});
-  assert.equal(s.view(city).totals[0].waiting,12);
-  for(const item of [a,b,c]) assert.deepEqual(s.incidents.get(item.id)?.incident.report,item.report);
-});
-test("reopening recovers signals, requests, decisions and bookings without duplicating replay data",t=>{
-  const {store:s,options}=fixture(t);
-  const ask=request(1);
-  s.act(city,ask);
-  s.act(state,approve(ask.id,[state+"-teams-1"]));
-  for(const kind of ["reading","warning"] as const) s.record({kind,id:"sample",region:city,revision:1,at:new Date().toISOString(),source:"Exercise",data:{level:"Watch"}});
-  const db=commandDatabase(options.file);
-  try {
-    const reopened=new DeskStore(new SqliteIncidents(db,()=>undefined));
-    assert.deepEqual(reopened.view(state),s.view(state));
-    assert.equal(reopened.view(city).signals.length,13);
-    assert.equal(reopened.view(state).signals.length,1);
-    assert.equal(reopened.view(country).signals.length,1);
-    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM desk_signals").get()?.n,14);
-  } finally {db.close();}
-  assert.throws(()=>action.parse({...ask,from:country}));
+
+test("S02/S05: stale suggestion replaced, officer reviews access, manual crew pickup reaches resident", async t => {
+  const { open, client } = await setup(t);
+  const officer = await open("duty"), resident = client(), crew = client();
+  resident.login("");
+  for (let i=0; i<2; i++) await officer.api("practice/unit", { kind:"boat", region:"hyderabad" });
+  const submit = (priority: string, people: number) => resident.api("v1/resident/reports", {
+    report: { channel:"app", hazard:"flood", clientReportId:randomUUID(), details:"Test family at bridge",
+      region:"hyderabad", priority, people, point }, grade:3,
+  },201);
+  await submit("urgent", 6);
+  const item = await submit("critical", 4);
+  const incident = "v1/incidents/" + item.id;
+  const update = incident + "/events";
+  await officer.api(update,{ revision:1,command:{action:"acknowledge"} });
+  const rank = async () => (await officer.call()).recommendations[0];
+  const suggested = await rank();
+  assert.equal(suggested.id, item.id);
+  const first = suggested.choices[0];
+  const transfer = { ...request(), kind:"boat", quantity:1 };
+  await officer.call("/help-requests", transfer);
+  await officer.call("/help-requests/" + transfer.id, { revision:1,action:"approve",units:[first.id] });
+  const approve = (unitId: string, status=200) => officer.api(update,{revision:2,
+    command:{action:"dispatch",unitId,verifiedPoint:point}},status);
+  await approve(first.id,409);
+  const next = (await rank()).choices[0];
+  assert.notEqual(next.id, first.id);
+  const assess = (blocked: boolean) => officer.call("/reports/" + item.id + "/assessment",
+    {revision:2,blocked,mobility:true,rising:true});
+  await assess(true);
+  assert.equal((await rank()).choices.length,0);
+  await approve(next.id,409);
+  await assess(false);
+  await approve(next.id);
+  crew.login((await crew.api("practice/open",{crew:next.name})).token);
+  await crew.call("/seat",{seat:"command"},403);
+  const task = await crew.api(incident);
+  assert.equal(task.status,"assigned");
+  await crew.api(update,{revision:3,command:{action:"accept"}});
+  const cursor = (await officer.call()).cursor;
+  await crew.api(update,{revision:4,command:{action:"progress",rescued:2,accessBlocked:true,position:point}});
+  assert.match(await officer.stream(cursor), /positions/);
+  for (const c of [crew,resident,officer]) {
+    const current = await c.api(incident);
+    assert.equal(current.outstanding,2);
+    assert.equal(current.accessBlocked,true);
+  }
 });

@@ -547,3 +547,10 @@ body[data-kavach] .dash {
   #legend .grade .ping {width:17px;height:17px}
   #legend .grade .ping .i {width:11px;height:11px}
 }
+
+/* The river level button stands beside Explore, and its board opens below both. */
+#atlas #gaugeButton {top:72px;left:247px;border-radius:11px;box-shadow:var(--panel-shadow, var(--shadow))}
+#atlas > .map-depth {border-radius:11px}
+#top #support {text-decoration:none}
+#top #support:hover {text-decoration:underline;text-underline-offset:4px}
+@media (max-width:900px) {#top #support {display:none}}

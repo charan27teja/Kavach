@@ -264,6 +264,29 @@ body:not([data-view=desk]) #stage{pointer-events:none}
 .flow .key span span{font-size:13px;color:var(--muted);font-weight:580}
 .unknown{font-size:13.500px;color:var(--muted);font-weight:580}
 
+/* What our own text model read */
+.reader{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:580;color:var(--muted);white-space:nowrap}
+.reader strong{color:var(--ink);font-weight:680}
+.reader i{width:9px;height:9px;border-radius:50%;background:var(--safe);box-shadow:0 0 0 3px var(--safe-wash)}
+.reader.off i{background:var(--urgent);box-shadow:0 0 0 3px var(--urgent-wash)}
+.reading{display:grid;gap:10px;padding:15px 16px;border-radius:16px;background:var(--subtle)}
+.reading header{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.reading header strong{font-size:14px;font-weight:700}
+.reading small,.reading.none{color:var(--muted);font-size:13.5px}
+.reading p{margin:0;font-size:15.5px;line-height:1.45}
+.reading dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 18px;margin:0;font-size:14px}
+.reading dt{color:var(--muted)}
+.reading dd{margin:0;font-weight:640}
+.reading dd.critical{color:var(--critical)}
+.reading dd.urgent{color:var(--urgent)}
+.reading ul{display:grid;gap:6px;margin:0;padding:10px 0 0;list-style:none;border-top:1px solid var(--line)}
+.reading li{display:grid;grid-template-columns:16px minmax(0,1fr);gap:8px;align-items:start;font-size:13.5px;font-weight:600;color:var(--urgent)}
+.reading.wait{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:14px}
+.reading.wait i{width:9px;height:9px;border-radius:50%;background:var(--hue);animation:reading 1s ease-in-out infinite alternate}
+.english{font-size:13.5px;color:var(--muted)}
+@keyframes reading{from{opacity:.25}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.reading.wait i{animation:none}}
+
 /* Dashboard: crews, how bad it is, and room */
 .lanes{display:grid;gap:4px;margin:0 -10px}
 .lane{display:grid;grid-template-columns:minmax(84px,132px) minmax(0,1fr) 84px;gap:14px;align-items:center;min-height:50px;padding:0 10px;border-radius:12px;transition:background .2s}

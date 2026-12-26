@@ -12,10 +12,14 @@ import { createLiveGateway, hedged } from "./ai/gateway.ts";
 import { loadCity } from "./city.ts";
 import { operations } from "./operations.ts";
 import { haversineKm } from "./geo.ts";
+import { startMobile } from "./mobile-access.ts";
+import { practiceReaders } from "./ai/practice-readers.ts";
 import { phoneLine, type PhoneOptions } from "./phone.ts";
 import { voices } from "./phone-lines.ts";
 import { Places, sound } from "./places.ts";
+import type { PracticeReaders } from "./report-queue.ts";
 import { region, reportInput, type ReportInput } from "./shared/contracts.ts";
+import { supportDesk } from "./support-desk.ts";
 import { openLink } from "./tunnel.ts";
 // The page and the server make the same practice scene from the same file, so it is never sent between them.
 // @ts-expect-error Browser code has no type file.
@@ -33,14 +37,14 @@ const places = file("places.json"), written = file("practice.json").cities;
 const ask = z.strictObject({ crew: z.string().max(100).optional() });
 const fill = z.strictObject({ city: region.refine((id) => cityOf(id), "There is no desk for this city."), kavach: z.enum(["cyclone", "landslide", ...shields]), next: z.boolean().optional() });
 
-export function kavach(options: { file: string; key: string; environment?: ReturnType<typeof environmentMonitor>; storms?: ReturnType<typeof cycloneMonitor> }) {
+export function kavach(options: { file: string; key: string; practiceReaders?: PracticeReaders; environment?: ReturnType<typeof environmentMonitor>; storms?: ReturnType<typeof cycloneMonitor>; clock?: () => number }) {
   mkdirSync(dirname(options.file), { recursive: true });
   if (!existsSync(options.key)) writeFileSync(options.key, randomBytes(32).toString("hex"), { mode: 0o600 });
   const key = readFileSync(options.key, "utf8").trim();
   const secret = (use: string) => createHmac("sha256", key).update(use).digest("hex");
   const history = JSON.parse(readFileSync(new URL("../data/landslide-history.json", import.meta.url), "utf8")).counts;
   const desk = operations({
-    file: ":memory:", exercise: true, localSetup: true, commandFile: options.file,
+    file: ":memory:", exercise: true, localSetup: true, commandFile: options.file, practiceReaders: options.practiceReaders,
     environment: options.environment && (region => {
       const snapshot = options.environment?.snapshot(region);
       return snapshot ? { ...snapshot, storms: options.storms?.snapshot(), landslideHistory: history[region] } : null;
@@ -84,6 +88,16 @@ export function kavach(options: { file: string; key: string; environment?: Retur
     if (!desk.units.some((u: any) => u.name === name)) return void res.status(404).json({ error: "That is not a practice crew." });
     res.json(await call(req, "login", { role: "operator", name, password: secret("crew:" + name) }));
   });
+  // Only the loopback rehearsal may register a crew for sign-in through practice/open.
+  app.post("/api/practice/unit", async (req, res) => {
+    const token = req.get("authorization")?.replace(/^Bearer /, "");
+    if (!token || token !== officer) return res.status(403).json({ error: "Practice officer access required." });
+    const input = z.strictObject({ kind: z.enum(["boat","team"]), region }).parse(req.body);
+    const name = input.region + " " + input.kind + " " + randomBytes(3).toString("hex");
+    await call(req, "units", { ...input, name, capacity: 8, point: cityOf("hyderabad").center,
+      equipment: input.kind === "boat" ? "boat" : "ground", password: secret("crew:" + name) }, await officerToken(req));
+    res.json({ exercise: true, name });
+  });
   /** Puts the made-up crews and first reports of one city and Kavach on the desk, or lets its next report come in. */
   let line = Promise.resolve();
   app.post("/api/practice/fill", async (req, res) => {
@@ -106,6 +120,11 @@ export function kavach(options: { file: string; key: string; environment?: Retur
   app.use("/api/practice", ((error, _req, res, _next) => {
     res.status(error instanceof z.ZodError ? 400 : error.status ?? 500).json({ error: error instanceof z.ZodError ? "Check the request." : error.message });
   }) as express.ErrorRequestHandler);
+  // Set by startMobile once the entry for residents is open.
+  const residents = () => { const at = app.locals.mobile?.info.resident; return at ? new URL(at).origin : null; };
+  const support = supportDesk(desk.locals.incidents, residents, options.clock);
+  app.locals.support = support.store;
+  app.use(support.router);
   app.use(desk);
   return app;
 }
@@ -173,8 +192,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const locations = cities.map(({ id, center }: { id: string; center: { lat: number; lng: number } }) => ({ id, ...center }));
   const environment = environmentMonitor(fetch, Date.now, locations);
   const storms = cycloneMonitor();
-  kavach({ environment, storms, file: "var/kavach-exercise.sqlite", key })
-    .listen(port, "127.0.0.1", (error?: Error) => { // Express also calls this when the port cannot be opened
+  let readers: PracticeReaders | undefined;
+  try { readers = practiceReaders(process.env); } catch (error) { console.warn("Reports wait for an officer, no model reads them. " + (error as Error).message); }
+  const app = kavach({ environment, storms, practiceReaders: readers, file: "var/kavach-exercise.sqlite", key });
+  app.listen(port, "127.0.0.1", (error?: Error) => { // Express also calls this when the port cannot be opened
       if (error) {
         console.error((error as NodeJS.ErrnoException).code === "EADDRINUSE" ? "Port " + port + " is in use. Close the other copy of Kavach first, or set PORT." : error.message);
         process.exit(1);
@@ -182,6 +203,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       storms.start();
       environment.start();
       console.log("Kavach control room: http://127.0.0.1:" + port + "/admin");
+      console.log("City, state and national desks: http://127.0.0.1:" + port + "/support");
+      if (readers?.local) console.log("Text reports are read by " + readers.local.model + (readers.local.location === "hosted" ? readers.canShare?.("", 0, false, "local") ? ", which is hosted" : ", but KAVACH_MODEL_SHARE is not yes, so nothing is sent" : ", on this computer"));
+      // Residents get their own port. Officer pages do not exist there.
+      try { startMobile(app, port, process.env).on("error", (e) => console.warn("The resident entry did not open: " + e.message)); } catch (e) { console.warn("The resident entry did not open: " + (e as Error).message); }
       if (process.argv.includes("--phone")) answerCalls(port, key);
     }).on("close", () => { environment.stop(); storms.stop(); });
 }

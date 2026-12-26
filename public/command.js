@@ -15,6 +15,7 @@ import { metres } from "./roads.js";
 import { nextPace, pace } from "./tracks.js";
 import { banner, eta, minutes as mins } from "./ride.js";
 import { staff } from "./water-level.js";
+import { modelReader } from "./command-reader.js";
 
 const ground = (hazard, name, steps) => ({ ...original.bhu, hazard, prefix: name, danger: name,
   layers: ["crews", "grounds", "closures"],
@@ -69,6 +70,7 @@ async function request(path, body, again = true) {
   throw Error(response.status === 409 && /stale/i.test(result.error) ? "This report changed a moment ago. Check it, then try again." : result.error || "That did not work. Try again.");
 }
 const api = exerciseClient({ request });
+const reads = modelReader({ request, say, changed: () => render() });
 
 function say(text, bad = false, open) {
   const box = $("toast");
@@ -98,6 +100,7 @@ async function sync() {
     data = next;
     offline = false;
     if (changed) render();
+    void reads.sync();
     news();
   } catch (error) {
     if (n !== sequence) return;
@@ -225,6 +228,9 @@ const stamp = (i) => [i.id, i.revision, i.status, i.outstanding, i.accessBlocked
 const events = () => cases().flatMap((i) => i.events.map((e, n) => ({ i, e, what: happened(i, e, n) }))).filter((x) => x.what).sort((a, b) => b.e.at.localeCompare(a.e.at));
 const event = ({ i, e, what: [text, sign] }) => h("button", { type: "button", class: "event", "data-id": i.id + e.revision + e.at, onclick: () => inspect(i.id) }, h("i", {}, icon(sign, 18)), h("span", {}, h("strong", {}, text), h("small", {}, place(i))), ago(e.at));
 
+/** The English of a message in another language, once our model has read it. */
+const translated = (i) => { const r = reads.of(i.id); return r && !/^english$/i.test(r.language) ? h("small", { class: "english" }, r.english) : null; };
+
 // ---------- Pages ----------
 const pages = {
   dashboard() {
@@ -246,8 +252,8 @@ const pages = {
     const top = h("div", { class: "stack" }), list = lister("cards"), more = h("div", { class: "more" });
     return { node: h("div", { class: "page" }, top, list.node, more), update() {
       const rows = queue();
-      mount(top, sign() + JSON.stringify([scope, level, ring, via, term]), () => [
-        h("div", { class: "title" }, h("h1", {}, "Emergencies"), ring ? h("button", { type: "button", class: "filter", "data-k": "ring", "aria-label": "Stop filtering by " + rings[ring][0], onclick: () => { ring = ""; scope = "open"; render(); } }, icon(rings[ring][1], 15), rings[ring][0], icon("close", 14)) : null),
+      mount(top, sign() + JSON.stringify([scope, level, ring, via, term, reads.key()]), () => [
+        h("div", { class: "title" }, h("h1", {}, "Emergencies"), ring ? h("button", { type: "button", class: "filter", "data-k": "ring", "aria-label": "Stop filtering by " + rings[ring][0], onclick: () => { ring = ""; scope = "open"; render(); } }, icon(rings[ring][1], 15), rings[ring][0], icon("close", 14)) : reads.badge()),
         h("label", { class: "find" }, icon("search", 19), h("input", { id: "find", type: "search", "data-k": "find", value: term, placeholder: "Search place, message or crew", "aria-label": "Search reports", oninput: (e) => { term = e.target.value; render(); } })),
         !ring && h("div", { class: "scopes", role: "group", "aria-label": "Which reports" }, Object.entries(scopes).map(([key, [name, has]]) => h("button", { type: "button", "data-k": "scope-" + key, "aria-pressed": String(scope === key), onclick: () => { scope = key; render(); } }, name, h("b", {}, String(cases().filter(has).length))))),
         tiles((key) => { level = level === key ? "" : key; render(); }),
@@ -261,12 +267,12 @@ const pages = {
     const top = h("div", { class: "stack" }), list = lister("notes");
     return { node: h("div", { class: "page" }, top, list.node), update() {
       const all = here().sort((a, b) => b.receivedAt.localeCompare(a.receivedAt)), rows = all.filter((i) => !via || i.report.channel === via), n = (key) => all.filter((i) => i.report.channel === key).length;
-      mount(top, JSON.stringify([via, shield, all.map((i) => i.report.channel)]), () => [h("h1", {}, "Messages"), h("div", { class: "origins", role: "group", "aria-label": "Messages by how they came in" }, Object.entries(sources).map(([key, { label, icon: sign, by }]) =>
+      mount(top, JSON.stringify([via, shield, all.map((i) => i.report.channel), reads.key()]), () => [h("div", { class: "title" }, h("h1", {}, "Messages"), reads.badge()), h("div", { class: "origins", role: "group", "aria-label": "Messages by how they came in" }, Object.entries(sources).map(([key, { label, icon: sign, by }]) =>
         h("button", { type: "button", class: "origin" + (n(key) ? "" : " empty"), title: "Received " + by, "data-k": "via-" + key, "aria-pressed": String(via === key), onclick: () => { via = via === key ? "" : key; render(); } }, h("i", {}, icon(sign, 21)), h("strong", {}, String(n(key))), h("span", {}, label))))]);
-      list.fill(rows.map((i) => [i.id, i.status === "delivered", linked(i.id), twins(i).length]), (_, n) => {
+      list.fill(rows.map((i) => [i.id, i.status === "delivered", linked(i.id), twins(i).length, reads.of(i.id)?.english]), (_, n) => {
         const i = rows[n], { icon: sign, label: name } = sources[i.report.channel], parent = data.links.find((l) => l.witness === i.id)?.parent;
         return h("button", { type: "button", class: "note" + (i.status === "delivered" && !parent ? " fresh" : ""), "data-id": i.id, onclick: () => inspect(parent ?? i.id) }, h("i", {}, icon(sign, 19)),
-          h("span", {}, h("span", { class: "line" }, h("strong", {}, place(i)), ago(i.receivedAt)), h("q", {}, i.report.details),
+          h("span", {}, h("span", { class: "line" }, h("strong", {}, place(i)), ago(i.receivedAt)), h("q", {}, i.report.details), translated(i),
             h("span", { class: "line quiet" }, h("span", {}, name), parent ? h("span", {}, icon("merge", 15), "Joined") : twins(i).length ? h("span", { class: "ask" }, icon("merge", 15), "Same people?") : null)));
       }, () => nothing(kavach.tale.at(-1), "No messages yet."));
     } };
@@ -358,14 +364,14 @@ function casePage(id) {
   node.append(body, foot);
   return { node, update() {
     const i = chosen(), u = data.units.find((x) => x.id === i.unitId), pair = twins(i)[0], { grade, facts: more } = known4(i);
-    const moving = u && open(i) && !there(i) && !!trip.get(i.id), key = JSON.stringify([stamp(i), pair?.id, witnesses(i).length, u?.name, moving]);
+    const moving = u && open(i) && !there(i) && !!trip.get(i.id), key = JSON.stringify([stamp(i), pair?.id, witnesses(i).length, u?.name, moving, reads.key(i.id)]);
     mount(body, key, () => [heading(i, back, tabs[tab][0]), crowd(i),
       h("ol", { class: "track" }, steps.map(([name, sign], n) => h("li", { class: n < reached[i.status] ? "done" : n === reached[i.status] ? "now" : "" }, h("i", {}, icon(n < reached[i.status] ? "check" : n ? sign ?? kit[kavach.crew].icon : sources[i.report.channel].icon, 16)), name))),
       u && h("div", { class: "row still" }, picture(kit[u.equipment].model), h("span", { class: "about" }, h("strong", {}, short(u)), h("small", {}, i.status === "assigned" ? "Waiting for their answer" : !open(i) ? "Back at base" : there(i) ? "Bringing people out" : i.lastPosition ? "Position updated live" : "Getting ready")), moving ? button("soft follow", "follow", "Follow", () => rideWith(u, i)) : h("span", { class: "tag " + (open(i) ? "busy" : "safe") }, state(i)[1])),
       pair && match(i, pair),
       i.resident?.remindedAt && h("strong", {}, "Still unresolved · reminder at " + clock(i.resident.remindedAt)),
       h("div", { class: "scenecard" }, gauge(shield, grade), h("dl", {}, [[kavach.map.key, grade ? kavach.map.steps[grade - 1] : "Not known"], ...more].map(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]))),
-      h("section", { class: "stack" }, h("h2", {}, "How it reached us", witnesses(i).length ? h("small", {}, witnesses(i).length + 1 + " reports, counted once") : null), [i, ...witnesses(i)].map(quote)),
+      h("section", { class: "stack" }, h("h2", {}, "How it reached us", witnesses(i).length ? h("small", {}, witnesses(i).length + 1 + " reports, counted once") : null), [i, ...witnesses(i)].map(quote), reads.card(i)),
       h("details", { class: "past" }, h("summary", {}, "History", icon("down", 15)), h("ul", {}, i.events.map((e, n) => [happened(i, e, n), e]).filter(([x]) => x).reverse().map(([[text], e]) => h("li", {}, text, ago(e.at)))))]);
     safeBefore = i.rescued;
     mount(foot, key, () => [i.status === "delivered" ? button("go wide", "check", "Review and choose a crew", async () => { if (await act(() => api.update(i, { action: "acknowledge" }))) plan(); })
@@ -704,6 +710,7 @@ function enter(id, key) {
   url.searchParams.set("city", id);
   url.searchParams.set("hazard", key);
   history.replaceState(null, "", url);
+  $("support").href = "/support" + url.search;
   document.body.dataset.kavach = key;
   document.body.dataset.view = "desk";
   document.body.dataset.city = id;
@@ -886,6 +893,7 @@ $("simulation").onclick = async () => {
   } finally {
     if (!simulation) {
       data = emptyDesk();
+      reads.clear();
       token = "";
       known = null;
       landed.clear();

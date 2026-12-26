@@ -2,7 +2,7 @@ import { readForReview } from "./ai/report-reader.ts";
 import type { AiGateway } from "./ai/gateway.ts";
 import express from "express";
 import { AlertFeed, drillPolicy, pendingSOS, type Escalation } from "./shared/alerts.ts";
-import { randomUUID } from "node:crypto";
+import { practiceReport } from "./practice-report.ts";
 import { MemoryIncidentStore, type IncidentStore, type Entry } from "./shared/incident-store.ts";
 import { filters, reportInput, updateInput, hazards } from "./shared/contracts.ts";
 import type { Incident, IncidentEvent, Queue } from "./shared/contracts.ts";
@@ -53,12 +53,7 @@ export function exerciseApi(desk: string, unitExists: (id: string) => boolean,
   router.post("/reports", (req, res) => {
     const report = reportInput.parse(req.body);
     const owner: string = res.locals.owner;
-    const item: Incident = {
-      id: randomUUID(), exercise: true, report, receivedAt: timestamp(),
-      status: "delivered", revision: 1, verifiedPoint: null, unitId: null, lastPosition: null,
-      rescued: 0, outstanding: report.people, accessBlocked: false, events: [],
-    };
-    record(item, "resident", "submit");
+    const item = practiceReport(report, timestamp());
     const result = store.insert(owner, item);
     if (!result.ok) return res.status(409).json({ error: result.error });
     res.status(result.created ? 201 : 200).json(project(result.incident, res));

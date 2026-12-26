@@ -1,138 +1,124 @@
 import express from "express";
-import { createHash, randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { kavach } from "./kavach.ts";
-import { exerciseApi } from "./exercise-api.ts";
-import { point, region, reportInput } from "./shared/contracts.ts";
-import { action, DeskError, DeskStore, directory, validDesk } from "./shared/desk-store.ts";
-import { commandDatabase, SqliteIncidents, decisionActor } from "./shared/sqlite-incidents.ts";
+import { dutyAlerts, defaultPolicy } from "./duty-alerts.ts";
+import { practiceTransfers } from "./practice-transfers.ts";
+import { rescueReview } from "./rescue-review.ts";
+import { mountMobile } from "./mobile-access.ts";
+import type { State } from "./operations.ts";
+import type { SqliteIncidents } from "./shared/sqlite-incidents.ts";
+// @ts-expect-error Shared browser catalogue.
+import { cityOf } from "../public/command-cities.js";
 
-const localFile=(path:string)=>fileURLToPath(new URL("../"+path,import.meta.url));
-const session=(r:express.Request)=>r.get("x-session-id")??"";
-const digest=(s:string)=>createHash("sha256").update(s).digest("hex");
-const open=z.strictObject({desk:region.refine(validDesk)});
-const zone=z.object({name:z.string(),point,forecast:z.object({
-  exercise:z.literal(true),revision:z.int().positive(),area:region,region:z.literal("hyderabad"),
-  source:z.string(),issuedAt:z.iso.datetime({offset:true}),mode:z.literal("replay"),unit:z.literal("m"),
-  runs:z.array(z.number().nonnegative().nullable()),exposed:z.int().nullable(),step:z.string()
-}).passthrough()});
+const seat = z.enum(["duty", "backup", "command", "state", "national"]);
+type Seat = z.infer<typeof seat>;
+export function coordination(store: SqliteIncidents, state: () => State, city: string,
+  valid: (token: string) => boolean, policy = defaultPolicy) {
+  const db = store.db;
+  const province = cityOf(city).state.toLowerCase().replace(/[^a-z]+/g, "-");
+  const alerts = dutyAlerts(store, city, policy);
+  const transfers = practiceTransfers(store, state, city, province);
+  // Event IDs are committed with the source update. Never put reports, tokens or contact fields in SSE.
+  db.exec("CREATE TABLE IF NOT EXISTS coordination_events(seq INTEGER PRIMARY KEY AUTOINCREMENT, topic TEXT, audience TEXT)");
+  for (const [table, topic, audience] of [
+    ["incidents", "reports", "'city'"],
+    ["duty_alerts", "alerts", "'city'"],
+    ["desk_requests", "transfers", "CASE WHEN json_extract(NEW.body,'$.to')='national' THEN 'national' ELSE 'state' END"],
+    ["practice_requests", "transfers", `CASE WHEN json_extract(NEW.body,'$.desk')='india' THEN 'national'
+      WHEN json_array_length(NEW.body,'$.escalations')>0 THEN 'state' ELSE 'city' END`],
+  ]) {
+    for (const operation of ["INSERT","UPDATE"]) db.exec(`
+      CREATE TRIGGER IF NOT EXISTS sync_${table}_${operation} AFTER ${operation} ON ${table}
+      BEGIN INSERT INTO coordination_events(topic,audience) VALUES('${topic}',${audience}); END;`);
+  }
+  db.exec(`CREATE TRIGGER IF NOT EXISTS sync_incidents_delete AFTER DELETE ON incidents
+    BEGIN INSERT INTO coordination_events(topic,audience) VALUES('reports','city'); END;
+    CREATE TRIGGER IF NOT EXISTS sync_positions AFTER UPDATE ON incidents
+    WHEN json_extract(NEW.snapshot,'$.lastPosition') IS NOT json_extract(OLD.snapshot,'$.lastPosition')
+    BEGIN INSERT INTO coordination_events(topic,audience) VALUES('positions','city'); END;`);
 
-// A validated, offline copy of Teja's no-release practice replay. No live warnings.
-export function loadReplay(store:DeskStore, frames:unknown) {
-  const rows=zone.array().array().parse(frames);
-  store.incidents.transact(()=>{
-    for(const row of rows.flat()) {
-      const f=row.forecast;
-      const release=f.gates_m3s;
-      store.record({kind:"forecast",id:f.area+"-"+f.issuedAt+(release?"-"+release:""),region:f.region,revision:f.revision,
-        at:f.issuedAt,source:f.source,data:row});
-    }
+  const router = express.Router();
+  // A practice administrator may open different simulated seats in separate browser sessions.
+  // Bind each seat once. Never accept a desk, actor or unit owner from an action payload.
+  const seats = new Map<string, { seat: Seat; expires: number }>();
+  const key = (res: express.Response) => res.locals.staff.auditId + "/" + res.locals.owner;
+  router.post("/seat", (req, res) => {
+    const body = z.strictObject({ seat }).parse(req.body);
+    const id = key(res);
+    const prior = seats.get(id);
+    if (prior && prior.seat !== body.seat) return res.status(409).json({ error: "Open a separate practice session." });
+    seats.set(id, { seat: body.seat, expires: res.locals.staff.until });
+    res.json({ exercise: true, seat: body.seat });
   });
-}
-const track=z.object({
-  key:region,name:z.string(),level:z.string(),at:z.int().positive(),unit:z.string(),value:z.number(),
-  alert:z.object({id:z.string(),region,exercise:z.literal(true)}).nullable()
-});
-// Consume the exercise tracks only. Provider context must never become a drill alert.
-export function loadWatch(store:DeskStore,city:string,tracks:unknown) {
-  const rows=track.array().parse(tracks);
-  store.incidents.transact(()=>{
-    for(const row of rows) {
-      if(row.alert && row.alert.region!==city) throw new DeskError(400,"Wrong exercise region.");
-      const fields={id:row.key,region:city,at:new Date(row.at).toISOString(),revision:row.at,source:"Kavach drill · "+row.name};
-      store.record({...fields,kind:"reading",data:{unit:row.unit,value:row.value}});
-      store.record({...fields,kind:"warning",data:{active:!!row.alert,level:row.level,alert:row.alert?.id??null}});
-    }
-  });
-}
-const errors:express.ErrorRequestHandler=(error,_req,res,_next)=>{
-  const status=error instanceof DeskError ? error.status : error instanceof z.ZodError ? 400 :
-    [400,413].includes(error.status) ? error.status : 500;
-  res.status(status).json({error:error instanceof DeskError ? error.message : status===400 ?
-    "Check the fields. Leave phone numbers and email addresses out of shared notes." : "Could not process this exercise request."});
-};
-function headers(req:express.Request,res:express.Response,next:express.NextFunction) {
-  res.set({"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY"});
-  if(!/^[a-f0-9]{32,64}$/.test(session(req))) return res.status(400).json({error:"Start a new session."});
-  if(req.method==="POST" && !req.is("application/json")) return res.sendStatus(415);
-  next();
-}
-export type ExerciseBridge={
-  command:typeof kavach;
-  validateRequest:(request:unknown)=>void;
-  frames:unknown;
-  attach:(store:DeskStore,app:express.Express,resident:express.Express,api:express.Router)=>(
-    desk:string)=>ReturnType<DeskStore["view"]>;
-};
-export function coordination(options:{file:string;key:string},bridge?:ExerciseBridge) {
-  const command=(bridge?.command??kavach)(options);
-  const db=commandDatabase(options.file);
-  const store=new DeskStore(new SqliteIncidents(db,()=>undefined),bridge?.validateRequest);
-  loadReplay(store,bridge?.frames??JSON.parse(readFileSync(localFile("data/desk-replay.json"),"utf8")));
-  const app=express(), resident=express();
-  const sessions=new Map<string,{desk:string;owner:string;until:number}>();
-  app.use((req,res,next)=>{
-    if(!["127.0.0.1","::1","::ffff:127.0.0.1"].includes(req.socket.remoteAddress??"") ||
-      !["localhost","127.0.0.1"].includes(req.hostname) || req.get("x-forwarded-for") || req.get("forwarded") ||
-      (req.get("origin") && req.get("origin")!=="http://"+req.get("host"))) return res.sendStatus(403);
-    res.set("X-Frame-Options","DENY");
+  router.use((_req, res, next) => {
+    const selected = seats.get(key(res))?.seat;
+    if (!selected) return res.status(403).json({ error: "Open a practice seat first." });
+    res.locals.seat = selected;
+    res.locals.desk = selected === "state" ? province : selected === "national" ? "india" : city;
     next();
   });
-  app.get(["/","/coordination"],(_req,res)=>res.sendFile(localFile("public/coordination.html")));
-  const api=express.Router();
-  api.use(headers,express.json({limit:"8kb"}));
-  // Local role rehearsal. The resident listener never mounts this router or the command app.
-  api.post("/open",(req,res)=>{
-    const {desk}=open.parse(req.body);
-    const token=randomBytes(32).toString("hex");
-    const owner=digest(session(req));
-    for(const [key,s] of sessions) if(s.until<Date.now() || s.owner===owner) sessions.delete(key);
-    sessions.set(token,{desk,owner,until:Date.now()+3600000});
-    res.json({token,desk,directory,integrated:!!bridge});
+  alerts.mount(router);
+  mountMobile(router, city, name => {
+    const crew = state().units.find(u => u.name === name && u.city === city);
+    return !!crew && !!db.prepare("SELECT 1 FROM reservations WHERE unit=?").get(crew.id);
   });
-  api.use((req,res,next)=>{
-    const token=req.get("authorization")?.match(/^Bearer ([a-f0-9]{64})$/)?.[1]??"";
-    const s=sessions.get(token);
-    if(!s || s.owner!==digest(session(req)) || s.until<Date.now()) return res.status(401).json({error:"Reopen the practice desk."});
-    res.locals.desk=s.desk;
-    decisionActor.run(s.desk+"-"+s.owner.slice(0,12),next);
+  transfers.mount(router);
+  const recommendations = rescueReview(store, city, state, router);
+  const cursor = () => Number(db.prepare("SELECT COALESCE(MAX(seq),0) n FROM coordination_events").get()!.n);
+  router.get("/", (_req, res) => {
+    alerts.tick();
+    const desk = res.locals.desk;
+    const snapshot = store.transact(() => ({
+      exercise: true, cursor: cursor(), desk, city, province, seat: res.locals.seat,
+      warnings: desk === city ? alerts.list() : [],
+      recommendations: desk === city ? recommendations() : [],
+      reports: desk === city ? store.list().flatMap(({ incident: i }) =>
+        i.report.region !== city || i.resident?.withdrawnAt || i.report.hazard === "fire" ? [] :
+          [{ id: i.id, revision: i.revision, priority: i.report.priority, status: i.status, remaining: i.outstanding,
+             unit: i.unitId, name: state().units.find(u => u.id === i.unitId)?.name, blocked: i.accessBlocked,
+             position: i.lastPosition }]) : [],
+      requests: transfers.list(desk), available: transfers.available(desk),
+      reserves: transfers.reserves.snapshot(desk),
+    }));
+    res.json(snapshot);
   });
-  resident.use("/api",headers,(req,res,next)=>{
-    res.locals.owner=digest("practice:"+session(req));
-    decisionActor.run(res.locals.owner,next);
-  });
-  const view=bridge?.attach(store,app,resident,api)??((desk:string)=>store.view(desk));
-  api.get("/view",(_req,res)=>res.json(view(res.locals.desk)));
-  if(!bridge) api.post("/watch",(_req,res)=>{
-    if(res.locals.desk!=="hyderabad") return res.sendStatus(403);
-    loadWatch(store,"hyderabad",JSON.parse(readFileSync(localFile("data/desk-watch.json"),"utf8")));
-    res.json(view(res.locals.desk));
-  });
-  api.post("/actions",(req,res)=>{
-    store.act(res.locals.desk,action.parse(req.body));
-    res.json(view(res.locals.desk));
-  });
-  app.use("/api/coordination",api,errors);
-  app.use(command);
 
-  resident.get("/",(_req,res)=>res.sendFile(localFile("public/practice-report.html")));
-  resident.get("/practice-report.js",(_req,res)=>res.sendFile(localFile("public/practice-report.js")));
-  resident.use("/api/v1",express.json({limit:"8kb"}),(req:express.Request,res:express.Response,next:express.NextFunction)=>{
-    if(req.method!=="POST" || req.path!=="/reports") return res.sendStatus(404);
-    const report=reportInput.parse(req.body);
-    if(report.channel!=="app" || !directory.some(c=>c.id===report.region)) return res.sendStatus(400);
-    next();
-  },exerciseApi("hyderabad",()=>false,store.incidents),errors);
-  resident.use(errors);
-  return {app,resident,store,close(){db.close();command.locals.close();}};
-}
-
-if(process.argv[1]===fileURLToPath(import.meta.url)) {
-  const desk=coordination({file:"var/coordination.sqlite",key:"var/coordination.key"});
-  const port=Number(process.env.COORDINATION_PORT??3220);
-  const intake=Number(process.env.REPORT_PORT??3221);
-  desk.app.listen(port,"127.0.0.1",()=>console.log("Practice desks http://127.0.0.1:"+port+"/coordination"));
-  desk.resident.listen(intake,"127.0.0.1",()=>console.log("Practice reports only http://127.0.0.1:"+intake+"/"));
+  const subscribers = new Set<() => void>();
+  const streams = new Set<express.Response>();
+  router.get("/live", (req, res) => {
+    const start = z.coerce.number().int().nonnegative().parse(req.get("Last-Event-ID") ?? req.query.since ?? 0);
+    let last = Math.min(start, cursor());
+    const audience = res.locals.desk === city ? "city" : res.locals.seat;
+    const token = res.locals.token;
+    res.set({ "Content-Type": "text/event-stream", "Cache-Control": "no-store", "X-Accel-Buffering": "no" });
+    res.flushHeaders();
+    res.write(": connected\n\n");
+    let heartbeat = Date.now();
+    function push() {
+      if (!valid(token)) return void res.end();
+      if (res.writableNeedDrain || res.writableEnded) return;
+      const rows = db.prepare(`SELECT seq,topic FROM coordination_events WHERE seq>? AND
+        (?='city' OR audience='national' OR audience=?) ORDER BY seq LIMIT 100`).all(last,audience,audience);
+      for (const row of rows) {
+        last = Number(row.seq);
+        if (!res.write("id: " + last + "\ndata: " + JSON.stringify(row.topic) + "\n\n")) break;
+      }
+      if (Date.now() - heartbeat >= 15000) {
+        heartbeat = Date.now();
+        res.write(": heartbeat\n\n");
+      }
+    }
+    subscribers.add(push);
+    streams.add(res);
+    res.on("close", () => { subscribers.delete(push); streams.delete(res); });
+    push();
+  });
+  const timer = setInterval(() => {
+    try {
+      for (const [id, entry] of seats) if (entry.expires <= Date.now()) seats.delete(id);
+      alerts.tick();
+      for (const push of subscribers) push();
+    } catch { console.error("Practice coordination refresh failed. Retrying."); }
+  }, 500);
+  timer.unref();
+  return { router, close() { clearInterval(timer); for (const stream of streams) stream.end(); } };
 }

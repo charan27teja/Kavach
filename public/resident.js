@@ -1,7 +1,7 @@
 import { h } from "./dom.js";
 import { brand, face, icon, picture, wear } from "./command-art.js";
 import { cityOf, cities } from "./command-cities.js";
-import { kavachs, shields, shieldFor } from "./hazards.js";
+import { kavachs, shields as allShields, shieldFor } from "./hazards.js";
 import { vessel } from "./vessel.js";
 import { metres } from "./roads.js";
 import { residentMap } from "./resident-map.js";
@@ -9,6 +9,7 @@ import { voiceNote } from "./resident-voice.js";
 import { client, deliver, discard, listen, pending, request } from "./resident-client.js";
 
 const $ = id => document.getElementById(id);
+const shields = allShields.filter(key => key !== "agni");
 const btn = (text, symbol, onclick, cls = "soft") => h("button", { type: "button", class: cls, onclick }, symbol && icon(symbol), text);
 const heading = text => h("h1", { tabindex: "-1" }, text);
 const pair = (...children) => h("div", { class: "pair" }, ...children);
@@ -39,8 +40,8 @@ const atlas = residentMap({ notify, changeCity, onPin: setPoint, nearby: message
   if ($("nearby")) $("nearby").textContent = message;
 } });
 const logo = brand(key);
-document.querySelector(".emergency").prepend(icon("call", 18));
-document.querySelector(".end .plain").prepend(icon("shield", 19));
+document.querySelector(".emergency")?.prepend(icon("call", 18));
+document.querySelector(".end .plain")?.prepend(icon("shield", 19));
 function header() {
   document.body.dataset.kavach = key;
   document.title = kavachs[key].prefix + "Kavach · " + words[key][0];
@@ -76,6 +77,7 @@ function render(next, ...children) {
   atlas.collapse();
   page = next;
   $("resident").replaceChildren(connection, ...children.flat().filter(Boolean));
+  status();
   $("panel").scrollTop = 0;
   $("resident").querySelector("h1")?.focus({ preventScroll: true });
 }
@@ -243,11 +245,13 @@ function reportForm(rescue, voice = false) {
 
 // Report receipts and progress belong to this resident browser only.
 const connection = h("div", { id: "connection", role: "status" });
-let offlineKit = "Preparing offline access…", storageError = false, generation = 0;
+let offlineKit = "Preparing offline access…", offlineUnavailable = false, storageError = false, generation = 0;
 function status() {
   const offline = disconnected || !navigator.onLine;
   const failed = outbox.filter(row => row.failed).length;
-  connection.classList.toggle("attention", offline || storageError || !!outbox.length);
+  const attention = offline || storageError || outbox.length > 0 || offlineUnavailable;
+  connection.hidden = !attention && page !== "mine";
+  connection.classList.toggle("attention", attention);
   connection.textContent = [
     offline && "Desk offline. Live updates unavailable.",
     storageError ? "Cannot read saved reports." : offlineKit,
@@ -269,7 +273,10 @@ async function prepare() {
       check();
     });
     offlineKit = "Offline access ready";
-  } catch { offlineKit = "Offline reopening unavailable. Keep this page open."; }
+  } catch {
+    offlineUnavailable = true;
+    offlineKit = "Offline reopening unavailable. Keep this page open.";
+  }
   status();
 }
 async function refresh() {
@@ -389,7 +396,7 @@ function receipt(item) {
         return h("li", { class: n <= stage ? "reached" : "", "aria-current": n === stage ? "step" : null },
           h("i", {}, n <= stage && icon("check", 12)), label);
       })),
-    report.people && h("p", {}, report.people + " requested · " + item.rescued + " rescued"),
+    report.people && h("p", {}, report.people + " requested · " + item.rescued + " rescued · " + item.outstanding + " remaining"),
     item.accessBlocked && h("strong", {}, "Crew access blocked"),
     h("p", {}, report.details),
     resident?.recording && btn("Play recording", "play", async e => {

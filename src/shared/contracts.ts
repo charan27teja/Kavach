@@ -51,6 +51,11 @@ export interface IncidentEvent {
   accessBlocked: boolean;
 }
 export interface Incident {
+  /** Fictional adapter metadata. The original text is kept in report.details. */
+  simulation?: {
+    channel: "sms" | "telegram" | "phone"; deliveryId: string;
+    call?: { interrupted: boolean; seconds: number };
+  };
   /** Optional practice-only follow-up. The originally submitted report is immutable. */
   resident?: {
     grade: number; phone?: string; recording?: boolean; addedPoint?: Point;
