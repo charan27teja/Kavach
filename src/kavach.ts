@@ -6,13 +6,20 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { createLiveGateway, hedged } from "./ai/gateway.ts";
+import { loadCity } from "./city.ts";
 import { operations } from "./operations.ts";
-import { region, reportInput } from "./shared/contracts.ts";
+import { haversineKm } from "./geo.ts";
+import { phoneLine, type PhoneOptions } from "./phone.ts";
+import { voices } from "./phone-lines.ts";
+import { Places, sound } from "./places.ts";
+import { region, reportInput, type ReportInput } from "./shared/contracts.ts";
+import { openLink } from "./tunnel.ts";
 // The page and the server make the same practice scene from the same file, so it is never sent between them.
 // @ts-expect-error Browser code has no type file.
 import { cityOf } from "../public/command-cities.js";
 // @ts-expect-error Browser code has no type file.
-import { shields } from "../public/hazards.js";
+import { kavachs, shields } from "../public/hazards.js";
 // @ts-expect-error Browser code has no type file.
 import { scene } from "../public/practice.js";
 
@@ -94,8 +101,73 @@ export function kavach(options: { file: string; key: string }) {
   return app;
 }
 
+/** Whether two words differ by one letter: another one, one more or one less. */
+function oneSlip(a: string, b: string): boolean {
+  if (a.length < b.length) [a, b] = [b, a];
+  let i = 0;
+  while (i < b.length && a[i] === b[i]) i++;
+  return a !== b && (a.slice(i + 1) === b.slice(i) || a.slice(i + 1) === b.slice(i + 1));
+}
+/** Finds a spoken place in one city. Hyderabad has a full list, the other cities their well-known areas. */
+export function placeFinder(city: string): Pick<PhoneOptions, "find"> & { names: string[] } {
+  if (city === "hyderabad") {
+    const known = new Places(loadCity());
+    return { names: known.names, find(place, area) {
+      // The search forgives one wrong letter. On the phone that can be another real place: "Laad Bazaar" near Charminar
+      // is not the Lal Bazaar 13 km away. So such a name counts only when an area the caller named confirms it.
+      let at = known.find(place, area);
+      if (!at) return null;
+      const parts = area.split(",").map((a) => a.trim()).filter(Boolean), clear = (k: { name: string }, words: string) => sound(k.name) === sound(words);
+      const around = parts.map((a) => ({ a, k: known.find(a) })).find(({ a, k }) => k && clear(k, a))?.k;
+      const fits = around && haversineKm(at, around) <= 5 + (at.radius + around.radius) / 1000, misheard = !clear(at, place) && !parts.some((a) => clear(at!, a)) && oneSlip(sound(at.name), sound(place));
+      if (around && !fits) { if (!misheard) return null; at = { ...around, radius: Math.max(around.radius, 500) }; } // two clear places that do not fit together: the caller is asked again
+      else if (misheard && !around) return null;
+      return { name: at.name, point: { lat: at.lat, lng: at.lng }, radius: at.radius };
+    } };
+  }
+  const hoods = (places[city]?.hoods ?? []) as [string, number, number][], bySound = new Map<string, typeof hoods>();
+  for (const h of hoods) bySound.set(sound(h[0]), [...(bySound.get(sound(h[0])) ?? []), h]);
+  return { names: hoods.map(([name]) => name), find(place, area) {
+    for (const part of [place, ...area.split(",")]) {
+      const same = bySound.get(sound(part)) ?? [];
+      if (same.length === 1) return { name: same[0][0], point: { lat: same[0][1], lng: same[0][2] }, radius: 1000 }; // two places with one name are never guessed between
+    }
+    return null;
+  } };
+}
+
+/** Answers phone calls from Exotel and puts each one on the practice desk. See docs/phone-line.md. */
+function answerCalls(desk: number, keyFile: string) {
+  const gemini = process.env.GEMINI_API_KEY?.trim(), city = cityOf(process.env.PHONE_CITY?.trim() || "hyderabad");
+  if (!gemini) return console.warn("Phone: add GEMINI_API_KEY to .env. The line needs it to listen.");
+  if (!city) return console.warn("Phone: PHONE_CITY is not one of the cities of the control room.");
+  // The address must survive a restart, because it is pasted into Exotel. It comes from a key only this computer holds.
+  const secret = createHmac("sha256", readFileSync(keyFile, "utf8").trim()).update("phone line").digest("hex").slice(0, 48);
+  const speech = voices(new URL("../data/phone-lines", import.meta.url)), port = Number(process.env.PHONE_PORT ?? 3110);
+  if (speech.missing.length) return console.warn("Phone: " + speech.missing.length + " sentences have no recording. Run npm run phone:voice first.");
+  const report = async (r: ReportInput) => {
+    const res = await fetch("http://127.0.0.1:" + desk + "/api/v1/reports", { method: "POST", body: JSON.stringify(r), signal: AbortSignal.timeout(9000),
+      headers: { "content-type": "application/json", "x-session-id": randomBytes(32).toString("hex") } });
+    if (!res.ok) throw Error("The desk answered " + res.status);
+  };
+  const line = phoneLine({ secret, city, usual: kavachs[city.kavach].hazard, ai: hedged(createLiveGateway(24), 5000), voices: speech, ...placeFinder(city.id), report });
+  const ready = (url: string) => console.log("Phone: paste this address into the Voicebot applet in Exotel:\n  " + url.replace(/^http/, "ws").replace(/\/$/, "") + "/exotel/" + secret);
+  line.on("error", () => console.warn("Phone: port " + port + " is in use. Close the other copy, or set PHONE_PORT."));
+  line.listen(port, "127.0.0.1", () => {
+    if (process.env.PHONE_LINK) return ready(process.env.PHONE_LINK.trim());
+    openLink(port, { ready, down: (why) => console.warn("Phone: no public link. " + why) });
+  });
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const port = Number(process.env.PORT ?? 3215);
-  kavach({ file: "var/kavach-exercise.sqlite", key: "var/kavach-exercise.key" })
-    .listen(port, "127.0.0.1", () => console.log("Kavach practice desk: http://127.0.0.1:" + port + "/admin"));
+  const port = Number(process.env.PORT ?? 3215), key = "var/kavach-exercise.key";
+  kavach({ file: "var/kavach-exercise.sqlite", key })
+    .listen(port, "127.0.0.1", (error?: Error) => { // Express also calls this when the port cannot be opened
+      if (error) {
+        console.error((error as NodeJS.ErrnoException).code === "EADDRINUSE" ? "Port " + port + " is in use. Close the other copy of Kavach first, or set PORT." : error.message);
+        process.exit(1);
+      }
+      console.log("Kavach practice desk: http://127.0.0.1:" + port + "/admin");
+      if (process.argv.includes("--phone")) answerCalls(port, key);
+    });
 }
