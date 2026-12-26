@@ -35,7 +35,9 @@ const reply = (...parts: string[]) => '<?xml version="1.0" encoding="UTF-8"?><Re
 
 // Twilio returned no speech at all with a fixed pause length, and heard the same caller with an
 // automatic one. The first choice did best on a real call. After a silence the other one listens.
-const EARS: Record<Lang, [string, string]> = { en: [' speechModel="deepgram_nova-3"', ""], hi: ["", ""], te: ["", ""] };
+// It does not know the city, so it is told the names that people say most. Deepgram takes about a hundred of them.
+const HINTS = "Uppal, Ghatkesar, Yamnampet, Sreenidhi Institute, Kukatpally, Dilsukhnagar, Secunderabad, Ameerpet, Madhapur, Gachibowli, Hitech City, Kondapur, Miyapur, LB Nagar, Malkajgiri, Tolichowki, Mehdipatnam, Charminar, Nampally, Abids, Koti, Begumpet, Banjara Hills, Jubilee Hills, Himayatnagar, Malakpet, Chaderghat, Moosa Nagar, Moosarambagh, Saroornagar, Vanasthalipuram, Hayathnagar, Nagole, Habsiguda, Tarnaka, Amberpet, Kacheguda, Musheerabad, Alwal, Bowenpally, Balanagar, Jeedimetla, Quthbullapur, Kompally, Medchal, Patancheru, Lingampally, Attapur, Rajendranagar, Falaknuma, Chandrayangutta, Santoshnagar, Kapra, ECIL, Nacharam, Boduppal, Peerzadiguda, Pocharam, Narsingi, Shamshabad, waist level, knee level";
+const EARS: Record<Lang, [string, string]> = { en: [' speechModel="deepgram_nova-3" hints="' + HINTS + '"', ""], hi: ["", ""], te: ["", ""] };
 const DEPTHS = ["", "ankle deep", "knee deep", "waist deep", "chest deep"];
 
 // Every call is its own conversation. Neighbours share phones in a flood, so the number is not the person.

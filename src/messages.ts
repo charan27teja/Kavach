@@ -30,7 +30,7 @@ export type MessageOptions = {
   beside?(city: string, point: Point): string;
   readers?: PracticeReaders;
   /** Reads a text when our own model is off. Never used for a text that may be private. */
-  backup?: ((text: string) => Promise<ModelFacts>) | null;
+  backup?: ((text: string, call?: boolean) => Promise<ModelFacts>) | null;
   /** Writes down a voice note or says what a photo shows. Without it an officer has to listen. */
   hear?: ((media: Media) => Promise<Heard>) | null;
   /** An SOS that the Pehara app sent as a text message, and its news in words the app understands. */
@@ -167,13 +167,13 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
 
   // ---------- Reading ----------
   /** `secret`: perhaps a private text, so nobody but our own model may see it. */
-  async function read(text: string, secret = false): Promise<Facts> {
+  async function read(text: string, secret = false, call = false): Promise<Facts> {
     const own = answers(text), full = (f: { about: Facts["about"]; people: number | null; place: string | null; priority: Facts["priority"]; language: string; english: string }): Facts =>
       ({ ...f, people: f.people || null, place: f.place ?? "", hazard: hazardOf(f.english) ?? hazardOf(own), depth: depthOf(f.english + "\n" + own), by: "model" });
     // The quick reader comes first. Gemma answers when it cannot, and alone when a text may be private.
     if (o.backup && !secret) try {
       let late: NodeJS.Timeout | undefined;
-      return full(await Promise.race([o.backup(text.slice(0, 1000)), new Promise<never>((_, no) => { late = setTimeout(() => no(Error("late")), READ_MS); })]).finally(() => clearTimeout(late)));
+      return full(await Promise.race([o.backup(text.slice(0, 1000), call), new Promise<never>((_, no) => { late = setTimeout(() => no(Error("late")), READ_MS); })]).finally(() => clearTimeout(late)));
     } catch (error) { console.warn("Messages: the first reader did not answer. " + (error as Error).message.slice(0, 120)); }
     // An ordinary text without a danger signal is classified on this computer only.
     const model = o.readers?.local, allowed = model && (model.location === "device" ||
@@ -424,7 +424,7 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
       if (n) return void await reply(key, add(open, words, { people: n }), false, false, had);
       if (kind) return void await reply(key, add(open, words, { hazard: kind, priority: (await read(open.report.details + "\n" + words)).priority }), false, false, had);
     }
-    const [alone, whole] = (await Promise.all([early ?? read(words), open ? read(open.report.details + "\n" + words) : null]));
+    const [alone, whole] = (await Promise.all([early ?? read(words, false, m.via === "call"), open ? read(open.report.details + "\n" + words, false, m.via === "call") : null]));
     // "I am at the bridge" on the phone is not a headcount. Only somebody who says that they are alone is one person.
     if (m.via === "call" && !/\b(alone|only me|just me|myself|by myself|one person|1 person|1 people)\b|अकेल|ఒక్క|ఒంటరి/i.test(words + "\n" + (open?.report.details ?? ""))) for (const f of [alone, whole]) if (f?.people === 1) f.people = null;
     if (words.replace(/[^\p{L}]/gu, "").length > 5) set(key, { lang: langOf(alone.language, words) }); // a word or a number says nothing about the language
