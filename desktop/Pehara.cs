@@ -533,50 +533,70 @@ sealed class ControlRoom : Pane
         StringBuilder t = new StringBuilder("update:{\"at\":\"" + at + "\",\"part\":" + part.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + ",\"words\":\"" + Plain(words) + "\"");
         if (files != null) { t.Append(",\"files\":["); for (int i = 0; i < files.Length && i < 600; i++) t.Append(i > 0 ? "," : "").Append('"').Append(Plain(files[i])).Append('"'); t.Append(']'); }
         string all = t.Append('}').ToString();
-        Action send = () => { if (first != null && first.CoreWebView2 != null && at != "coming" && at != "news") first.CoreWebView2.PostWebMessageAsString(all); else Tell(all); };
+        Action send = () => { if (raising && at != "coming" && at != "news") { told.Add(all); if (hears) first.CoreWebView2.PostWebMessageAsString(all); } else Tell(all); };
         if (InvokeRequired) { try { BeginInvoke(send); } catch (InvalidOperationException) { } } else send();
     }
     static string Plain(string s) { StringBuilder b = new StringBuilder(); foreach (char c in s) if (c == '"' || c == '\\') b.Append('\\').Append(c); else if (c >= ' ') b.Append(c); return b.ToString(); }
     TaskCompletionSource<bool> seen; // the page has shown the last step
 
     // ---------- The start screen ----------
+    // It never holds anything up. The desk starts at once, and the flag joins in as soon as Windows can show it. When it
+    // cannot, the plain cover says the same in words.
     WebView2 first; // the flag and the bar in front of the control room, until that is ready
+    bool raising, hears; // the start screen is wanted, and it listens
+    readonly List<string> told = new List<string>(); // the steps so far, for a start screen that comes a little later
+    string last = "";
 
-    /// <summary>Raises the flag. The page comes from the project folder, because no desk answers yet. Without it the plain cover stays.</summary>
+    /// <summary>Raises the flag. The page comes from the project folder, because no desk answers yet.</summary>
     async Task Raise()
     {
         Lower();
         string pages = Program.Folder == null ? "" : Path.Combine(Program.Folder, "public");
         if (!File.Exists(Path.Combine(pages, "pehara", "start.html"))) return;
         WebView2 w = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = Cover.Ground };
-        Controls.Add(w); Controls.SetChildIndex(w, 1); // behind the cover, before the control room
-        await w.EnsureCoreWebView2Async(Engine);
-        CoreWebView2 core = w.CoreWebView2;
-        core.Profile.PreferredColorScheme = CoreWebView2PreferredColorScheme.Light;
-        core.Settings.IsStatusBarEnabled = false; core.Settings.AreDefaultContextMenusEnabled = false;
-        core.SetVirtualHostNameToFolderMapping("pehara.example", pages, CoreWebView2HostResourceAccessKind.Allow);
-        await core.AddScriptToExecuteOnDocumentCreatedAsync(Bar());
-        core.WebMessageReceived += (s, e) => { string what = e.TryGetWebMessageAsString(); if (first != w) return; if (what == "drawn") cover.Hide(); else if (what == "seen") Lower(); };
-        core.ProcessFailed += (s, e) => { if (first == w) BeginInvoke(new Action(Lower)); };
-        w.KeyDown += Keys_;
-        first = w;
-        core.Navigate("https://pehara.example/pehara/start.html");
+        first = w; raising = true; hears = false; told.Clear();
+        try
+        {
+            Controls.Add(w); Controls.SetChildIndex(w, 1); // behind the cover, before the control room
+            await w.EnsureCoreWebView2Async(Engine);
+            if (first != w) return;
+            CoreWebView2 core = w.CoreWebView2;
+            core.Settings.IsStatusBarEnabled = false; core.Settings.AreDefaultContextMenusEnabled = false;
+            core.SetVirtualHostNameToFolderMapping("pehara.example", pages, CoreWebView2HostResourceAccessKind.Allow);
+            await core.AddScriptToExecuteOnDocumentCreatedAsync(Bar());
+            if (first != w) return;
+            core.WebMessageReceived += (s, e) =>
+            {
+                if (first != w) return;
+                string what = e.TryGetWebMessageAsString();
+                if (what == "drawn") { if (!cover.Failed) cover.Hide(); }
+                else if (what == "ready") { hears = true; foreach (string one in told) core.PostWebMessageAsString(one); }
+                else if (what == "seen") Lower();
+            };
+            core.ProcessFailed += (s, e) => { if (first == w) BeginInvoke(new Action(Lower)); };
+            w.KeyDown += Keys_;
+            core.Navigate("https://pehara.example/pehara/start.html");
+        }
+        catch (Exception) { if (first == w) { Lower(); if (busy && !opened && !cover.Failed) cover.Say(last); } } // the start goes on without it
     }
 
     /// <summary>Takes the start screen away, and the control room goes on with its last wave.</summary>
     void Lower()
     {
+        raising = hears = false;
         if (first == null) return;
         WebView2 w = first; first = null;
         Tell("go");
-        Controls.Remove(w); w.Dispose();
+        Controls.Remove(w);
+        try { w.Dispose(); } catch (Exception) { } // its browser may be gone already
         if (Web != null) Web.Focus();
     }
 
+    /// <summary>What is being done now: on the start screen, on the page during an update, or on the plain cover.</summary>
+    void Now(string text, string at, string words = "") { last = text; if (raising || seen != null) Step(at, 0, words); else cover.Say(text); }
+
     static string Bar() { return new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("bar.js"), Encoding.UTF8).ReadToEnd(); }
 
-    /// <summary>What is being done now: on the start screen, on the page during an update, or on the plain cover.</summary>
-    void Now(string text, string at, string words = "") { if (first != null || seen != null) Step(at, 0, words); else cover.Say(text); }
 
     // ---------- Start ----------
     async Task Open(bool fresh = true)
@@ -592,17 +612,17 @@ sealed class ControlRoom : Pane
                 try { Engine = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Program.Home, "web" + Program.Own), how); }
                 catch (WebView2RuntimeNotFoundException) { cover.Fail("A part of Windows is missing.\nInstall \"Microsoft Edge WebView2 Runtime\" from microsoft.com, then try again."); return; }
             }
-            if (!opened) await Raise();
+            if (!opened) { Task flag = Raise(); }
             bool? there = await Desk.Answers();
             if (fresh && there != false)
             {
                 // Opening Pehara takes the newest version, unless a desk is at work that would have to restart for it.
                 Now("Getting the newest version", "look", "github.com, branch " + await Task.Run(() => Updates.Branch()));
-                bool shows = first != null;
+                bool shows = raising;
                 await Task.WhenAny(Task.Run(() =>
                 {
                     bool came = false;
-                    Updates.Ask(5000, (part, words) => { came = true; if (shows) Step("download", part, words); else cover.Far(part, words); });
+                    Updates.Ask(5000, (part, words) => { came = true; if (shows) Step("download", part, words); else if (!opened) cover.Far(part, words); });
                     if (came && shows) Step("download", 1);
                     if (there != null && updates.Look(desk.Ours) == Updates.Kind.Desk) return;
                     string old = Updates.Here(); string[] files = Updates.Files();
@@ -642,9 +662,9 @@ sealed class ControlRoom : Pane
             if (opened) await Fresh();
             else
             {
-                if (first != null) Step("page", 0, Desk.Address.Replace("http://", "") + "/admin");
-                Web.CoreWebView2.Navigate(Desk.Address + "/admin" + (first != null ? "#standing" : ""));
-                Impatient(first);
+                if (raising) Step("page", 0, Desk.Address.Replace("http://", "") + "/admin");
+                Web.CoreWebView2.Navigate(Desk.Address + "/admin" + (raising ? "#standing" : ""));
+                Impatient(first, 30000);
             }
             opened = true; lost = false; failed = 0; waiting = Updates.Kind.None;
         }
@@ -653,7 +673,7 @@ sealed class ControlRoom : Pane
     }
 
     /// <summary>A page that never gets ready must not hide behind the start screen for ever.</summary>
-    async void Impatient(WebView2 shown) { await Task.Delay(30000); if (shown != null && first == shown) Lower(); }
+    async void Impatient(WebView2 shown, int ms) { await Task.Delay(ms); if (shown != null && first == shown) Lower(); }
 
     /// <summary>Loads the same page again, with nothing from the memory of the browser.</summary>
     Task Fresh() { return Web.CoreWebView2.CallDevToolsProtocolMethodAsync("Page.reload", "{\"ignoreCache\":true}"); }
@@ -709,8 +729,8 @@ sealed class ControlRoom : Pane
 
     void Do(string what)
     {
-        if (what == "standing") { if (first != null) Step("open", 1); else Tell("go"); }
-        else if (what.StartsWith("loading:")) { if (first != null) Step("page", 0, what.Substring(8)); }
+        if (what == "standing") { if (raising) { Step("open", 1); Impatient(first, 6000); } else Tell("go"); }
+        else if (what.StartsWith("loading:")) { if (raising) Step("page", 0, what.Substring(8)); }
         else if (what == "drawn") { if (first == null && (!busy || opened)) cover.Hide(); } // the page raises the flag now, nothing may cover it
         else if (what == "close") Close();
         else if (what == "min") WindowState = FormWindowState.Minimized;
@@ -783,6 +803,7 @@ sealed class Cover : Control
     double far = -1, shown; // how much has arrived, below 0 when nobody can say
     bool wrong;
     public event Action Again, Back;
+    public bool Failed { get { return Visible && wrong; } }
 
     public Cover()
     {

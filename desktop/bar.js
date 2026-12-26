@@ -264,7 +264,7 @@
   addEventListener("focusin", (e) => { if (!typed && e.target.closest?.("#top .brand")) e.target.blur(); }, true);
   const add = () => {
     document.documentElement.append(box);
-    if (starting) return begin(null);
+    if (starting) { begin(null); return host.postMessage("ready"); }
     if (covered) {
       // What the page is doing stands on the start screen in front of it.
       document.documentElement.classList.add("covered");
