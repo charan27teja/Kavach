@@ -9,6 +9,7 @@
   "scripts": {
     "command": "node src/command.ts",
     "kavach": "node --env-file-if-exists=.env src/kavach.ts",
+    "connect": "node scripts/connect.mjs",
     "phone": "node --env-file-if-exists=.env src/kavach.ts --phone",
     "phone:voice": "node --env-file-if-exists=.env scripts/phone-voice.ts",
     "exercise": "node src/exercise.ts",

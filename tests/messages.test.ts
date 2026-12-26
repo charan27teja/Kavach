@@ -29,7 +29,7 @@ async function open(t: TestContext, ai: AiGateway | null, options: object = { ad
   const app = operations({ file: ":memory:", reader: ai, random: () => 0, ...options });
   t.after(() => app.locals.close());
   const intake = app.locals.intake as Intake, sent: { to: string; text: string; ask: boolean }[] = [];
-  for (const via of ["telegram", "whatsapp", "sms", "bluesky"] as const) intake.connect(via, async (to, text, ask) => void sent.push({ to, text, ask }));
+  for (const via of ["telegram", "whatsapp", "sms", "bluesky"] as const) intake.connect(via, async (to, text, ask) => void sent.push({ to, text, ask: !!ask }));
   const url = await listen(app), session = randomBytes(24).toString("hex");
   let auth = "", n = 0;
   const admin = async (path: string, body?: unknown, status = 200) => {

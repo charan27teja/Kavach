@@ -16,6 +16,7 @@ import { nextPace, pace } from "./tracks.js";
 import { banner, eta, minutes as mins } from "./ride.js";
 import { staff } from "./water-level.js";
 import { modelReader } from "./command-reader.js";
+import { talks } from "./command-talk.js";
 
 const ground = (hazard, name, steps) => ({ ...original.bhu, hazard, prefix: name, danger: name,
   layers: ["crews", "grounds", "closures"],
@@ -71,6 +72,7 @@ async function request(path, body, again = true) {
 }
 const api = exerciseClient({ request });
 const reads = modelReader({ request, say, changed: () => render() });
+const talk = talks({ request, say, changed: () => render() });
 
 function say(text, bad = false, open) {
   const box = $("toast");
@@ -101,6 +103,7 @@ async function sync() {
     offline = false;
     if (changed) render();
     void reads.sync();
+    void talk.sync();
     news();
   } catch (error) {
     if (n !== sequence) return;
@@ -267,7 +270,7 @@ const pages = {
     const top = h("div", { class: "stack" }), list = lister("notes");
     return { node: h("div", { class: "page" }, top, list.node), update() {
       const all = here().sort((a, b) => b.receivedAt.localeCompare(a.receivedAt)), rows = all.filter((i) => !via || i.report.channel === via), n = (key) => all.filter((i) => i.report.channel === key).length;
-      mount(top, JSON.stringify([via, shield, all.map((i) => i.report.channel), reads.key()]), () => [h("div", { class: "title" }, h("h1", {}, "Messages"), reads.badge()), h("div", { class: "origins", role: "group", "aria-label": "Messages by how they came in" }, Object.entries(sources).map(([key, { label, icon: sign, by }]) =>
+      mount(top, JSON.stringify([via, shield, all.map((i) => i.report.channel), reads.key(), talk.key()]), () => [h("div", { class: "title" }, h("h1", {}, "Messages"), reads.badge()), talk.lines(), talk.waiting(), h("div", { class: "origins", role: "group", "aria-label": "Messages by how they came in" }, Object.entries(sources).map(([key, { label, icon: sign, by }]) =>
         h("button", { type: "button", class: "origin" + (n(key) ? "" : " empty"), title: "Received " + by, "data-k": "via-" + key, "aria-pressed": String(via === key), onclick: () => { via = via === key ? "" : key; render(); } }, h("i", {}, icon(sign, 21)), h("strong", {}, String(n(key))), h("span", {}, label))))]);
       list.fill(rows.map((i) => [i.id, i.status === "delivered", linked(i.id), twins(i).length, reads.of(i.id)?.english]), (_, n) => {
         const i = rows[n], { icon: sign, label: name } = sources[i.report.channel], parent = data.links.find((l) => l.witness === i.id)?.parent;
@@ -339,7 +342,7 @@ const head = () => s("svg", { viewBox: "0 0 24 34", fill: "currentColor" }, s("c
 /** One message, headed by the way it came in. */
 const quote = (i) => h("div", { class: "quote" }, h("i", {}, icon(i.resident?.recording ? "microphone" : sources[i.report.channel].icon, 21)),
   h("div", {}, h("span", { class: "line" }, h("strong", {}, i.resident?.recording ? "Voice report" : sources[i.report.channel].label), h("time", {}, clock(i.receivedAt))),
-    h("q", {}, i.report.details),
+    h("q", {}, talk.first(i.id) ?? i.report.details),
     i.resident?.phone && h("small", {}, "Contact · " + i.resident.phone),
     i.resident?.recording && button("link", "play", "Listen to recording", async (event) => {
       const target = event.currentTarget;
@@ -364,14 +367,14 @@ function casePage(id) {
   node.append(body, foot);
   return { node, update() {
     const i = chosen(), u = data.units.find((x) => x.id === i.unitId), pair = twins(i)[0], { grade, facts: more } = known4(i);
-    const moving = u && open(i) && !there(i) && !!trip.get(i.id), key = JSON.stringify([stamp(i), pair?.id, witnesses(i).length, u?.name, moving, reads.key(i.id)]);
+    const moving = u && open(i) && !there(i) && !!trip.get(i.id), key = JSON.stringify([stamp(i), pair?.id, witnesses(i).length, u?.name, moving, reads.key(i.id), [i, ...witnesses(i)].map((x) => talk.key(x.id))]);
     mount(body, key, () => [heading(i, back, tabs[tab][0]), crowd(i),
       h("ol", { class: "track" }, steps.map(([name, sign], n) => h("li", { class: n < reached[i.status] ? "done" : n === reached[i.status] ? "now" : "" }, h("i", {}, icon(n < reached[i.status] ? "check" : n ? sign ?? kit[kavach.crew].icon : sources[i.report.channel].icon, 16)), name))),
       u && h("div", { class: "row still" }, picture(kit[u.equipment].model), h("span", { class: "about" }, h("strong", {}, short(u)), h("small", {}, i.status === "assigned" ? "Waiting for their answer" : !open(i) ? "Back at base" : there(i) ? "Bringing people out" : i.lastPosition ? "Position updated live" : "Getting ready")), moving ? button("soft follow", "follow", "Follow", () => rideWith(u, i)) : h("span", { class: "tag " + (open(i) ? "busy" : "safe") }, state(i)[1])),
       pair && match(i, pair),
       i.resident?.remindedAt && h("strong", {}, "Still unresolved · reminder at " + clock(i.resident.remindedAt)),
       h("div", { class: "scenecard" }, gauge(shield, grade), h("dl", {}, [[kavach.map.key, grade ? kavach.map.steps[grade - 1] : "Not known"], ...more].map(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]))),
-      h("section", { class: "stack" }, h("h2", {}, "How it reached us", witnesses(i).length ? h("small", {}, witnesses(i).length + 1 + " reports, counted once") : null), [i, ...witnesses(i)].map(quote), reads.card(i)),
+      h("section", { class: "stack" }, h("h2", {}, "How it reached us", witnesses(i).length ? h("small", {}, witnesses(i).length + 1 + " reports, counted once") : null), [i, ...witnesses(i)].map((x) => [quote(x), talk.card(x.id)]), reads.card(i)),
       h("details", { class: "past" }, h("summary", {}, "History", icon("down", 15)), h("ul", {}, i.events.map((e, n) => [happened(i, e, n), e]).filter(([x]) => x).reverse().map(([[text], e]) => h("li", {}, text, ago(e.at)))))]);
     safeBefore = i.rescued;
     mount(foot, key, () => [i.status === "delivered" ? button("go wide", "check", "Review and choose a crew", async () => { if (await act(() => api.update(i, { action: "acknowledge" }))) plan(); })
@@ -894,6 +897,7 @@ $("simulation").onclick = async () => {
     if (!simulation) {
       data = emptyDesk();
       reads.clear();
+      talk.clear();
       token = "";
       known = null;
       landed.clear();

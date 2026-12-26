@@ -1,7 +1,7 @@
 // Every automatic reply, word for word. Gemini never writes to the public: a reply must not
 // promise a rescue that nobody has sent. A native speaker should check the Hindi and Telugu.
 export type Lang = "en" | "hi" | "te";
-export type Line = "hello" | "where" | "closer" | "got" | "many" | "pin" | "exact" | "added" | "person" | "unread" | "outside" | "sent" | "arrived" | "aboard" | "landed" | "closed" | "nocall" | "tips";
+export type Line = "hello" | "where" | "closer" | "got" | "many" | "pin" | "exact" | "added" | "person" | "unread" | "outside" | "sent" | "arrived" | "aboard" | "landed" | "closed" | "nocall" | "tips" | "kind" | "far";
 
 const lines: Record<Line, Record<Lang, string>> = {
   hello: {
@@ -50,6 +50,8 @@ const lines: Record<Line, Record<Lang, string>> = {
     te: "ఇప్పుడు సురక్షితంగా ఉండండి:\n1. అన్నిటికంటే పై అంతస్తుకు వెళ్లండి. తప్పనిసరి అయితేనే మేడ పైకి వెళ్లి, అక్కడి నుంచి సైగ చేయండి.\n2. తడిగా ఉన్నా, నీటిలో నిలబడి ఉన్నా కరెంటు వస్తువులను తాకకండి. అక్కడ పొడిగా ఉంటేనే మెయిన్ స్విచ్ ఆపండి.\n3. నీటిలో నడవకండి, ఈదకండి, వాహనం నడపకండి.\n4. వరద నీరు తగిలిన ఆహారం, నీరు తీసుకోకండి.\n5. ఫోన్ బ్యాటరీ ఆదా చేయండి.",
   },
   nocall: { en: "We could not call you. Text us what happened, where you are and how many people need help.", hi: "हम आपको कॉल नहीं कर पाए। लिखकर बताइए क्या हुआ, आप कहाँ हैं और कितने लोगों को मदद चाहिए।", te: "మీకు కాల్ చేయలేకపోయాము. ఏం జరిగిందో, మీరు ఎక్కడ ఉన్నారో, ఎంత మందికి సహాయం కావాలో మెసేజ్ చేయండి." },
+  kind: { en: "What happened? Flood, fire, earthquake, landslide or cyclone?", hi: "क्या हुआ? बाढ़, आग, भूकंप, भूस्खलन या चक्रवात?", te: "ఏం జరిగింది? వరద, మంటలు, భూకంపం, కొండచరియలు విరిగిపడటం లేదా తుఫాను?" },
+  far: { en: "No Kavach desk covers that place, so we cannot help there.", hi: "उस जगह के लिए कवच का कोई डेस्क नहीं है, इसलिए हम वहाँ मदद नहीं कर सकते।", te: "ఆ ప్రదేశానికి కవచ్ డెస్క్ లేదు, కాబట్టి అక్కడ సహాయం చేయలేము." },
   closed: { en: "The desk closed your report. If you still need help, write to us again.", hi: "कंट्रोल रूम ने आपकी रिपोर्ट बंद कर दी है। अगर अब भी मदद चाहिए तो फिर लिखें।", te: "కంట్రోల్ రూమ్ మీ రిపోర్ట్‌ను ముగించింది. ఇంకా సహాయం కావాలంటే మళ్లీ రాయండి." },
 };
 const real = { en: "If life is in danger, call 112.", hi: "जान को खतरा हो तो 112 पर कॉल करें।", te: "ప్రాణాపాయం ఉంటే 112 కు కాల్ చేయండి." };
@@ -65,9 +67,9 @@ const open: Partial<Record<Line, Record<Lang, string>>> = {
 };
 open.closer = open.got;
 
-export function say(line: Line, lang: Lang, facts: { place?: string; crew?: string; demo?: boolean; then?: Line; open?: boolean }): string | null {
+export function say(line: Line, lang: Lang, facts: { place?: string; crew?: string; demo?: boolean; then?: Line; open?: boolean; bare?: boolean }): string | null { // bare: the practice line was already said in this talk
   if (facts.open && !["where", "closer", "got", "person"].includes(line)) return null;
   if (line === "tips") return lines.tips[lang]; // the message before it already says to call 112
   const text = ((facts.open && open[line]) || lines[line])[lang].replace("{place}", facts.place || "…").replace("{crew}", facts.crew || "…");
-  return [text, facts.then && !facts.open && lines[facts.then][lang], (facts.demo ? demo : real)[lang]].filter(Boolean).join(facts.open ? " " : "\n\n");
+  return [text, facts.then && !facts.open && lines[facts.then][lang], !facts.bare && (facts.demo ? demo : real)[lang]].filter(Boolean).join(facts.open ? " " : "\n\n");
 }
