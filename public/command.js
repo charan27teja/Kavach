@@ -31,6 +31,7 @@ import { nextPace, pace } from "./tracks.js";
 import { banner, eta, minutes as mins } from "./ride.js";
 import { staff } from "./water-level.js";
 import { modelReader } from "./command-reader.js";
+import { doors, story } from "./home.js";
 import { talks } from "./command-talk.js";
 
 const ground = (hazard, name, steps) => ({ ...original.bhu, hazard, prefix: name, danger: name,
@@ -376,6 +377,15 @@ const event = ({ i, e, what: [text, sign] }) => h("button", { type: "button", cl
 /** The English of a message in another language, once our model has read it. */
 const translated = (i) => { const r = reads.of(i.id); return r && !/^english$/i.test(r.language) ? h("small", { class: "english" }, r.english) : null; };
 
+/** The state of the city in a sentence or two. */
+function summary(active) {
+  const all = crews(), free = all.filter((u) => !task(u) && !u.paused && !u.onLoan).length, ready = free + " of " + all.length + " crews free";
+  if (!active.length) return "No open reports in " + city.name + ". " + ready + ".";
+  const oldest = active.filter((i) => !i.unitId).map((i) => i.receivedAt).sort()[0], families = kin.behind();
+  return active.length + (active.length === 1 ? " open report" : " open reports") + (families ? ", about " + families + " families" : "") + ". " + ready + "." + (oldest ? " The longest wait without a crew is " + waited(minutes(oldest)) + "." : "");
+}
+const waited = (m) => m < 1 ? "under a minute" : m < 60 ? m + " min" : m < 1440 ? Math.floor(m / 60) + " h " + (m % 60) + " min" : Math.floor(m / 1440) + " d";
+
 // ---------- Pages ----------
 const pages = {
   dashboard() {
@@ -386,10 +396,11 @@ const pages = {
     return { node:h("div"), update() {} };
   },
   analysis() {
-    const flow = crowdBar(), urgent = h("section"), came = h("section"), ages = ageChart(), now = live(),
+    const flow = crowdBar(), urgent = h("section"), came = h("section"), ages = ageChart(), now = live(), course = story(), gist = h("p", { class: "gist" }),
       checks = h("section", { class:"checks" }), latest = lister("events"), feeds = monitor.readings(), ahead = outlookSection();
-    const node = h("div", {class:"page dash analysis-page"}, h("h1", {}, "Response analysis"),
-      h("div", {class:"analysis-grid"}, ages.node, flow.node, urgent, came),
+    flow.node.querySelector(".hero").after(gist);
+    const node = h("div", {class:"page dash analysis-page"},
+      flow.node, course.node, h("div", {class:"analysis-grid"}, urgent, came, ages.node),
       now.node, h("div", { class:"row-of two" }, checks, h("section", {},
         h("div", {class:"title"}, h("h2", {}, "Latest activity"), button("link", null, "All activity", ()=>navigate("activity"))), latest.node)),
       ahead.node, feeds.node);
@@ -400,6 +411,9 @@ const pages = {
       ages.update(active);
       const news = events().slice(0,4);
       flow.update(cases(), open, fleetIcon());
+      node.classList.toggle("calm-day", !active.length);
+      gist.textContent = summary(active);
+      course.update(cases());
       mount(urgent, "u" + sign() + kin.key(), () => [h("h2", {}, active.length + (active.length === 1 ? " open report" : " open reports"), kin.behind() && h("small", {}, "about " + kin.behind() + " families")), tiles((key) => show({ level: key }))]);
       mount(came, "o" + sign(), () => [h("h2", {}, "How they reached us"), origins((key) => show({ via: key }), active)]);
       mount(checks, "c" + sign(), reportChecks);
@@ -638,27 +652,63 @@ function inspect(id) {
   const i = chosen(), u = open(i) && data.units.find((x) => x.id === i.unitId), goal = point(i), at = u && (i.lastPosition?.point ?? u.point);
   safeBefore = i.rescued;
   setWide(false);
-  if (tab === "monitoring") tab = "dashboard";
-  render();
-  page.node.querySelector("h1")?.focus({ preventScroll: true });
-  if (goal && at && metres(at, goal) > 150) map?.fit([at, goal]); else if (goal) map?.focus(goal, 16.4);
+  const look = () => {
+    page.node.querySelector("h1")?.focus({ preventScroll: true });
+    if (goal && at && metres(at, goal) > 150) map?.fit([at, goal]); else if (goal) map?.focus(goal, 16.4);
+  };
+  if (area(tab) !== "operations") pass(area(tab), "operations", () => { tab = "dashboard"; fold(false, false); render(); }, look);
+  else { fold(false); render(); look(); }
 }
 function back() { const id = selected; selected = ""; sending = null; aim(false); render(); document.querySelector(`[data-id="${id}"]`)?.focus({ preventScroll: true }); }
-function show(next) { selected = ""; sending = null; tab = "emergencies"; scope = next.scope ?? "open"; level = next.level ?? ""; ring = next.ring ?? ""; via = next.via ?? ""; term = ""; render(); }
-function visit(p) { if (tab === "analysis") navigate("dashboard"); setWide(false); map?.focus(p.point, 16.6); }
+function show(next) { const from = area(tab); selected = ""; sending = null; fold(false, false); scope = next.scope ?? "open"; level = next.level ?? ""; ring = next.ring ?? ""; via = next.via ?? ""; term = ""; pass(from, "operations", () => { tab = "emergencies"; render(); }); }
+function visit(p) { const look = () => map?.focus(p.point, 16.6); if (tab === "analysis") return navigate("dashboard", look); setWide(false); look(); }
 
-function navigate(next) {
+/** `then` runs once the new screen stands. Without it the map shows all reports and crews. */
+function navigate(next, then) {
   if (!city || switching || busy || !Object.hasOwn(tabs,next)) return;
   if (riding) leave();
+  const from = area(tab);
   if (tab !== next) { level = ring = via = term = ""; scope = "open"; }
   highlightRow();
-  tab = next;
   selected = "";
   sending = null;
   aim(false);
-  setWide(false);
-  render();
-  requestAnimationFrame(tidy);
+  pass(from, area(next), () => { tab = next; setWide(false); if (area(next) === "operations") fold(false, false); render(); }, then);
+}
+const area = (name) => name === "analysis" || name === "monitoring" ? name : "operations";
+/** Lets the live map grow out of its card on the first screen, and shrink back into it. */
+function pass(from, to, change, then) {
+  const land = () => { change(); map?.fitBox?.(); };
+  const settled = () => { tidy(); if (then) then(); else if (from !== to && to !== "monitoring") frame(); };
+  if (from === to || calm.matches || document.hidden || !document.startViewTransition) { land(); requestAnimationFrame(settled); return; }
+  document.documentElement.dataset.pass = from + "-" + to;
+  const move = document.startViewTransition(land);
+  move.ready.then(settled, settled);
+  move.finished.finally(() => { delete document.documentElement.dataset.pass; });
+}
+// ---------- The list beside the map ----------
+const foldButton = h("button", { type: "button", id: "fold", onclick: () => fold(!document.body.classList.contains("folded")) });
+/** Closes the list to give the map its room, or opens it again. The map keeps showing the same place. */
+function fold(shut, moving = true) {
+  const body = document.body, was = body.classList.contains("folded"), panel = $("panel"), atlas = $("atlas");
+  foldButton.replaceChildren(glyph("arrow", 18), h("span", {}, shut ? "Open the list" : "Close the list"));
+  foldButton.setAttribute("aria-expanded", String(!shut));
+  foldButton.setAttribute("aria-controls", "panel");
+  foldButton.title = shut ? "Open the list" : "Close the list";
+  if (was === shut) return;
+  const before = atlas.offsetLeft, records = panel.offsetWidth;
+  body.classList.toggle("folded", shut);
+  const shift = atlas.offsetLeft - before;
+  map?.fitBox?.(shift / 2);
+  if (!moving || calm.matches || !panel.animate) return tidy();
+  const run = { duration: 380, easing: ease };
+  if (shut) {
+    const ghost = panel.animate([{ transform: "none", opacity: 1 }, { transform: `translateX(${-records - 20}px)`, opacity: 0.4 }], run);
+    body.classList.add("folding");
+    ghost.finished.finally(() => body.classList.remove("folding"));
+    atlas.animate([{ clipPath: `inset(0 0 0 ${-shift}px round 24px)` }, { clipPath: "inset(0 0 0 0 round 24px)" }], run);
+  } else panel.animate([{ transform: `translateX(${-records - 20}px)`, opacity: 0.4 }, { transform: "none", opacity: 1 }], run);
+  setTimeout(tidy, 400);
 }
 // Only existing desk controls and authorized records are reachable. No input becomes a URL.
 function shortcuts() {
@@ -667,8 +717,7 @@ function shortcuts() {
     items.push({group,label,caption,icon,aliases,type:"shortcut",run});
   }
   const mapAction = fn => () => {
-    if (["analysis","monitoring"].includes(tab)) navigate("dashboard");
-    fn();
+    if (area(tab) !== "operations") navigate("dashboard", fn); else fn();
   };
   const menu = node => {
     node.open = true;
@@ -740,7 +789,7 @@ function execute({type,value,run}) {
     return;
   }
   if (!map) return say("Map unavailable.", true);
-  if (tab === "analysis" || tab === "monitoring") navigate("dashboard");
+  if (area(tab) !== "operations") return navigate("dashboard", () => execute({ type, value, run }));
   if (type === "go") map.focus(value, 17);
   if (type === "fit") fitReports();
   if (type === "map") {
@@ -799,6 +848,8 @@ function render() {
   showMode();
   document.title = (unseen ? "(" + unseen + " new) " : "") + pehara.danger + " · " + city.name + " | Pehara";
   $("link").hidden = !offline;
+  entrance.update({ rows: rankedQueue().all, feeds: monitor.feeds, crews: crews(), free: (u) => !task(u) && !u.paused && !u.onLoan, tests: profiles.filter((p) => testing(p.key)), offline });
+  if (tab === "monitoring") future.update(monitor.feeds, city.name);
   watches.update(city, shield, monitor.feeds,
     Object.fromEntries(Object.entries(peharas).map(([k, v]) => [k, counts[v.hazard]])));
   draw();
@@ -859,7 +910,7 @@ function updateRiver(focus = false) {
 }
 function draw() {
   if (!data || !city) return;
-  if (tab === "analysis") page?.live?.({ ride: (u,i) => { navigate('fleet'); rideWith(u,i); }, shield, pehara, crews: crews().map((u) => ({ u, name: short(u), ride: kit[u.equipment].model, job: task(u) })), cases: cases().filter(open), grade: (i) => known4(i).grade, places: allPlaces(), trip: trip.get, there, lost: isLost, place, inspect, visit });
+  if (tab === "analysis") page?.live?.({ ride: (u,i) => navigate('fleet', () => rideWith(u,i)), shield, pehara, crews: crews().map((u) => ({ u, name: short(u), ride: kit[u.equipment].model, job: task(u) })), cases: cases().filter(open), grade: (i) => known4(i).grade, places: allPlaces(), trip: trip.get, there, lost: isLost, place, inspect, visit });
   if (!map || switching) return;
   const map3d = !!$("map").dataset.fleet;
   updateRiver();
@@ -1031,13 +1082,15 @@ function frame() {
 }
 function fitReports() {
   if (!map || !data) return;
-  map.pad({ top: 66, bottom: 66 }); // markers stand up from their point, names hang below it
+  // Markers stand up from their point, names hang below it. In the card on the first screen its title and its list cover the edges.
+  const small = tab === "analysis", top = small ? 92 : 66, bottom = small ? 152 : 66;
+  map.pad({ top, bottom });
   const spots = [...cases().filter(open).map(point), ...crews().map((u) => task(u)?.lastPosition?.point ?? u.point)].filter(Boolean);
   if (spots.length < 2) return map.home();
   // As close as the reports and crews allow, with room for their signs and names.
   const span = (key) => { const l = spots.map((p) => p[key]), a = Math.min(...l), b = Math.max(...l); return [(a + b) / 2, Math.max(0.004, b - a)]; };
   const [lat, tall] = span("lat"), [lng, wide] = span("lng"), box = $("map"), scale = (pixels, degrees) => Math.log2((Math.max(90, pixels) * 360) / (512 * degrees));
-  const zoom = Math.min(15, scale(box.clientWidth - 200, wide), scale((box.clientHeight - 62 - 66 - 76) * Math.cos((lat * Math.PI) / 180), tall));
+  const zoom = Math.min(15, scale(box.clientWidth - (small ? 90 : 200), wide), scale((box.clientHeight - top - bottom - (small ? 30 : 72)) * Math.cos((lat * Math.PI) / 180), tall));
   if (Number.isFinite(zoom)) map.focus({ lat, lng }, zoom); else map.fit(spots);
 }
 function overlays() {
@@ -1227,7 +1280,7 @@ function enter(id, key) {
   $("directory").replaceChildren();
   $("workspace").textContent = localMaps ? "Feeds off" : "";
 
-  selected = ""; sending = null; tab = "dashboard"; scope = "open"; level = ring = via = only = term = ""; page = null; depth = 0; drawn = heat = "";
+  selected = ""; sending = null; tab = moved ? "analysis" : "dashboard"; scope = "open"; level = ring = via = only = term = ""; page = null; depth = 0; drawn = heat = "";
   networkCase = "";
   filters.scope = "open"; filters.query = "";
   on = new Set(pehara.layers.filter(key => ["crews","closures","quakes"].includes(key)));
@@ -1263,7 +1316,7 @@ function choose() {
 // ---------- Start ----------
 document.body.prepend(pigments());
 document.querySelector("link[rel=icon]").href = "/pehara/icon.svg";
-$("top").prepend(h("button", {type:"button", class:"brand", "aria-label":"Pehara · Return to queue", onclick:()=>navigate("dashboard")},
+$("top").prepend(h("button", {type:"button", class:"brand", "aria-label":"Pehara · Home", onclick:()=>navigate("analysis")},
   h("img", {src:"/pehara/wordmark.svg", alt:"Pehara",width:129,height:36})));
 const available = ()=>!!city && !busy && !switching && !sending?.picking && !riding;
 const shell = operatorShell({
@@ -1272,8 +1325,11 @@ const shell = operatorShell({
   reports:()=>inCity.filter(i=>!linked(i.id)).sort(byNeed).map(i=>({id:i.id,place:place(i),key:keyOf(i)})),
   openReport,
 });
+const entrance = doors({ go: navigate, place, waiting, status: (i) => state(i)[1] }), future = outlookSection();
+$("desk").append(entrance.operations, entrance.monitoring, foldButton);
+fold(false, false);
 const inbox = arrivalsPanel({open:openReport, place, waiting, keyOf, simulated:isMadeUp, ago, available});
-const watches = watchPanel({
+const watches = watchPanel({ after: future.node,
   request, say, meters, setMeter, localMaps, acknowledged:render, endTests: goLive, moving(value, key) {
     showMode(value > 0);
     if (key !== "jal" || !city) return;
@@ -1287,7 +1343,7 @@ const watches = watchPanel({
     navigate("monitoring");
     return true;
   },
-  locate: point => { if (tab === "monitoring" && shield === "all") navigate("dashboard"); map?.focus(point, 15); },
+  locate: point => { const look = () => map?.focus(point, 15); if (tab === "monitoring" && shield === "all") navigate("dashboard", look); else look(); },
   reports: async (key) => { if (key !== shield && !(await selectDesk(city.id, key))) return; selected = ""; sending = null; aim(false); setWide(false);
     level = ring = via = term = ""; scope = "open"; tab = "emergencies"; render(); },
 });
@@ -1328,9 +1384,11 @@ document.addEventListener("keydown", (e) => {
 const params = new URLSearchParams(location.search);
 const saved = cityOf(params.get("city")) || cityOf(sessionStorage.peharaCity) || cityOf("hyderabad");
 const first = carded.includes(params.get("hazard")) ? params.get("hazard") : "all";
-async function connect() {
+async function connect(step) {
   const file = (name) => fetch("/pehara/" + name, { signal: AbortSignal.timeout(12000) }).then((r) => r.json());
+  step("Drawing " + saved.name + "…");
   [places, written] = await Promise.all([file("places.json"), file("practice.json").then((f) => f.cities), openMap()]);
+  step("Fetching reports and crews…");
   await selectDesk(saved.id, first);
 }
 

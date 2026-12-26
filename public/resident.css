@@ -126,3 +126,121 @@
   body:not(.wide,.picking) #mapTools button {margin:0;height:32px}
   body:not(.wide,.picking) #mapTools button::before {display:none}
 }
+
+/* ---------- The Pehara look: sea glass, paper and soft raised controls, as on the desk ----------
+   The large blue button for speaking and the red one for rescue keep their colours. */
+body[data-role=resident] {
+  --navy:#0c213d;--ink:#102c44;--muted:#496574;--line:#d5e5e4;--paper:#f6fcfa;--action:#006962;
+  --raise:inset 1px 2px 2px #fff,inset -1px -3px 5px #accbc940,0 3px 6px #406d781f,0 1px 1px #52778229;
+  --pressed:inset 1px 2px 4px #2b635632,inset -1px -2px 3px #fff;
+  --lift:0 10px 27px #133f5033,0 2px 5px #10385426,inset 0 2px 3px #fff;
+  --ocean:linear-gradient(135deg,#138b85,#006c72);--tool-radius:15px;
+  background:#e3efee;color:var(--ink);
+}
+body[data-role=resident] #top {height:74px;padding:0 22px;gap:14px;border:0;background:none;zoom:1}
+#top .wordmark {display:block;flex:none;width:128px;height:auto}
+#top #switch {margin:0;padding:0}
+#top #switch>summary {display:flex;align-items:center;gap:9px;min-height:42px;padding:0 13px;border-radius:15px;font-size:15px;font-weight:650;letter-spacing:-.012em;color:#183e52;background:var(--paper);box-shadow:var(--raise);cursor:pointer;list-style:none}
+#top #switch>summary .i:first-child {color:var(--hue)}
+#top #switch>summary:hover {background:#fff;color:#005b5a}
+#top #switch>.drop {top:calc(100% + 9px);border:0;border-radius:20px;padding:9px;background:var(--paper);box-shadow:var(--lift)}
+#top #switch>.drop button {border-radius:14px}
+#top #switch>.drop button:hover {background:#e0f1ee}
+#top #switch>.drop button[aria-current=true] {background:#d9f1ec}
+body[data-role=resident] #top #workspace {padding:0;border:0;background:none;color:var(--muted);font-size:14px;font-weight:560}
+#top .end>a {display:flex;align-items:center;gap:8px;min-height:42px;padding:0 15px;border-radius:15px;font-size:15px;font-weight:640;white-space:nowrap;background:var(--paper);box-shadow:var(--raise);color:#183e52}
+#top .end>a:hover {background:#fff;color:#005b5a}
+#top .end>a.emergency {color:#a82f17;background:#fff4ef}
+#top .end>a.emergency:hover {background:#ffe7dd;color:#8f2410}
+body[data-role=resident] #stage {background:none}
+body[data-role=resident] #desk {inset:0 14px 14px;gap:14px;grid-template-columns:clamp(362px,28vw,430px) minmax(0,1fr)}
+body[data-role=resident] #panel {border:1px solid #ffffffc9;border-radius:24px;background:var(--paper);box-shadow:var(--raise);zoom:1}
+body[data-role=resident] #atlas {border:3px solid #fbfffd;border-radius:24px;overflow:hidden;box-shadow:0 4px 10px #47717b24}
+body[data-role=resident].wide #atlas {grid-area:1/1/-1/-1;z-index:2}
+#resident {gap:15px}
+#resident .scene {margin-bottom:5px;border-radius:23px 23px 0 0}
+#connection:not([hidden])+.scene {margin:0 0 5px;border-radius:19px}
+#resident .scene::after {content:"";position:absolute;inset:auto 0 0;height:34px;background:linear-gradient(#f6fcfa00,var(--paper));pointer-events:none}
+#resident h1 {color:var(--navy);font-weight:730}
+#connection {border-radius:14px;padding:10px 14px}
+#location {padding:15px;border:0;border-radius:19px;background:#e8f2f0;box-shadow:var(--pressed);gap:13px}
+.where .i {color:var(--action)}
+#location #nearby {padding:0 3px}
+#resident .soft {min-height:46px;border-radius:14px;color:#0b4a50;background:var(--paper);box-shadow:var(--raise)}
+#resident .soft:hover {background:#fff;color:#005b5a}
+#resident .soft .i {color:var(--action)}
+#resident :is(.link,.back) {color:var(--action);font-weight:650}
+#resident .speak {min-height:82px;border-radius:21px;box-shadow:inset 0 2px 3px #9ccbff66,inset 0 -4px 7px #06357a59,0 8px 18px #1059b63d}
+#resident .rescue-button {min-height:58px;border-radius:18px;box-shadow:inset 0 2px 3px #ffc0a45c,inset 0 -4px 6px #7d210461,0 5px 12px #a5371333}
+#resident .report-button {min-height:54px;border-radius:18px;background:#fff;color:var(--ink);box-shadow:var(--raise),0 0 0 1px #d3e2e0}
+#resident .report-button:hover {background:#f0f9f7}
+#resident .go {min-height:54px;border-radius:18px;background:var(--ocean);box-shadow:inset 1px 2px 2px #8ff9d963,inset -1px -3px 5px #04463f66,0 4px 9px #005a5730}
+#resident .disclaimer {align-items:center;font-size:14px;font-weight:560;color:#4d4038}
+#resident .disclaimer .i {color:#b5401f;margin:0}
+.report-form label {font-size:14.5px;color:var(--navy)}
+.report-form :is(input:not([type=checkbox],[type=radio]),select,textarea) {min-height:50px;padding:11px 14px;border:1px solid #9dbab8;border-radius:14px;background:#fff;box-shadow:inset 1px 2px 3px #2b63561f}
+.report-form :is(input,select,textarea):focus-visible {outline:3px solid #15807a;outline-offset:1px}
+.tick input {accent-color:var(--action)}
+#receipts article {padding:18px;border:0;border-radius:19px;background:#fff;box-shadow:var(--raise)}
+#receipts h2 {font-size:18px;letter-spacing:-.02em;color:var(--navy)}
+.receipt-info .i,.progress {color:var(--action)}
+.journey {position:relative}
+.journey li {font-size:12px}
+.journey i {width:20px;height:20px;background:#d5e5e4;box-shadow:var(--pressed)}
+.journey .reached i {background:var(--ocean);box-shadow:none}
+/* Map controls, the same as on the desk. */
+body[data-role=resident] #atlas :is(#region,#layers,.urban-menu,.map-north,.credits,#legend>span,#picking) {border:0;border-radius:15px;background:#f8fcfb;color:#15364b;box-shadow:inset 1px 2px 2px #fff,inset -2px -3px 4px #b9ccce65,0 4px 10px #17465c30,0 1px 2px #0b354139}
+body[data-role=resident] #atlas :is(#region,#layers,.urban-menu)>summary {border-radius:15px;font-weight:640}
+body[data-role=resident] #atlas :is(#region,#layers,.urban-menu)>summary:hover {background:#dff3ed;color:#064e51}
+body[data-role=resident] #atlas :is(#region,#layers,.urban-menu)[open]>summary {background:#def4ef;color:#064e51;border-radius:15px 15px 0 0}
+body[data-role=resident] #atlas :is(#region,#layers,.urban-menu) summary .i:first-child {color:var(--action)}
+body[data-role=resident] #atlas :is(#mapTools,.map-depth) {border:0;border-radius:15px;color:#f5fffd;background:linear-gradient(145deg,#007b71,#005b61 65%,#064961);box-shadow:inset 1px 2px 3px #a4fff55c,inset -2px -3px 5px #012f4459,0 3px 10px #002b4140,0 0 0 1px #eefffb94}
+body[data-role=resident] #atlas #mapTools button {border-radius:11px;color:inherit;background:none}
+body[data-role=resident] #atlas :is(#mapTools,.map-depth) .i,body[data-role=resident] #atlas #mapTools button:last-child .i {color:inherit}
+body[data-role=resident] #atlas #mapTools button:is(:first-child,:last-child)::before {background:#bdfff548}
+body[data-role=resident] #atlas #mapTools button:enabled:hover,body[data-role=resident] #atlas .map-depth:hover {background-color:#003c485c;color:#fff}
+body[data-role=resident] #atlas #layers .drop button {border-radius:11px}
+body[data-role=resident] #atlas #layers .drop button[aria-pressed=true] {color:#034d52;background:#e0f4ee}
+body[data-role=resident] #atlas #layers .drop button[aria-pressed=true]>i {background:#006b65}
+body[data-role=resident] #toast {border-radius:16px;box-shadow:var(--lift);background:#153d50}
+body[data-role=resident] #toast.bad {background:#9e2839}
+body[data-role=resident] :is(button,a,summary):focus-visible {outline:3px solid #107c99;outline-offset:2px}
+@media (prefers-reduced-motion:no-preference) {
+  #resident>* {animation:come-up .5s cubic-bezier(.22,1,.36,1) backwards}
+  #resident>:nth-child(3) {animation-delay:.04s} #resident>:nth-child(4) {animation-delay:.08s} #resident>:nth-child(5) {animation-delay:.12s} #resident>:nth-child(n+6) {animation-delay:.16s}
+  #resident .scene {animation:none}
+  .scene canvas,.scene img {animation:afloat 5.5s ease-in-out infinite alternate}
+  @keyframes come-up {from{opacity:0;transform:translateY(14px)}}
+  @keyframes afloat {from{translate:0 -3px;rotate:-.8deg}to{translate:0 4px;rotate:.9deg}}
+}
+@media (max-width:820px) {
+  body[data-role=resident] #top {height:62px;padding:0 12px;gap:9px}
+  #top .wordmark {width:100px}
+  #top #switch>summary {min-height:40px;padding:0 11px;font-size:14px;gap:7px}
+  body[data-role=resident] #top #workspace {display:none}
+  #top .end>a {min-height:40px;padding:0 11px;font-size:14px;border-radius:13px}
+  body[data-role=resident] #desk {inset:0;gap:0;grid-template-columns:minmax(0,1fr)}
+  body[data-role=resident] #desk:not(:has(.report-form)) {grid-template-rows:minmax(180px,41%) minmax(0,1fr)}
+  body[data-role=resident] #atlas {margin:0 8px;border-radius:22px}
+  body[data-role=resident] #panel {margin-top:-20px;border-radius:26px 26px 0 0;box-shadow:0 -6px 22px #17465c2b,inset 0 2px 2px #fff;z-index:3}
+  body[data-role=resident]:not(.wide,.picking) #mapTools {bottom:32px}
+  body[data-role=resident].wide #panel {visibility:hidden}
+  #resident {padding-top:22px;gap:12px}
+  #resident .speak {min-height:74px}
+}
+@media (max-width:430px) {
+  #top .wordmark {width:86px}
+  #top #switch>summary .i:first-child {display:none}
+  #top .end>a .i {display:none}
+}
+/* Inside the Android app: ?app=1 */
+html.app body[data-role=resident] #top {display:none}
+html.app body[data-role=resident] #desk {display:flex;flex-direction:column;inset:0;gap:0;overflow-y:auto;overscroll-behavior:contain}
+html.app body[data-role=resident] #panel {order:1;flex:none;margin:0;overflow:visible;border:0;border-radius:0;background:none;box-shadow:none}
+html.app body[data-role=resident] #atlas {order:2;flex:none;height:min(420px,58dvh);margin:0 12px 14px;border-radius:22px}
+html.app #resident {min-height:0;padding-top:16px}
+html.app #resident #connection {order:-3}
+html.app #resident :is(.speak,.resident-actions) {order:-2}
+html.app #resident :is(.scene,.disclaimer .i) {display:none}
+html.app body[data-role=resident]:is(.picking,.wide) #panel {display:none}
+html.app body[data-role=resident]:is(.picking,.wide) #atlas {flex:1;height:auto;margin:0;border-radius:0}

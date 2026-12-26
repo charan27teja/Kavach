@@ -1,5 +1,5 @@
 import { h } from "./dom.js";
-import { brand, face, icon, picture, wear } from "./command-art.js";
+import { face, icon, picture } from "./command-art.js";
 import { cityOf, cities } from "./command-cities.js";
 import { peharas, shields as allShields, shieldFor } from "./hazards.js";
 import { vessel } from "./vessel.js";
@@ -25,6 +25,8 @@ const urgency = [["critical", "Critical · immediate danger"], ["urgent", "High 
 const state = { delivered: "Received by the desk", acknowledged: "Reviewed by the desk", assigned: "Crew assigned",
   accepted: "Crew accepted", in_progress: "Rescue in progress", rescued: "Rescue complete" };
 const query = new URLSearchParams(location.search);
+// Inside the Android app the page has no header of its own, and the large buttons come first.
+document.documentElement.classList.toggle("app", query.get("app") === "1");
 let key = [query.get("pehara"), query.get("kavach") /* old name, in saved links and in the first app */, localStorage.residentShield].find(k => shields.includes(k)) || "jal";
 let city = cityOf(query.get("city")) || cityOf(localStorage.residentCity) || cityOf("hyderabad");
 let point = null, accuracy, nearbyText = "", page, clip, controller, sending = false, locating = false, locationTicket = 0;
@@ -41,15 +43,13 @@ const atlas = residentMap({ notify, changeCity, onPin: setPoint, nearby: message
   nearbyText = message;
   if ($("nearby")) $("nearby").textContent = message;
 } });
-const logo = brand(key);
 document.querySelector(".emergency")?.prepend(icon("call", 18));
 document.querySelector(".end .plain")?.prepend(icon("shield", 19));
 function header() {
   document.body.dataset.pehara = key;
   document.title = peharas[key].prefix + "Pehara · " + words[key][0];
   document.querySelector("link[rel=icon]").href = face(key);
-  wear(logo, key);
-  $("switch").replaceChildren(h("summary", { "aria-label": peharas[key].prefix + "Pehara, change disaster" }, logo, icon("down", 17)),
+  $("switch").replaceChildren(h("summary", { "aria-label": peharas[key].prefix + "Pehara, change disaster" }, icon(peharas[key].map.icon, 21), h("span", {}, peharas[key].prefix + "Pehara"), icon("down", 17)),
     h("div", { class: "drop shields" }, shields.map(k => h("button", { type: "button", "data-pehara": k,
       "aria-current": String(k === key), onclick: () => {
         $("switch").open = false;
@@ -257,7 +257,7 @@ function status() {
   connection.hidden = !attention && page !== "mine";
   connection.classList.toggle("attention", attention);
   connection.textContent = [
-    offline ? "Desk offline. Live updates unavailable." : deskStatus,
+    offline ? "Desk offline. Live updates unavailable." : deskStatus.replace(/\w$/, "$&."),
     storageError ? "Cannot read saved reports." : offlineKit,
     outbox.length && (outbox.length + " unconfirmed on this device."),
     failed && (failed + " need review in My reports."),

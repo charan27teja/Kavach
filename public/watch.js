@@ -16,7 +16,7 @@ function title(t) {
   return el("watch-name", hazardSign(t.key),
     h("strong",{}, t.name), t.level && h("span",{class:"level " + t.level}, t.level));
 }
-export function watchPanel({ request, say, switchTo, locate, reports, meters, setMeter, endTests, localMaps = false, acknowledged, moving = () => {} }) {
+export function watchPanel({ after = "", request, say, switchTo, locate, reports, meters, setMeter, endTests, localMaps = false, acknowledged, moving = () => {} }) {
   const root = document.getElementById("watch");
   const end = document.getElementById("liveButton");
   end.remove();
@@ -215,7 +215,7 @@ export function watchPanel({ request, say, switchTo, locate, reports, meters, se
     else root.replaceChildren(el("watch-head",h("h2",{},"Monitoring"),h("span",{class:fresh?"pulse":"paused"},
       localMaps ? "External feeds disabled" : fresh?"Feeds current":currentFeeds.jal.feed.status==="loading"?"Connecting":"Check feeds")),
       ...profiles.map((p,i)=>card(p,currentFeeds[p.key],readings[i],currentCounts[p.key])),
-      el("watch-foot","Test reports stay only while a test is past its limit. Nothing is sent outside."));
+      after, el("watch-foot","Test reports stay only while a test is past its limit. Nothing is sent outside."));
     (root.querySelector(".strip-test") ?? root).append(end);
     if (shape !== active) {
       root.scrollTop = 0;

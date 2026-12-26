@@ -167,7 +167,7 @@ function consoleDialog(context) {
 export function operatorShell(context) {
   const { navigate, execute, map } = context;
   const nav = h("nav",{class:"workspaces","aria-label":"Workspace"},
-    ...[["dashboard","Operations"],["monitoring","Monitoring"],["analysis","Analysis"]].map(([page,label]) =>
+    ...[["analysis","Analysis"],["dashboard","Operations"],["monitoring","Monitoring"]].map(([page,label]) =>
       action({"data-page":page, onclick:()=>navigate(page)},glyph(page,18),label)));
   const toolbar = h("div", { class:"map-switch", role:"group", "aria-label":"Map view", hidden:true },
     Object.entries(modes).map(([mode,name]) => action({ "data-view-mode":mode, "aria-label":name,

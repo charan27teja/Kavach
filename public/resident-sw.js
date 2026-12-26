@@ -1,6 +1,6 @@
 // Bump with changes to the offline bundle. Never cache API traffic or user input.
 const prefix = "pehara-resident-";
-const version = prefix + "v14";
+const version = prefix + "v15";
 const before = "kavach-resident-"; // old name
 const files = new Set(`
   resident resident.webmanifest resident.js resident-client.js resident-map.js resident-voice.js practice-sync.js
@@ -13,7 +13,7 @@ const files = new Set(`
   fonts/archivo.woff2 fonts/anek-telugu.woff2 fonts/anek-devanagari.woff2
   river.svg hyderabad.svg rescue.svg icons.svg cities.svg pehara/glyphs.svg
   pehara/cities/portraits.svg pehara/cities/street.svg pehara/cities/ground.svg
-  pehara/marks/jal.svg pehara/marks/agni.svg pehara/marks/bhu.svg
+  pehara/wordmark.svg pehara/marks/jal.svg pehara/marks/agni.svg pehara/marks/bhu.svg
   pehara/models/large/engine.webp pehara/models/large/truck.webp
   pehara/places.json pehara/practice.json geo/base.json geo/region.json geo/campus.json
 `.trim().split(/\s+/).map(path => "/" + path));
