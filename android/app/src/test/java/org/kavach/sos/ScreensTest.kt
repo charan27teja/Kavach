@@ -190,4 +190,9 @@ class ScreensTest {
         hub.voice.arrived(id, 3); assertNotNull("Only this recording counts", hub.voice.open); hub.voice.arrived(id, 0); rest(); assertNull(hub.voice.open); assertTrue(says(a, a.getString(R.string.voice_there))); shot(a, "more-17-voice-there")
         Hub.drop(); assertNull("It is not sent again after a restart", hub.voice.open); hub.close(); assertFalse(hub.voice.any)
     }
+    @Test fun `one touch asks for a call, and the button says so for a while`() {
+        assertEquals("4b3312345678000000000000000000000000fb3a", Packet.hex(Packet.wish(0x12345678)))
+        val a = open(); touch(a, R.string.call_me); assertTrue(hub.wished()); assertTrue(says(a, a.getString(R.string.rings))); shot(a, "more-18-call"); rest(24_000); assertTrue(says(a, a.getString(R.string.call_me)))
+        touch(a, R.string.home); assertTrue(says(a, a.getString(R.string.call_me))); shot(a, "more-19-call-home")
+    }
 }

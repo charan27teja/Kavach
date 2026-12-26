@@ -104,6 +104,8 @@ object Packet {
             b[0] = MARK; b[1] = 0x31; b.put(2, id, 4); b[6] = take.toByte(); b[7] = total.toByte(); b[8] = i.toByte(); part.copyInto(b, 9); b.put(b.size - 2, crc(b, b.size - 2, false), 2); b
         }
     }
+    /** "Please call me". The number only tells one wish from the next. */
+    fun wish(id: Int) = ByteArray(20).also { it[0] = MARK; it[1] = 0x33; it.put(2, id, 4); it.put(18, crc(it, 18, false), 2) }
     /** "I have a voice message": the ID of the SOS, which recording and how many pieces. */
     fun offer(id: Int, take: Int, pieces: Int) = ByteArray(8).also { it[0] = MARK; it[1] = 0x32; it.put(2, id, 4); it[6] = take.toByte(); it[7] = pieces.toByte() }
     /** The recordings that the desk says it has: the ID of the SOS and which recording. */

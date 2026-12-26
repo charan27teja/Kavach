@@ -96,6 +96,10 @@ class Reach(private val ctx: Context, private val relay: Relay, private val pref
             }
         }
     }
+    /** The same wish as by Bluetooth. The desk rings once. */
+    fun callMe(id: Int) { if (!reachable()) return; val where = address
+        look.execute { runCatching { (URL("$where/api/v1/resident/call").openConnection() as HttpURLConnection).run { requestMethod = "POST"; connectTimeout = 4000; readTimeout = 4000; doOutput = true; setRequestProperty("content-type", "application/json"); setRequestProperty("x-session-id", session)
+            try { outputStream.use { it.write("{\"wish\":${id.toLong() and 0xFFFFFFFFL}}".toByteArray()) }; responseCode } finally { disconnect() } } } } }
     private var speaking = false
     private var spokeAt = 0L
     /** The recording in one piece, as soon as the desk has the SOS it belongs to. */

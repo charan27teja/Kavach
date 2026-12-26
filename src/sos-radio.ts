@@ -7,7 +7,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import type { SosDesk } from "./sos-desk.ts";
-import { fromHex } from "./sos-packet.ts";
+import { decodeWish, fromHex } from "./sos-packet.ts";
 
 const source = fileURLToPath(new URL("sos-radio.cs", import.meta.url));
 /** Builds the small program once, with the C# compiler that is part of Windows. Each version has its own name, because a running one cannot be replaced. */
@@ -23,7 +23,7 @@ export async function buildRadio() {
 }
 export type RadioState = { on: boolean; note: string; heard: number; last: number | null; signal: number | null };
 
-export function startRadio(desk: SosDesk, log: (text: string) => void = console.log) {
+export function startRadio(desk: SosDesk, log: (text: string) => void = console.log, callMe: (wish: number) => void = () => {}) {
   const state: RadioState = { on: false, note: "Starting", heard: 0, last: null, signal: null };
   let child: ChildProcess | null = null, closed = false, sent = "", timer: NodeJS.Timeout | undefined, tries = 0;
   const steps = new Map<number, number>(); // how far each voice message is, for the log
@@ -43,7 +43,8 @@ export function startRadio(desk: SosDesk, log: (text: string) => void = console.
         if (kind === "I") { state.on = true; tries = 0; state.note = "Listening"; log("Offline SOS: this computer listens by Bluetooth."); say(); }
         else if (kind === "E") { if (state.note !== rest.join(" ")) log("Offline SOS: " + rest.join(" ") + " Switch it on, it starts again by itself."); state.note = rest.join(" "); }
         else if (kind === "R") {
-          const [signal, from, hex] = rest, part = desk.piece(fromHex(hex));
+          const [signal, from, hex] = rest, wish = decodeWish(fromHex(hex)), part = desk.piece(fromHex(hex));
+          if (wish) return callMe(wish);
           if (part) {
             state.last = Date.now(); state.signal = Number(signal);
             const step = Math.floor((part.have / part.total) * 4);

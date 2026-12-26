@@ -5,7 +5,7 @@ import express from "express";
 import { practiceReport } from "../src/practice-report.ts";
 import { commandDatabase, SqliteIncidents } from "../src/shared/sqlite-incidents.ts";
 import { receipt, sosDesk } from "../src/sos-desk.ts";
-import { decodeAnswers, decodeSos, encodeAnswers, encodeSos, fromHex, smsOf, type Sos, sosOfSms, toHex, decodePiece, encodePiece } from "../src/sos-packet.ts";
+import { decodeAnswers, decodeSos, encodeAnswers, encodeSos, fromHex, smsOf, type Sos, sosOfSms, toHex, decodePiece, decodeWish, encodePiece } from "../src/sos-packet.ts";
 
 const T = Date.parse("2026-12-26T08:00:00Z");
 const base: Sos = { id: 0xa1b2c3d4, writtenAt: T, point: { lat: 17.3797, lng: 78.4947 }, accuracy: 16, people: 6, vulnerable: true, hazard: "flood", priority: "critical", depth: "waist", where: "roof", safe: false, update: 1, hops: 0 };
@@ -184,4 +184,9 @@ test("a voice message arrives in pieces, in any order, with gaps and repeats, an
   assert.equal(desk.voice(call.id, 0, sound, "internet"), "known"); assert.equal(desk.voice(call.id, 1, Buffer.concat([sound, sound]), "internet"), "kept");
   assert.equal(desk.voice(call.id, 2, Buffer.alloc(500), "internet"), "refused"); assert.equal(desk.voice(99, 0, sound, "internet"), "refused");
   desk.take(encodeSos({ ...call, update: 1, people: 3 }), "bluetooth", "a"); assert.equal(desk.find(call.id)!.sos!.voice!.take, 1, "Later details keep the voice");
+});
+
+test("the app's wish for a call is read, and nothing else is taken for one", () => {
+  assert.equal(decodeWish(send()), null); assert.equal(decodeWish(encodeAnswers([{ id: 5, answer: "sent" }])), null);
+  assert.equal(decodeWish(fromHex("4b3312345678000000000000000000000000fb3a")), 0x12345678); const broken = fromHex("4b3312345678000000000000000000000000fb3a"); broken[4] ^= 1; assert.equal(decodeWish(broken), null);
 });

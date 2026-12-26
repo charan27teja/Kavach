@@ -23,6 +23,8 @@
     <string name="voice_stop">Recording %1$s · Tap to send</string>
     <string name="voice_way">Voice message is on its way</string>
     <string name="voice_there">The desk has your voice message</string>
+    <string name="call_me">Call me</string>
+    <string name="rings">Your phone rings soon</string>
     <string name="home">Home</string>
     <string name="my_reports">My reports</string>
     <string name="open_sos">Open SOS</string>

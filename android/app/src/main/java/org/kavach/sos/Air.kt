@@ -67,6 +67,10 @@ class Air(private val ctx: Context, private val relay: Relay, private val heard:
     private var now: ByteArray? = null
     private var round: List<ByteArray?> = emptyList()
     private var turn = 0
+    /** "Please call me", for a quarter of a minute beside everything else. */
+    private var wish: ByteArray? = null
+    private var wishUntil = 0L
+    fun callMe(id: Int) { wish = Packet.wish(id); wishUntil = SystemClock.elapsedRealtime() + 15_000; nudge() }
     private val mouth = object : AdvertisingSetCallback() {
         override fun onAdvertisingSetStarted(s: AdvertisingSet?, power: Int, status: Int) {
             starting = false
@@ -81,9 +85,9 @@ class Air(private val ctx: Context, private val relay: Relay, private val heard:
             main.removeCallbacks(this)
             if (!running) return
             if (turn >= round.size) { round = relay.round(); turn = 0 }
-            val next = round.getOrNull(turn++)
-            runCatching { if (round.isEmpty()) hush() else say(next) }.onFailure { Log.w(TAG, "advertising", it); hush() }
-            main.postDelayed(this, if (round.isEmpty()) 1500 else SLOT)
+            val next = round.getOrNull(turn++); val w = wish?.takeIf { SystemClock.elapsedRealtime() < wishUntil }
+            runCatching { if (w != null && (round.isEmpty() || turn % 2 == 0)) say(w) else if (round.isEmpty()) hush() else say(next) }.onFailure { Log.w(TAG, "advertising", it); hush() }
+            main.postDelayed(this, if (round.isEmpty() && w == null) 1500 else SLOT)
         }
     }
     private fun say(b: ByteArray?) {

@@ -53,7 +53,7 @@ class MainActivity : Activity() {
     private var bursting = false
     private val main = Handler(Looper.getMainLooper())
     private val listen: () -> Unit = { draw() }
-    private val clock = object : Runnable { override fun run() { hub.reach.look(); site?.again(web()); draw(); main.postDelayed(this, 2000) } }
+    private val clock = object : Runnable { override fun run() { hub.reach.look(); site?.again(web()); if (page.web) callButton(view?.findViewWithTag("callme")); draw(); main.postDelayed(this, 2000) } }
 
     override fun attachBaseContext(c: Context) = super.attachBaseContext(c.spoken())
     override fun onCreate(saved: Bundle?) {
@@ -100,7 +100,7 @@ class MainActivity : Activity() {
         if (page == Page.CALL && calling != null && shown == "call") { calling!!.update(); return }
         val key = when (page) {
             Page.CALL -> "call"
-            Page.SOS -> listOf(page, ways(), hub.reach.signal(), hub.air.isOn(), ready(), near().size, talk() != null).toString()
+            Page.SOS -> listOf(page, ways(), hub.reach.signal(), hub.air.isOn(), ready(), near().size, talk() != null, hub.wished()).toString()
             Page.NEAR -> listOf(page, near().map { listOf(it.sos.copy(hops = 0), it.answer) }, System.currentTimeMillis() / 30_000).toString()
             else -> page.name
         }
@@ -168,9 +168,14 @@ class MainActivity : Activity() {
     private fun desk(): View {
         val s = site()
         // From one of its two parts to the other it stays where it is.
-        val v = (s.parent as? View) ?: day.column { setBackgroundColor(getColor(R.color.sea)); addView(head(null, gear = true).apply { setPadding(dp(20), dp(12), dp(20), dp(6)) }); addView(s, LinearLayout.LayoutParams(MATCH, 0, 1f)) }
-        s.open(if (page == Page.REPORTS) "reports" else "home"); return v
+        val v = (s.parent as? View) ?: day.column { setBackgroundColor(getColor(R.color.sea)); addView(head(null, gear = true).apply { setPadding(dp(20), dp(12), dp(20), dp(6)) }); addView(FrameLayout(context).apply { tag = "callme"; setPadding(dp(20), dp(4), dp(20), dp(8)) }, day.fill()); addView(s, LinearLayout.LayoutParams(MATCH, 0, 1f)) }
+        s.open(if (page == Page.REPORTS) "reports" else "home"); callButton(v.findViewWithTag("callme")); return v
     }
+    /** One touch, and Pehara rings this phone. Nobody dials or types a number. */
+    private fun callMe(l: Look, height: Int = 54): View { val on = hub.wished()
+        return l.button(getString(if (on) R.string.rings else R.string.call_me), R.drawable.i_call, if (on) Look.Kind.SOFT else Look.Kind.MAIN, height) { if (!hub.wished()) { if (!radio()) fixRadio(); hub.callMe(); draw() } } }
+    private var called: Boolean? = null
+    private fun callButton(at: FrameLayout?) { at ?: return; at.visibility = if (page == Page.DESK) View.VISIBLE else View.GONE; if (called == hub.wished() && at.childCount > 0) return; called = hub.wished(); at.removeAllViews(); at.addView(callMe(day)) }
     private fun note() = look.words(R.string.practice, 14, 500, R.color.grey, true)
     private fun nearRow() = look.row(12) {
         val n = near().size
@@ -218,6 +223,7 @@ class MainActivity : Activity() {
         if (near().isNotEmpty()) addView(nearRow())
         addView(row(12) {
             talk()?.let { act -> addView(button(getString(if (web()) R.string.speak else R.string.talk), R.drawable.i_microphone, Look.Kind.SOFT, act = act), fill(1f)) }
+            if (talk() == null) addView(callMe(look, 58), fill(1f))
             addView(button(getString(R.string.call_112), R.drawable.i_call, Look.Kind.LINE) { phone("112") }, fill(1f))
         })
         addView(note())

@@ -23,6 +23,8 @@
     <string name="voice_stop">रिकॉर्डिंग %1$s · भेजने के लिए छुएँ</string>
     <string name="voice_way">आवाज़ का संदेश जा रहा है</string>
     <string name="voice_there">डेस्क को आपका संदेश मिल गया</string>
+    <string name="call_me">मुझे कॉल करें</string>
+    <string name="rings">अभी फ़ोन बजेगा</string>
     <string name="home">होम</string>
     <string name="my_reports">मेरी रिपोर्ट</string>
     <string name="open_sos">SOS खोलें</string>

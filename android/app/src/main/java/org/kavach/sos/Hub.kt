@@ -36,6 +36,11 @@ class Hub private constructor(val ctx: Context) {
         listeners.toList().forEach { it() }
     }
 
+    /** Asks the desk to ring this phone. */
+    var wishedAt = 0L; private set
+    fun callMe() { val id = 1 + SecureRandom().nextInt(Int.MAX_VALUE - 1); wishedAt = System.currentTimeMillis(); SosService.start(ctx); air.callMe(id); reach.callMe(id); changed() }
+    fun wished() = System.currentTimeMillis() - wishedAt < 20_000
+
     // ---- My own call ----
     fun call(hazard: Hazard) {
         if (relay.mine != null) return

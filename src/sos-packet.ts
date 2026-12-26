@@ -102,6 +102,12 @@ export function decodePiece(b: Uint8Array): Piece | null {
   if (v.getUint16(b.length - 2) !== sum(b, b.length - 2, false) || !v.getUint32(2) || !b[7] || b[8] >= b[7]) return null;
   return { id: v.getUint32(2), take: b[6], total: b[7], index: b[8], sound: b.slice(9, -2) };
 }
+/** "Please call me": "K", 0x33, a number for this wish, checksum in the last two of 20 bytes. */
+export function decodeWish(b: Uint8Array): number | null {
+  if (b.length !== 20 || b[0] !== MARK || b[1] !== 0x33) return null;
+  const v = new DataView(b.buffer, b.byteOffset, 20);
+  return v.getUint16(18) === sum(b, 18, false) ? v.getUint32(2) || null : null;
+}
 export function encodeHeard(list: { id: number; take: number }[]): Uint8Array {
   const b = new Uint8Array(20), v = new DataView(b.buffer);
   b[0] = MARK; b[1] = HEARD;

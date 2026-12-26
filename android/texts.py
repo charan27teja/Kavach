@@ -19,6 +19,7 @@ S = {
 "need_bluetooth": ("Without Bluetooth, other phones cannot hear your SOS.", "ब्लूटूथ के बिना दूसरे फ़ोन आपका SOS नहीं सुन सकते।", "బ్లూటూత్ లేకుండా ఇతర ఫోన్లు మీ SOS వినలేవు."),
 "voice_add": ("Add a voice message", "आवाज़ में संदेश जोड़ें", "వాయిస్ సందేశం జోడించండి"), "voice_stop": ("Recording %1$s · Tap to send", "रिकॉर्डिंग %1$s · भेजने के लिए छुएँ", "రికార్డింగ్ %1$s · పంపడానికి తాకండి"),
 "voice_way": ("Voice message is on its way", "आवाज़ का संदेश जा रहा है", "వాయిస్ సందేశం వెళ్తోంది"), "voice_there": ("The desk has your voice message", "डेस्क को आपका संदेश मिल गया", "డెస్క్‌కు మీ సందేశం అందింది"),
+"call_me": ("Call me", "मुझे कॉल करें", "నాకు కాల్ చేయండి"), "rings": ("Your phone rings soon", "अभी फ़ोन बजेगा", "మీ ఫోన్ ఇప్పుడు మోగుతుంది"),
 "home": ("Home", "होम", "హోమ్"), "my_reports": ("My reports", "मेरी रिपोर्ट", "నా రిపోర్టులు"), "open_sos": ("Open SOS", "SOS खोलें", "SOS తెరవండి"),
 "speak": ("Speak to report", "बोलकर बताएँ", "మాట్లాడి చెప్పండి"), "try_again": ("Try again", "फिर कोशिश करें", "మళ్ళీ ప్రయత్నించండి"),
 "no_desk": ("No connection to Pehara", "Pehara से संपर्क नहीं", "Peharaతో కనెక్షన్ లేదు"), "weak": ("The connection is slow", "कनेक्शन धीमा है", "కనెక్షన్ నెమ్మదిగా ఉంది"),

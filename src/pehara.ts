@@ -187,6 +187,22 @@ export function pehara(options: { regional?: boolean; ground?: ReturnType<typeof
     },
   });
   app.use(sos.router);
+  // "Call me" in the app. The same wish comes by Bluetooth many times and perhaps by internet too, and rings once.
+  const wishes = new Set<number>(); let rang = 0;
+  const callMe = app.locals.callMe = (wish: number) => {
+    if (wishes.has(wish)) return true;
+    if (wishes.size > 1000) wishes.clear();
+    wishes.add(wish);
+    if (Date.now() - rang < 20_000 || !app.locals.lines) return false;
+    rang = Date.now(); console.log("The app asks for a call.");
+    Promise.resolve().then(() => app.locals.lines.ring()).catch((error: Error) => console.warn("The call did not start: " + error.message));
+    return true;
+  };
+  app.post("/api/v1/resident/call", express.json({ limit: "1kb" }), (req, res) => {
+    const wish = Number(req.body?.wish);
+    if (!Number.isInteger(wish) || wish < 1 || wish > 0xffffffff) return void res.status(400).json({ error: "Try again." });
+    res.status(callMe(wish) ? 200 : 429).json({ exercise: true });
+  });
   // Telegram, SMS and ring-back calls. They reach the desk only once src/message-lines.ts opens the services.
   const finders = new Map<string, ReturnType<typeof placeFinder>>(), finder = (id: string) => finders.get(id) ?? finders.set(id, placeFinder(id)).get(id)!;
   const inbox = app.locals.messages = messages(desk.locals.incidents, {
@@ -298,6 +314,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       try { startMobile(app, port, process.env).on("error", (e) => console.warn("The resident entry did not open: " + e.message)); } catch (e) { console.warn("The resident entry did not open: " + (e as Error).message); }
       app.locals.cable = cable(3217, process.env);
       app.locals.lines = openLines(app.locals.messages, process.env, process.argv.includes("--phone") ? answerCalls(port, key) : undefined);
-      if (process.platform === "win32" && process.env.PEHARA_BLUETOOTH?.trim().toLowerCase() !== "off") app.locals.radio = startRadio(app.locals.sos);
+      if (process.platform === "win32" && process.env.PEHARA_BLUETOOTH?.trim().toLowerCase() !== "off") app.locals.radio = startRadio(app.locals.sos, console.log, app.locals.callMe);
     }).on("close", () => { environment.stop(); storms.stop(); ground.stop(); app.locals.radio?.close(); app.locals.cable?.close(); });
 }
