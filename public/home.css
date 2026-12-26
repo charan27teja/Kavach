@@ -28,6 +28,7 @@ body[data-view=desk][data-tab=analysis] .door {display:flex}
 body[data-view=desk][data-tab=analysis] #stage #panel {overflow:hidden}
 body[data-view=desk] #stage #panel .analysis-page {display:flex;flex-direction:column;gap:30px;padding:34px clamp(22px,2.6vw,46px) 44px;background:none}
 #panel .analysis-page>* {flex:none}
+body[data-role=admin] #stage :is(#panel .page,#watch,.queue-items,.lanes) {scrollbar-width:thin;scrollbar-color:#a6c6c2 transparent}
 #panel .analysis-page>.flow {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 34px;align-items:end;border:0;padding:0}
 #panel .analysis-page .hero {display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;font-size:clamp(27px,2.5vw,38px);line-height:1.05;font-weight:700;letter-spacing:-.036em;color:var(--navy)}
 #panel .analysis-page .hero strong {font-size:clamp(58px,6vw,92px);font-weight:760;letter-spacing:-.04em;line-height:.86;font-variant-numeric:tabular-nums}

@@ -245,6 +245,10 @@
     if (data === "current") { offered = false; if (!screen) away(card); }
     if (data === "hello") afterOpening(() => { hint = true; show(true, 500); setTimeout(() => { hint = false; show(false); }, 5000); }); // shows once where the buttons are
   });
+  // The program hands the keyboard to the page, which would put a frame around the logo before anybody has pressed a key.
+  let typed = false;
+  addEventListener("keydown", () => { typed = true; }, { capture: true, once: true });
+  addEventListener("focusin", (e) => { if (!typed && e.target.closest?.("#top .brand")) e.target.blur(); }, true);
   const add = () => { document.documentElement.append(box); host.postMessage("ready"); };
   document.readyState === "loading" ? addEventListener("DOMContentLoaded", add, { once: true }) : add();
 })();
