@@ -1,0 +1,9 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="64" android:viewportHeight="64">
+    <path android:pathData="M8.5,5h47a2.5,2.5 0 0,1 2.5,2.5v0a2.5,2.5 0 0,1 -2.5,2.5h-47a2.5,2.5 0 0,1 -2.5,-2.5v0a2.5,2.5 0 0,1 2.5,-2.5Z" android:fillColor="@color/figure" />
+    <path android:pathData="M10 9H54V49H37V39H27V49H10ZM17 10V32H47V10ZM16 40V46H23V40ZM41 40V46H48V40Z" android:fillColor="@color/figure" android:fillType="evenOdd" />
+    <path android:pathData="M27.5,17a4.5,4.5 0 1,0 9,0a4.5,4.5 0 1,0 -9,0Z" android:fillColor="@color/figure" />
+    <path android:pathData="M27 27Q27 23.5 31 23.5H33Q37 23.5 37 27L36.5 33H27.5Z" android:fillColor="@color/figure" />
+    <path android:pathData="M29 27L24 31M35 27L40 31" android:strokeColor="@color/figure" android:strokeWidth="4.5" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M8.5,31.5h47a2.5,2.5 0 0,1 2.5,2.5v0a2.5,2.5 0 0,1 -2.5,2.5h-47a2.5,2.5 0 0,1 -2.5,-2.5v0a2.5,2.5 0 0,1 2.5,-2.5Z" android:fillColor="@color/figure" />
+    <path android:pathData="M6.5 49Q10.75 45.5 15 49T23.5 49T32 49T40.5 49T49 49T57.5 49M6.5 56Q10.75 52.5 15 56T23.5 56T32 56T40.5 56T49 56T57.5 56" android:strokeColor="@color/water" android:strokeWidth="4" android:strokeLineCap="round" android:strokeLineJoin="round" />
+</vector>

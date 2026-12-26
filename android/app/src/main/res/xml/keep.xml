@@ -1,0 +1,2 @@
+<!-- Where somebody called for help never leaves the phone in a backup. -->
+<data-extraction-rules><cloud-backup><exclude domain="root" /></cloud-backup><device-transfer><exclude domain="root" /></device-transfer></data-extraction-rules>

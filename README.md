@@ -30,6 +30,10 @@ Read the [API guide](docs/shared-api.md), [shared types](src/shared/contracts.ts
 
 Run `npm run kavach` and open [the control room](http://127.0.0.1:3215/admin). One server runs everything: the control room, the [city, state and national support desks](docs/support-desk.md), the [duty desk](docs/sriram-practice.md) and a separate port for residents. Text reports are read by [Gemma 4 26B](docs/gemma.md) once it is connected, and `npm run phone` adds the [phone line](docs/phone-line.md). Select a city and open Floods, Earthquakes, Cyclones or Landslides for a full map and time series. The [monitoring guide](docs/monitoring.md) explains data coverage and gaps. The header switch defaults to **Live**. Turn on **Simulation** for fictional incidents, thresholds and rescue exercises on the same map.
 
+## Call for help without a network
+
+The Android app in `android` sends an SOS through the internet, by SMS or from phone to phone by Bluetooth, and the control room counts it once. See the [offline SOS guide](docs/offline-sos.md).
+
 ## Monitor public environmental data
 
 Run `npm run monitor` for the [monitoring drill](http://127.0.0.1:3102/exercise). For optional Gemini voice, run `npm run monitor -- <path-to-private-env-file>`. The three environmental sources require no key. The separate exercise command keeps the public feeds off. Use fictional reports.

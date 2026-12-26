@@ -350,18 +350,18 @@ body:not([data-view=desk]) #stage{pointer-events:none}
 .dash .tile>span:last-child{font-size:14px;gap:3px;min-width:0}
 .dash .tile strong{font-size:31px}
 /* Where reports come from. Colour is kept for urgency, so a source is an icon and a word. */
-.origins{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.origins{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
 .origin{display:grid;grid-template-columns:auto auto;justify-content:center;align-items:center;gap:3px 7px;padding:7px 2px;border-radius:12px;font-size:12px;font-weight:620;color:var(--muted);transition:background .2s,color .2s,box-shadow .2s}
 .origin i{color:var(--ink)}
 .origin i .i{width:19px;height:19px}
 .origin strong{font-size:17px;letter-spacing:-.03em;color:var(--ink);line-height:1.1}
-.origin span{grid-column:1/-1;text-align:center;white-space:nowrap}
+.origin span{grid-column:1/-1;text-align:center;line-height:1.15;min-height:2.3em}
 .origin.empty :is(i,strong){opacity:.36}
 .origin:hover{background:var(--subtle)}
 .origin[aria-pressed=true]{background:var(--ink);color:#fff}
 .origin[aria-pressed=true] :is(i,strong){color:#fff;opacity:1}
 .dash .origins{flex:1;gap:2px;margin:0 -6px}
-.dash .origin{grid-template-columns:auto;justify-items:center;align-content:center;gap:5px;padding:4px 0 6px;font-size:13px}
+.dash .origin{grid-template-columns:auto;justify-items:center;align-content:start;gap:5px;padding:4px 0 6px;font-size:13px}
 .dash .origin i{width:46px;height:46px;border-radius:15px;background:#edf2f6;display:grid;place-items:center;transition:background .2s,color .2s}
 .dash .origin i .i{width:23px;height:23px}
 .dash .origin:not(.empty):hover i{background:var(--ink);color:#fff}

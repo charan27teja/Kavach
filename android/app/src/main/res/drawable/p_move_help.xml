@@ -1,0 +1,11 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="64" android:viewportHeight="64">
+    <path android:pathData="M11.5,15a4.5,4.5 0 1,0 9,0a4.5,4.5 0 1,0 -9,0Z" android:fillColor="@color/figure" />
+    <path android:pathData="M10 25Q10.5 21 14.5 21.5L17 22Q20 22.5 19.5 26L18 32Q17.5 35 14.5 35H11Q8 34.5 8.5 31Z" android:fillColor="@color/figure" />
+    <path android:pathData="M16 25L21 29H27M12 32L11 41L7 50M15 33L18 41V50" android:strokeColor="@color/figure" android:strokeWidth="4.5" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M25 29H28L30 36" android:strokeColor="@color/figure" android:strokeWidth="4" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M25.5,44.5a9.5,9.5 0 1,0 19,0a9.5,9.5 0 1,0 -19,0Z" android:strokeColor="@color/figure" android:strokeWidth="4.5" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M32.5,44.5a2.5,2.5 0 1,0 5,0a2.5,2.5 0 1,0 -5,0Z" android:fillColor="@color/figure" />
+    <path android:pathData="M32.5,18.5a4.5,4.5 0 1,0 9,0a4.5,4.5 0 1,0 -9,0Z" android:fillColor="@color/figure" />
+    <path android:pathData="M32 29Q32 25 36 25H38Q42 25 42 29V35H32Z" android:fillColor="@color/figure" />
+    <path android:pathData="M39 28L44 31H48M37 36H48L53 49H57" android:strokeColor="@color/figure" android:strokeWidth="4.5" android:strokeLineCap="round" android:strokeLineJoin="round" />
+</vector>

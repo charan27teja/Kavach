@@ -77,6 +77,12 @@
     <rect x="10" y="12.5" width="12" height="5" rx="1" class="mid"/>
     <path d="M11 21h10m-10 4h7M3 14v5" class="line"/>
   </g>
+  <!-- An SOS from a phone without internet: the phone calls to everything around it. -->
+  <g id="relay">
+    <rect x="11" y="6" width="10" height="20" rx="2.6" class="wash" stroke="#264968" stroke-width="1.9"/>
+    <rect x="13.4" y="9.5" width="5.2" height="9" rx="1" class="mid"/>
+    <path d="M14.8 22.6h2.4M7.6 11.5q-2.6 4.500 0 9M4 8.500q-4.200 7.500 0 15M24.400 11.500q2.600 4.500 0 9M28 8.500q4.200 7.500 0 15" class="line"/>
+  </g>
 
   <!-- The existing moving waterline is drawn separately over this figure. -->
   <g id="depth">

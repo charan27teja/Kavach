@@ -19,6 +19,8 @@ import { voices } from "./phone-lines.ts";
 import { Places, sound } from "./places.ts";
 import type { PracticeReaders } from "./report-queue.ts";
 import { region, reportInput, type ReportInput } from "./shared/contracts.ts";
+import { sosDesk } from "./sos-desk.ts";
+import { startRadio } from "./sos-radio.ts";
 import { supportDesk } from "./support-desk.ts";
 import { openLink } from "./tunnel.ts";
 // The page and the server make the same practice scene from the same file, so it is never sent between them.
@@ -125,6 +127,17 @@ export function kavach(options: { file: string; key: string; practiceReaders?: P
   const support = supportDesk(desk.locals.incidents, residents, options.clock);
   app.locals.support = support.store;
   app.use(support.router);
+  // Calls for help from phones without internet: by Bluetooth, by SMS, or brought by another phone.
+  const near = new Map<string, { name: string; point: { lat: number; lng: number } }[]>();
+  const sos = app.locals.sos = sosDesk(desk.locals.incidents, {
+    cities, clock: options.clock, home: cityOf(process.env.SOS_CITY?.trim() || "hyderabad")?.id,
+    places(city) {
+      if (!near.has(city)) near.set(city, [...(city === "hyderabad" ? loadCity().localities.map(({ name, lat, lng }) => ({ name, point: { lat, lng } })) : []),
+        ...((places[city]?.hoods ?? []) as [string, number, number][]).map(([name, lat, lng]) => ({ name, point: { lat, lng } }))]);
+      return near.get(city)!;
+    },
+  });
+  app.use(sos.router);
   app.use(desk);
   return app;
 }
@@ -208,5 +221,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       // Residents get their own port. Officer pages do not exist there.
       try { startMobile(app, port, process.env).on("error", (e) => console.warn("The resident entry did not open: " + e.message)); } catch (e) { console.warn("The resident entry did not open: " + (e as Error).message); }
       if (process.argv.includes("--phone")) answerCalls(port, key);
-    }).on("close", () => { environment.stop(); storms.stop(); });
+      if (process.platform === "win32" && process.env.KAVACH_BLUETOOTH?.trim().toLowerCase() !== "off") app.locals.radio = startRadio(app.locals.sos);
+    }).on("close", () => { environment.stop(); storms.stop(); app.locals.radio?.close(); });
 }

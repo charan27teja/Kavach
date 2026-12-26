@@ -126,7 +126,8 @@ const crews = () => data.units.filter((u) => u.region === city.id && u.equipment
 const short = (u) => u.name.replace(city.name + " ", "");
 const task = (u) => data.incidents.find((i) => i.unitId === u.id && open(i));
 const chosen = () => data?.incidents.find((i) => i.id === selected);
-const known4 = (i) => i.resident ? { grade: i.resident.grade, facts: [] } : facts.get(i.report.clientReportId) ?? { grade: 0, facts: [] };
+const spots = { roof: "Roof", upstairs: "Upstairs", ground: "Ground floor", street: "Street", vehicle: "In a vehicle", tree: "In a tree" };
+const known4 = (i) => i.sos ? { grade: i.resident?.grade ?? 0, facts: [spots[i.sos.where] && ["Where they are", spots[i.sos.where]], i.sos.vulnerable && ["Needs help to move", "Yes"]].filter(Boolean) } : i.resident ? { grade: i.resident.grade, facts: [] } : facts.get(i.report.clientReportId) ?? { grade: 0, facts: [] };
 const there = (i) => i.status === "in_progress" && i.lastPosition && metres(i.lastPosition.point, i.verifiedPoint) < 25;
 const isLost = (i) => i && open(i) && i.lastPosition && Date.now() - Date.parse(i.lastPosition.at) > LOST;
 const scenes = () => scene(city, shield, places, written);
@@ -159,13 +160,17 @@ function state(i) {
   if (there(i)) return ["people", "Crew is there"];
   return [open(i) ? (i.unitId ? kit[kavach.crew].icon : i.status === "delivered" ? "ask" : "people") : "check", progress[i.status]];
 }
+/** What makes an offline SOS different: it can be old when it arrives, and other phones may have carried it. */
+const journey = (i) => i.sos && ["Written at " + clock(i.sos.writtenAt), i.sos.ways.map((w) => ({ bluetooth: "by Bluetooth", internet: "through a phone with internet", sms: "by SMS" })[w]).join(" and "), i.sos.hops ? "passed on by " + i.sos.hops + (i.sos.hops === 1 ? " phone" : " phones") : null].filter(Boolean).join(" · ");
+/** When the person called for help. For an offline SOS that is before it arrived. */
+const since = (i) => i.sos && i.sos.writtenAt < i.receivedAt ? i.sos.writtenAt : i.receivedAt;
 /** How a report came in, as an icon and a word. */
 const origin = (i) => { const all = cameBy(i); return h("span", { class: "via", title: "Received " + all.map((k) => sources[k].by).join(" and ") }, all.map((k) => icon(sources[k].icon, 16)), sources[all[0]].label + (all.length > 1 ? " +" + (all.length - 1) : "")); };
 /** A report in a list. On the dashboard the cards stand side by side, so the source and the state get a line of their own. */
 function card(i, tall) {
   const [sign, words] = state(i), now = h("span", { class: "now" + (sign === "warning" || sign === "cone" || sign === "nopin" ? " odd" : "") }, icon(sign, 16), words), crowd = h("span", {}, icon("people", 16), waiting(i));
   return h("button", { type: "button", class: "card" + (tall ? " tall" : ""), "data-id": i.id, onclick: () => inspect(i.id) }, gauge(shield, known4(i).grade),
-    h("span", { class: "about" }, h("span", { class: "line" }, tag(i), !tall && origin(i), ago(i.receivedAt)), h("strong", {}, place(i)), h("span", { class: "line quiet" }, crowd, !tall && now)),
+    h("span", { class: "about" }, h("span", { class: "line" }, tag(i), !tall && origin(i), ago(since(i))), h("strong", {}, place(i)), h("span", { class: "line quiet" }, crowd, !tall && now)),
     tall && h("span", { class: "strip" }, origin(i), now));
 }
 /** How reports came in. Pressing one shows only those. */
@@ -340,6 +345,7 @@ const head = () => s("svg", { viewBox: "0 0 24 34", fill: "currentColor" }, s("c
 const quote = (i) => h("div", { class: "quote" }, h("i", {}, icon(i.resident?.recording ? "microphone" : sources[i.report.channel].icon, 21)),
   h("div", {}, h("span", { class: "line" }, h("strong", {}, i.resident?.recording ? "Voice report" : sources[i.report.channel].label), h("time", {}, clock(i.receivedAt))),
     h("q", {}, i.report.details),
+    i.sos && h("small", {}, journey(i)),
     i.resident?.phone && h("small", {}, "Contact · " + i.resident.phone),
     i.resident?.recording && button("link", "play", "Listen to recording", async (event) => {
       const target = event.currentTarget;
@@ -368,6 +374,7 @@ function casePage(id) {
     mount(body, key, () => [heading(i, back, tabs[tab][0]), crowd(i),
       h("ol", { class: "track" }, steps.map(([name, sign], n) => h("li", { class: n < reached[i.status] ? "done" : n === reached[i.status] ? "now" : "" }, h("i", {}, icon(n < reached[i.status] ? "check" : n ? sign ?? kit[kavach.crew].icon : sources[i.report.channel].icon, 16)), name))),
       u && h("div", { class: "row still" }, picture(kit[u.equipment].model), h("span", { class: "about" }, h("strong", {}, short(u)), h("small", {}, i.status === "assigned" ? "Waiting for their answer" : !open(i) ? "Back at base" : there(i) ? "Bringing people out" : i.lastPosition ? "Position updated live" : "Getting ready")), moving ? button("soft follow", "follow", "Follow", () => rideWith(u, i)) : h("span", { class: "tag " + (open(i) ? "busy" : "safe") }, state(i)[1])),
+      i.sos?.safe && open(i) && h("strong", {}, "They say they are safe now. Check before you close it."),
       pair && match(i, pair),
       i.resident?.remindedAt && h("strong", {}, "Still unresolved · reminder at " + clock(i.resident.remindedAt)),
       h("div", { class: "scenecard" }, gauge(shield, grade), h("dl", {}, [[kavach.map.key, grade ? kavach.map.steps[grade - 1] : "Not known"], ...more].map(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]))),
