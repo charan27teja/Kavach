@@ -15,7 +15,7 @@ export const reportInput = z.strictObject({
   region,
   hazard,
   // "relay" is an SOS from a phone without internet. It came by Bluetooth, by SMS or through other phones (src/sos-desk.ts).
-  channel: z.enum(["app", "voice", "sms", "telegram", "field", "relay"]),
+  channel: z.enum(["app", "voice", "sms", "telegram", "social", "field", "relay"]),
   details: z.string().trim().min(1).max(1000),
   priority: z.enum(["standard", "urgent", "critical"]),
   people: z.int().positive().max(1000000).nullable(),
@@ -30,7 +30,10 @@ const dispatchReview = z.strictObject({ id: z.uuid(), accessConfirmed: z.literal
 export type DispatchReview = z.infer<typeof dispatchReview>;
 export const command = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("acknowledge") }),
-  z.strictObject({ action: z.literal("dispatch"), unitId: z.string().min(1).max(100), verifiedPoint: point, review: dispatchReview.optional() }),
+  z.strictObject({ action: z.literal("dispatch"), unitId: z.string().min(1).max(100), verifiedPoint: point, review: dispatchReview.optional(),
+    // Further crews for a group that is too big for one. An empty list means that some people will still wait.
+    more: z.array(z.string().min(1).max(100)).max(5).optional() }),
+  z.strictObject({ action: z.literal("reinforce"), units: z.array(z.string().min(1).max(100)).min(1).max(5) }),
   z.strictObject({ action: z.literal("accept") }),
   z.strictObject({ action: z.literal("progress"), rescued: z.int().nonnegative(),
     accessBlocked: z.boolean(), position: point.optional() }),
@@ -48,7 +51,7 @@ export interface IncidentEvent {
   status: IncidentStatus;
   at: string;
   actor: "resident" | "admin" | "operator";
-  action: "submit" | "locate" | "remind" | "withdraw" | "link" | UpdateInput["command"]["action"];
+  action: "submit" | "update" | "locate" | "remind" | "withdraw" | "link" | UpdateInput["command"]["action"];
   unitId: string | null;
   // Random per-login reference, removed from resident and crew responses.
   decisionBy?: string;
@@ -62,9 +65,14 @@ export interface Incident {
     sender?: string;
     call?: { interrupted: boolean; seconds: number };
   };
+  /** Only when more than one crew is needed. The fields below are then the sum of these. See shared/crews.ts. */
+  runs?: { unitId: string; seats: number; status: "assigned" | "accepted" | "in_progress" | "done"; rescued: number;
+    accessBlocked: boolean; lastPosition: { point: Point; at: string } | null }[];
   /** Optional practice-only follow-up. The originally submitted report is immutable. */
   resident?: {
-    grade: number; phone?: string; recording?: boolean; addedPoint?: Point;
+    grade: number; phone?: string; recording?: boolean;
+    /** Told to the voice line. `approx`: the place was only named, so the pin is near it. */
+    spoken?: boolean; approx?: boolean; addedPoint?: Point;
     remindedAt?: string; withdrawnAt?: string;
   };
   /** An offline SOS. It can be written long before it arrives, and pass other phones on its way. */
@@ -76,6 +84,8 @@ export interface Incident {
     /** The voice message that came with it. `take` counts how often the person recorded. */
     voice?: { at: string; way: "bluetooth" | "internet"; take: number };
   };
+  /** The public post it came from, so that an officer can check it. */
+  post?: { network: string; thread: string; author?: string; url?: string; private?: true; unsure?: true }; // unsure: nobody has said yet what happened
   id: string;
   exercise: true;
   report: ReportInput;

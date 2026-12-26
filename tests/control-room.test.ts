@@ -21,21 +21,21 @@ const there = (path: string) => assert.ok(existsSync(new URL("../public/" + path
 const practice = JSON.parse(read("pehara/practice.json")), places = JSON.parse(read("pehara/places.json"));
 const scenes = cities.flatMap((city: any) => shields.map((key: string) => ({ city, key, ...scene(city, key, places, practice.cities) })));
 
-test("every large city opens with one Pehara and can wear all three", () => {
+test("every large city can wear every Pehara, and the documented ones have their own", () => {
   assert.ok(cities.length >= 50);
   assert.equal(new Set(cities.map((c: any) => c.id)).size, cities.length);
   assert.equal(cityOf("hyderabad").pehara, "jal");
-  assert.equal(cityOf("delhi").pehara, "agni");
+  assert.equal(cityOf("delhi").pehara, "", "nothing is claimed without a documented flood or earthquake");
   assert.equal(cityOf("bhuj").pehara, "bhu");
   assert.equal(cityOf("atlantis"), undefined);
   const drawn = read("pehara/cities/portraits.svg") + read("cities.svg");
   for (const c of cities) {
-    assert.ok(shields.includes(c.pehara), c.id);
+    assert.ok(["", ...shields].includes(c.pehara), c.id);
     assert.ok(c.center.lat > 8 && c.center.lat < 35 && c.center.lng > 68 && c.center.lng < 97, c.id + " is not in India");
-    assert.ok(c.why && c.why.length < 80, c.id + " needs one short reason");
+    assert.ok(!c.pehara === !c.why && c.why.length < 80, c.id + " needs one short reason for its shield");
     assert.ok(drawn.includes(`id="${c.id}"`), c.id + " has no landmark");
   }
-  assert.deepEqual(["flood", "fire", "earthquake", "landslide"].map(shieldFor), ["jal", "agni", "bhu", undefined]);
+  assert.deepEqual(["flood", "fire", "earthquake", "landslide"].map(shieldFor), ["jal", undefined, "bhu", undefined]);
 });
 
 test("every Pehara has its logo, 3D models and icons", () => {
@@ -72,12 +72,11 @@ test("every way a report can come in has its own name and icon", () => {
 
 test("a crew that cannot do the job is never offered", () => {
   const boat = { kind: "boat", equipment: "boat", capacity: 8 }, engine = { kind: "team", equipment: "ladder", capacity: 8 }, search = { kind: "team", equipment: "ground", capacity: 8 };
-  assert.equal(unfit({ hazard: "fire" }, 5, engine, false), "");
-  assert.equal(unfit({ hazard: "fire" }, 5, search, false), "Needs a ladder");
+  assert.equal(unfit({ hazard: "other" }, 5, search, false), "");
   assert.equal(unfit({ hazard: "flood" }, 5, engine, false), "Needs a boat");
   assert.equal(unfit({ hazard: "earthquake" }, 5, boat, false), "Needs a ground crew");
-  assert.equal(unfit({ hazard: "fire" }, 9, engine, false), "Only 8 places");
-  assert.equal(unfit({ hazard: "fire" }, null, engine, true), "Already out");
+  assert.equal(unfit({ hazard: "earthquake" }, 9, engine, false), "Only 8 places");
+  assert.equal(unfit({ hazard: "earthquake" }, null, engine, true), "Already out");
 });
 
 test("every city has a made-up scene for every Pehara", () => {
@@ -148,16 +147,16 @@ test("a desk is filled once for each city and Pehara, and never before somebody 
   assert.equal((await desk()).units.length, of("surat", "jal").crews.length);
   const both = await Promise.all([api("practice/fill", { city: "surat", pehara: "jal" }), api("practice/fill", { city: "surat", pehara: "jal" })]);
   assert.deepEqual(both.map((r) => r.status), [200, 200]);
-  const flood = of("surat", "jal"), fire = of("surat", "agni");
+  const flood = of("surat", "jal"), quake = of("surat", "bhu");
   let now = await desk();
   assert.equal(now.incidents.length, first(flood));
   assert.deepEqual(now.units.map((u: any) => u.name).sort(), flood.crews.map((c: any) => c.name).sort());
-  assert.equal((await api("practice/fill", { city: "surat", pehara: "agni" })).status, 200);
+  assert.equal((await api("practice/fill", { city: "surat", pehara: "bhu" })).status, 200);
   now = await desk();
   assert.equal(now.incidents.filter((i: any) => i.report.hazard === "flood").length, first(flood), "another Pehara leaves the first one alone");
-  assert.equal(now.incidents.filter((i: any) => i.report.hazard === "fire").length, first(fire));
+  assert.equal(now.incidents.filter((i: any) => i.report.hazard === "earthquake").length, first(quake));
   assert.equal((await api("practice/fill", { city: "surat", pehara: "jal", next: true })).data.left, flood.reports.length - first(flood) - 1);
-  assert.equal((await desk()).incidents.length, first(flood) + first(fire) + 1);
+  assert.equal((await desk()).incidents.length, first(flood) + first(quake) + 1);
 });
 
 test("a finished test leaves the desk with a record, frees its crews and never takes a resident's report", async () => {
@@ -179,7 +178,13 @@ test("a finished test leaves the desk with a record, frees its crews and never t
   assert.equal((await api("practice/keep", where, second)).status, 200);
   assert.equal((await api("practice/end", where)).data.ended, false, "another window still runs this test");
   assert.equal((await desk()).incidents.length, madeUp + 1);
+  // The resident page learns only which tests run, never who runs them or what was reported.
+  const publicly = { "x-session-id": "f".repeat(32) };
+  assert.deepEqual((await api("v1/tests/nagpur", undefined, publicly)).data, { exercise: true, running: ["jal"] });
+  assert.deepEqual((await api("v1/tests/jaipur", undefined, publicly)).data.running, []);
+  assert.equal((await api("v1/tests/atlantis", undefined, publicly)).status, 404);
   assert.equal((await api("practice/leave", {}, second)).status, 200);
+  assert.deepEqual((await api("v1/tests/nagpur", undefined, publicly)).data.running, []);
   assert.equal((await api("practice/end", where)).data.ended, true, "the other window closed");
 
   const after = await desk();
@@ -210,13 +215,13 @@ test("a finished test leaves the desk with a record, frees its crews and never t
   assert.equal((await api("command/archive", { region: "nagpur", hazard: "flood", receipts: [real.report.clientReportId] })).status, 401);
 });
 
-test("residents get their own receipts and the same practice desk receives all three hazards", async () => {
+test("residents get their own receipts and the same practice desk receives all five hazards", async () => {
   const html = await (await fetch(base + "/resident")).text();
   assert.match(html, /resident\.js/);
   const staff = { authorization: "Bearer " + (await api("practice/open", {})).data.token };
   const other = { "x-session-id": "c".repeat(32) };
   const desk = async () => (await api("command", undefined, staff)).data.incidents;
-  for (const hazard of ["flood","fire","earthquake"]) {
+  for (const hazard of ["flood","earthquake","cyclone","landslide"]) {
     const report = { clientReportId: crypto.randomUUID(), region: "hyderabad", hazard, channel: "app",
       details: "Practice at the library", priority: "urgent", people: 2 };
     const payload = { report, grade: 2 };
@@ -248,7 +253,7 @@ test("residents get their own receipts and the same practice desk receives all t
 });
 
 test("a voice attachment is saved once and only available to its resident and desk", async () => {
-  const report = { clientReportId: crypto.randomUUID(), region: "hyderabad", hazard: "fire", channel: "voice",
+  const report = { clientReportId: crypto.randomUUID(), region: "hyderabad", hazard: "earthquake", channel: "voice",
     details: "Practice observation", priority: "standard", people: null };
   const payload = { report, grade: 1, audio: { mime: "audio/webm", data: "GkXfow==" } };
   assert.equal((await api("v1/resident/reports", {report, grade:1})).status, 400);

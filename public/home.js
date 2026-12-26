@@ -94,7 +94,7 @@ export function doors({ go, place, waiting, status }) {
     alert.textContent = tests.length === 1 ? tests[0].name + " test" : tests.length + " tests";
     mount(feeds, JSON.stringify(order.map((k) => [now[k].value, now[k].feed.status, now[k].values])), () => order.map((k) => {
       const words = plainWords(k, now[k]);
-      return h("span", { class: "door-feed", style: { "--ink": signs[k].hue } }, hazardSign(k, 26), h("span", {}, h("strong", {}, signs[k].name), h("small", { class: words ? "in-words l" + words.level : "" }, words?.text ?? now[k].label)), chart(now[k], "mini"), h("b", {}, now[k].value));
+      return h("span", { class: "door-feed", style: { "--ink": signs[k].hue } }, hazardSign(k, 26), h("span", {}, h("strong", {}, signs[k].name), h("small", { class: words ? "in-words l" + words.level : "" }, words?.text ?? now[k].label)), chart(now[k], "line"), h("b", {}, now[k].value));
     }));
   } };
 }

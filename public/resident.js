@@ -1,7 +1,9 @@
 import { h } from "./dom.js";
 import { face, icon, picture } from "./command-art.js";
 import { cityOf, cities } from "./command-cities.js";
-import { peharas, shields as allShields, shieldFor } from "./hazards.js";
+import { artOf, carded, desks, keyFor, residentKey } from "./hazard-desks.js";
+import { hazardSign, signs } from "./hazard-signs.js";
+import { safetyCard } from "./resident-outlook.js";
 import { vessel } from "./vessel.js";
 import { metres } from "./roads.js";
 import { residentMap } from "./resident-map.js";
@@ -11,15 +13,15 @@ import { practiceSync } from "./practice-sync.js";
 import { incidentTimeline } from "./exercise-client.js";
 
 const $ = id => document.getElementById(id);
-const shields = allShields.filter(key => key !== "agni");
 const btn = (text, symbol, onclick, cls = "soft") => h("button", { type: "button", class: cls, onclick }, symbol && icon(symbol), text);
 const heading = text => h("h1", { tabindex: "-1" }, text);
 const pair = (...children) => h("div", { class: "pair" }, ...children);
 const coords = point => point.lat.toFixed(5) + ", " + point.lng.toFixed(5);
 const words = {
   jal: ["Flood assistance", "Report flooding", "Water depth", "flooding"],
-  agni: ["Fire assistance", "Report a fire", "Fire spread", "a fire"],
   bhu: ["Earthquake assistance", "Report damage", "Building damage", "earthquake damage"],
+  cyclone: ["Cyclone assistance", "Report storm damage", "Storm damage", "storm damage"],
+  landslide: ["Landslide assistance", "Report a landslide", "Ground movement", "a landslide"],
 };
 const urgency = [["critical", "Critical · immediate danger"], ["urgent", "High · need help soon"], ["standard", "Moderate · no immediate danger"]];
 const state = { delivered: "Received by the desk", acknowledged: "Reviewed by the desk", assigned: "Crew assigned",
@@ -28,7 +30,7 @@ const query = new URLSearchParams(location.search);
 // Inside the Android app the page has no header of its own, and the large buttons come first.
 const inApp = query.get("app") === "1", asked = location.hash;
 document.documentElement.classList.toggle("app", inApp);
-let key = [query.get("pehara"), query.get("kavach") /* old name, in saved links and in the first app */, localStorage.residentShield].find(k => shields.includes(k)) || "jal";
+let key = residentKey(query.get("pehara"), query.get("kavach") /* old name, in saved links and in the first app */, localStorage.residentShield);
 let city = cityOf(query.get("city")) || cityOf(localStorage.residentCity) || cityOf("hyderabad");
 let point = null, accuracy, nearbyText = "", page, clip, controller, sending = false, locating = false, locationTicket = 0;
 let reports = [], outbox = [], disconnected = false, messageTimer, retrying = false;
@@ -40,6 +42,34 @@ function notify(message, bad = false) {
   $("toast").hidden = false;
   messageTimer = setTimeout(() => { $("toast").hidden = true; }, 4600);
 }
+// The same public forecast as the control room, and whether a practice test runs in this city.
+const safety = safetyCard();
+// The separate entry for phones serves reports only. It has no forecast, no list of tests and no live voice.
+const entry = !!document.querySelector('a[href="/quick"]');
+let tests = [];
+function showTests() {
+  const running = tests.map(k => signs[k]?.name).filter(Boolean);
+  atlas.setTesting(tests.includes(key));
+  document.body.dataset.mode = running.length ? "test" : "monitor";
+  safety.test(running);
+}
+async function forecast() {
+  if (entry) return;
+  const where = city;
+  const snapshot = await request("v1/environment/" + where.id).catch(() => null);
+  if (where !== city) return;
+  // The server may still be fetching its first forecast. Ask again soon instead of calling it missing.
+  if (Object.values(snapshot?.feeds ?? {}).some(feed => feed.status === "loading")) return void setTimeout(forecast, 3000);
+  safety.update(snapshot, city.name);
+}
+async function checkTests() {
+  if (entry) return;
+  const where = city;
+  const answer = await request("v1/tests/" + where.id).catch(() => null);
+  if (where !== city || !answer) return;
+  tests = answer.running.filter(k => carded.includes(k));
+  showTests();
+}
 const atlas = residentMap({ notify, changeCity, onPin: setPoint, nearby: message => {
   nearbyText = message;
   if ($("nearby")) $("nearby").textContent = message;
@@ -48,10 +78,10 @@ document.querySelector(".emergency")?.prepend(icon("call", 18));
 document.querySelector(".end .plain")?.prepend(icon("shield", 19));
 function header() {
   document.body.dataset.pehara = key;
-  document.title = peharas[key].prefix + "Pehara · " + words[key][0];
-  document.querySelector("link[rel=icon]").href = face(key);
-  $("switch").replaceChildren(h("summary", { "aria-label": peharas[key].prefix + "Pehara, change disaster" }, icon(peharas[key].map.icon, 21), h("span", {}, peharas[key].prefix + "Pehara"), icon("down", 17)),
-    h("div", { class: "drop shields" }, shields.map(k => h("button", { type: "button", "data-pehara": k,
+  document.title = "Pehara · " + words[key][0];
+  document.querySelector("link[rel=icon]").href = face(artOf(key) === key ? key : "pehara");
+  $("switch").replaceChildren(h("summary", { "aria-label": signs[key].name + ", change disaster" }, hazardSign(key, 21), h("span", {}, signs[key].name), icon("down", 17)),
+    h("div", { class: "drop shields" }, carded.map(k => h("button", { type: "button", "data-pehara": k,
       "aria-current": String(k === key), onclick: () => {
         $("switch").open = false;
         if (k === key || !canLeave()) return;
@@ -59,9 +89,10 @@ function header() {
         localStorage.residentShield = key;
         header();
         home();
-      } }, h("img", { src: face(k), alt: "" }), h("span", {}, h("strong", {}, peharas[k].prefix + "Pehara"),
-        h("small", {}, peharas[k].danger)), k === key && icon("check")))));
+      } }, h("i", { class: "hazard-chip", style: { "--ink": signs[k].hue } }, hazardSign(k, 23)), h("span", {}, h("strong", {}, signs[k].name),
+        h("small", {}, words[k][1])), k === key && icon("check")))));
   atlas.configure(city, key, point);
+  showTests();
 }
 function canLeave() {
   const form = document.querySelector(".report-form"), written = !!clip?.audio || !!clip?.busy || ["details", "landmark", "phone"].some((name) => form?.elements[name]?.value.trim());
@@ -73,11 +104,16 @@ function changeCity(next) {
   localStorage.residentCity = next.id;
   clearPoint();
   atlas.configure(city, key, null);
+  tests = [];
+  showTests();
+  safety.clear(city.name);
+  void forecast();
+  void checkTests();
   showLocation();
 }
 // The bar at the bottom of the app opens parts of the page by their address, and reads there which one is open.
 let shown = "home", part = "home";
-const parts = { home: () => home(), reports: () => mine(), speak: () => reportForm(false, true) };
+const parts = { home: () => home(), reports: () => mine(), speak: () => entry ? reportForm(false, true) : void speak() };
 function follow(name = location.hash.slice(1)) {
   if (name === shown || !Object.hasOwn(parts, name)) return;
   if (!canLeave()) return history.replaceState(null, "", "#" + shown);
@@ -140,7 +176,7 @@ function showLocation() {
   box.replaceChildren(h("div", { class: "where" }, icon(point ? "map-city" : "pin", 23),
     h("div", {}, h("strong", {}, locating ? "Finding your location…" : point ? coords(point) : "Your location"),
       h("small", {}, point ? (accuracy === undefined ? "Selected on map" : "Device location · ±" + Math.round(accuracy) + " m") : unknown ? "Location unknown" :
-        page === "home" ? "Check nearby reports or request help." : city.name + " · Use GPS or set a map pin")),
+        page === "home" ? "Share it to get help faster." : city.name + " · Use GPS or set a map pin")),
     point && btn("Clear", null, clearPoint, "link")),
     pair(btn(point ? "Use GPS" : "Use my location", "center", locate), btn(point ? "Move pin" : "Set pin", "pin", () => atlas.pick())),
     h("small", { id: "nearby" }, nearbyText));
@@ -152,21 +188,22 @@ function showLocation() {
   if ($("submitReport")) $("submitReport").disabled = sending || locating || !!clip?.busy;
 }
 const locationBox = () => h("section", { id: "location", "aria-label": "Location" });
-const disclaimer = () => h("small", { class: "disclaimer" }, icon("info", 16), "If life is in danger, call 112.");
+const disclaimer = () => h("small", { class: "disclaimer" }, icon("info", 16), "This desk is not connected to the emergency services. In danger, call 112.");
 function home() {
   if (page === "mine") clearPoint();
   controller?.abort();
   clip?.reset();
   clip = null;
-  const model = key === "jal" ? vessel(64, 218) : picture(peharas[key].ride, true);
+  const model = key === "jal" ? vessel(64, 218) : picture(desks[key].ride, true);
   render("home",
-    h("div", { class: "scene", "aria-hidden": "true" }, h("div", { class: "sky on", "data-pehara": key }), model),
+    h("div", { class: "scene", "aria-hidden": "true" }, h("div", { class: "sky on", "data-pehara": artOf(key) }), model),
+    !entry && safety.node,
     heading(words[key][0]), locationBox(),
-    h("button", { class: "speak", type: "button", onclick: () => reportForm(false, true) },
+    h("button", { class: "speak", type: "button", onclick: speak },
       h("i", {}, icon("microphone", 27)), h("span", {}, "Speak to report", h("small", {}, "తెలుగు, हिन्दी, English"))),
     h("div", { class: "resident-actions" },
       btn("Request rescue", "rescue", () => reportForm(true), "rescue-button"),
-      btn(words[key][1], peharas[key].map.icon, () => reportForm(false), "report-button")),
+      btn(words[key][1], desks[key].map.icon, () => reportForm(false), "report-button")),
     h("div", { id: "mineLink" }), disclaimer());
   showLocation();
   refreshLink();
@@ -177,9 +214,38 @@ function refreshLink() {
     outbox.length ? h("small", {}, outbox.length + " waiting to send") : h("small", {}, disconnected ? "Desk offline" : deskStatus));
 }
 
-function reportForm(rescue, voice = false) {
+/** Talks to Gemini, as in JalPehara: it asks the questions and the report fills in on screen. Without it there is still the recording. */
+async function speak() {
+  const line = !entry && navigator.onLine && await request("v1/voice").catch(() => null);
+  if (!line?.on) { notify("Live voice is unavailable. Record a message or write instead."); return reportForm(false, true); }
+  const { talk } = await import("./voice.js"), { spokenReport } = await import("./voice-report.js"), id = crypto.randomUUID();
+  if (!point) locate(); // asks for the position now, so that it is there when the caller agrees to share it
+  let receipt = null;
+  talk({ request: (path, body) => request("v1/" + path, { ...body, city: city.id }) }, {
+    demo: false, name: "Pehara", notify: text => notify(text, true), city: () => city.id,
+    where: () => point && { ...point, ...(accuracy === undefined ? {} : { accuracy }) },
+    async submit(facts, at) {
+      receipt = await deliver(spokenReport(facts, at, city.id, id));
+      if (!receipt) throw Error("The desk has not confirmed it. The report is kept on this device and will be sent again.");
+      return receipt;
+    },
+    async done() {
+      if (receipt) reports = [receipt, ...reports.filter(r => r.id !== receipt.id)];
+      await refresh();
+      mine();
+      notify("Received by the desk.");
+    },
+    form(facts) {
+      const next = keyFor(facts.hazard);
+      if (carded.includes(next) && next !== key) { key = next; header(); }
+      reportForm(facts.people > 0 || (!!facts.danger && facts.danger !== "standard"), false, facts);
+    },
+  });
+}
+/** `facts` is what somebody already told the voice line. */
+function reportForm(rescue, voice = false, facts = null) {
   const clientReportId = crypto.randomUUID();
-  const reportKey = key, info = peharas[key].map;
+  const reportKey = key, info = desks[key].map;
   const title = heading(voice ? "Speak to report" : rescue ? "Request rescue" : words[key][1]);
   const person = h("input", { type: "number", name: "people", min: 1, max: 999, inputmode: "numeric", value: 1 });
   const count = h("label", {}, "People needing rescue", person);
@@ -218,7 +284,7 @@ function reportForm(rescue, voice = false) {
     if (point && metres(city.center, point) > 45000 && !confirm("This pin is outside " + city.name + ". Send it to this desk anyway?")) return;
     const grade = Number(fields.grade);
     const report = {
-      clientReportId, region: city.id, hazard: peharas[reportKey].hazard,
+      clientReportId, region: city.id, hazard: desks[reportKey].hazard,
       channel: clip.audio ? "voice" : "app", priority: fields.priority,
       people: rescue ? Number(fields.people) : null,
       details: [rescue ? "Rescue requested." : "Resident observed " + words[reportKey][3] + ".",
@@ -257,6 +323,13 @@ function reportForm(rescue, voice = false) {
     h("label", {}, "Contact number · optional", h("input", { type: "tel", name: "phone", maxlength: 24, pattern: "[+0-9 \\(\\)\\-]*", placeholder: "Your number" })),
     h("small", {}, "Sending shares the report and any pin, contact or recording with the desk. Unsent reports stay on this device for retry."),
     err, submit);
+  if (facts) {
+    if (facts.people) person.value = facts.people;
+    if (facts.danger) priority.value = facts.danger;
+    place.value = facts.place ?? "";
+    details.value = facts.what ?? "";
+    if (key === "jal") form.elements.grade.value = ["ankle", "knee", "waist", "chest"].indexOf(facts.depth) + 1;
+  }
   render("form", btn("Home", "prev", () => { if (canLeave()) home(); }, "back"), title, form);
   showLocation();
 }
@@ -376,15 +449,16 @@ async function change(item, action, pin) {
 }
 function receipt(item) {
   const { report, resident, status } = item;
-  const k = shieldFor(report.hazard), info = peharas[k], where = cityOf(report.region);
-  const hazardName = info?.map.name || (report.hazard==="cyclone" ? "Cyclone" : "Landslide");
+  const k = keyFor(report.hazard), info = desks[k] ?? desks.bhu, where = cityOf(report.region);
+  const hazardName = signs[k]?.name ?? "Emergency";
   const pin = item.verifiedPoint ?? report.point ?? resident?.addedPoint;
   const closed = resident?.withdrawnAt || status === "rescued";
   const focus = () => {
-    if (city !== where || (k && key !== k)) {
+    const next = residentKey(k, key);
+    if (city !== where || key !== next) {
       point = null;
       city = where;
-      if (k) key = k;
+      key = next;
       header();
     }
     atlas.setPin(pin);
@@ -442,6 +516,11 @@ home();
 if (inApp) { addEventListener("hashchange", () => follow()); follow(asked.slice(1)); }
 status();
 void prepare();
+void forecast();
+void checkTests();
+setInterval(() => { if (!document.hidden) void forecast(); }, 60000);
+setInterval(() => { if (!document.hidden) void checkTests(); }, 4000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { void forecast(); void checkTests(); } });
 void refresh().then(() => { if (outbox.length) void retry(); });
 window.addEventListener("online", () => retry());
 window.addEventListener("offline", refresh);

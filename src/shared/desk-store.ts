@@ -218,7 +218,7 @@ export class DeskStore {
     });
     const history=this.db.prepare("SELECT request,revision,desk,at,status,reason FROM desk_history ORDER BY seq").all()
       .filter(e=>requestIds.has(String(e.request)));
-    const positions=new Map(active.flatMap(i=>i.unitId && i.lastPosition ? [[i.unitId,i.lastPosition] as const] : []));
+    const positions=new Map(active.flatMap(i=>(i.runs ?? [i]).flatMap(r=>r.unitId && r.lastPosition ? [[r.unitId,r.lastPosition] as const] : [])));
     const cityOnly=country||state ? {} : {
       links, matches:candidates(items,links),
       crews:cityUnits.filter(u=>u.region===desk).map(({id,name,point})=>{

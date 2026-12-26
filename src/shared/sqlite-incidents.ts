@@ -2,6 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { isDeepStrictEqual } from "node:util";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { DispatchReview, Incident } from "./contracts.ts";
+import { crewsOf } from "./crews.ts";
 import type { Entry, IncidentStore, WriteResult } from "./incident-store.ts";
 
 // Exclusive to the local command exercise. Refuse operational and unknown databases.
@@ -24,13 +25,19 @@ export function commandDatabase(path: string) {
         actor TEXT NOT NULL, at TEXT NOT NULL, action TEXT NOT NULL, snapshot TEXT NOT NULL,
         PRIMARY KEY(incident,revision));
       CREATE TABLE reservations(
-        unit TEXT PRIMARY KEY, incident TEXT UNIQUE NOT NULL REFERENCES incidents(id));
+        unit TEXT PRIMARY KEY, incident TEXT NOT NULL REFERENCES incidents(id));
       CREATE TABLE witnesses(
         witness TEXT PRIMARY KEY REFERENCES incidents(id), parent TEXT NOT NULL REFERENCES incidents(id),
         at TEXT NOT NULL, CHECK(witness <> parent));
       PRAGMA application_id=${application};
       PRAGMA user_version=1;
     `);
+    // Older files allowed one crew for each report. A crew still serves one report at a time.
+    if (/UNIQUE/i.test(String(db.prepare("SELECT sql FROM sqlite_schema WHERE type='table' AND name='reservations'").get()?.sql))) db.exec(`
+      CREATE TABLE reservations_several(unit TEXT PRIMARY KEY, incident TEXT NOT NULL REFERENCES incidents(id));
+      INSERT INTO reservations_several SELECT unit,incident FROM reservations;
+      DROP TABLE reservations;
+      ALTER TABLE reservations_several RENAME TO reservations;`);
     db.exec(`CREATE TABLE IF NOT EXISTS resident_audio(
       incident TEXT PRIMARY KEY REFERENCES incidents(id) ON DELETE CASCADE,
       mime TEXT NOT NULL, clip BLOB NOT NULL)`);
@@ -47,13 +54,12 @@ export type PastTest = { id: number; region: string; hazard: string; startedAt: 
   reports: number; people: number; rescued: number;
   items: { place: string | null; priority: string; people: number | null; rescued: number; status: string }[] };
 type Crew = { kind: string; capacity: number; paused: boolean; region?: string; equipment?: string };
-export function unavailable(item: Incident, unit?: Crew) {
+export function unavailable(item: Incident, unit?: Crew, partly = false) {
   if (!unit || unit.paused) return "Crew unavailable.";
   if (unit.region && unit.region !== item.report.region) return "Crew belongs to another region.";
-  if (item.report.hazard === "fire" && unit.equipment !== "ladder") return "A fire engine with ladder crew is required.";
   if (item.report.hazard === "flood" && unit.kind !== "boat") return "A rescue boat is required.";
   if (item.report.hazard !== "flood" && unit.kind === "boat") return "Select a ground crew.";
-  if (item.outstanding !== null && item.outstanding > unit.capacity) return "Insufficient crew capacity.";
+  if (!partly && item.outstanding !== null && item.outstanding > unit.capacity) return "Insufficient crew capacity.";
 }
 
 export const decisionActor = new AsyncLocalStorage<string>();
@@ -67,6 +73,8 @@ export class SqliteIncidents implements IncidentStore {
   checkDispatch?: (incident: Incident, next: Incident, review?: DispatchReview) =>
     { error: string } | { record?: () => void };
   crew: (id: string) => Crew | undefined;
+  /** How many people a crew can take. A store that knows this can send several crews to one report. */
+  seats = (id: string) => this.crew(id)?.capacity;
   constructor(db: DatabaseSync, crew: (id: string) => Crew | undefined) {
     this.db = db;
     this.crew = crew;
@@ -155,19 +163,40 @@ export class SqliteIncidents implements IncidentStore {
         return failure("This witness is already linked. Open the primary case.");
       if (!isDeepStrictEqual(item.report,next.report) || item.receivedAt !== next.receivedAt)
         return failure("Original evidence cannot be changed.");
-      if (next.unitId && !item.unitId) {
-        const checked = this.checkDispatch?.(item, next, review);
-        if (checked && "error" in checked) return failure(checked.error);
-        const error = unavailable(item,this.crew(next.unitId));
+      const before = crewsOf(item), after = crewsOf(next), added = after.filter(unit => !before.includes(unit));
+      const checked = added.length ? this.checkDispatch?.(item, next, review) : undefined;
+      if (checked && "error" in checked) return failure(checked.error);
+      for (const unit of added) {
+        const error = unavailable(item,this.crew(unit),!!next.runs);
         if (error) return failure(error);
         const reserved = this.db.prepare("INSERT INTO reservations VALUES (?,?) ON CONFLICT DO NOTHING")
-          .run(next.unitId,next.id);
+          .run(unit,next.id);
         if (!reserved.changes) return failure("Unit already assigned. Select a different crew.");
-        checked?.record?.();
       }
+      checked?.record?.();
+      // A crew that finished its share can help somebody else, while the others go on.
+      for (const unit of before) if (next.runs && !after.includes(unit))
+        this.db.prepare("DELETE FROM reservations WHERE unit=? AND incident=?").run(unit,next.id);
       if (next.status === "rescued" && next.outstanding === 0)
         this.db.prepare("DELETE FROM reservations WHERE incident=?").run(next.id);
       this.save(next,action);
+      return { ok: true, incident: next };
+    });
+  }
+  /** A fuller report from the same person takes the place of one that nobody has reviewed yet. Messages joined to it move along. */
+  replace(owner: string, old: Incident, next: Incident): WriteResult {
+    return this.transact(() => {
+      const entry = this.raw(old.id), item = entry?.incident;
+      if (!item || entry.owner !== owner || item.revision !== old.revision || item.status !== "delivered" || item.unitId || item.resident?.withdrawnAt ||
+          this.db.prepare("SELECT 1 FROM witnesses WHERE witness=?").get(old.id)) return failure("Report already reviewed.");
+      const at = new Date().toISOString();
+      this.db.prepare("INSERT INTO incidents VALUES (?,?,?,?,?)").run(next.id,owner,next.report.clientReportId,next.revision,JSON.stringify(next));
+      this.audit(next,"received");
+      this.db.prepare("UPDATE witnesses SET parent=? WHERE parent=?").run(next.id,old.id);
+      item.resident = { grade: 0, ...item.resident, withdrawnAt: at };
+      item.revision++;
+      item.events.push({ ...item.events.at(-1)!, revision: item.revision, actor: "resident", action: "withdraw", decisionBy: undefined, at });
+      this.save(item,"replaced by a fuller report");
       return { ok: true, incident: next };
     });
   }

@@ -38,7 +38,13 @@ export function practiceSync(store: SqliteIncidents, city: string) {
     trigger("practice_requests","transfers",`CASE WHEN json_array_length(NEW.body,'$.escalations')>=2 THEN 'national'
         WHEN json_array_length(NEW.body,'$.escalations')>0 THEN 'state' ELSE 'city' END`,
       "json_extract(NEW.body,'$.destination')");
+    // When several crews work on one report, each of the others hears about it too.
     db.exec(`
+      DROP TRIGGER IF EXISTS sync_incidents_crews;
+      CREATE TRIGGER sync_incidents_crews AFTER UPDATE ON incidents WHEN json_array_length(NEW.snapshot,'$.runs')>1 BEGIN
+        INSERT INTO coordination_events(topic,audience,region,incident,unit)
+        SELECT DISTINCT 'reports','city',${area},NEW.id,json_extract(value,'$.unitId') FROM json_each(NEW.snapshot,'$.runs')
+          WHERE json_extract(value,'$.unitId') IS NOT ${crew}; END;
       DROP TRIGGER IF EXISTS sync_incidents_delete;
       CREATE TRIGGER sync_incidents_delete AFTER DELETE ON incidents BEGIN
         INSERT INTO coordination_events(topic,audience,region) VALUES('reports','city',json_extract(OLD.snapshot,'$.report.region')); END;
@@ -65,7 +71,7 @@ export function practiceSync(store: SqliteIncidents, city: string) {
       case "resident": return [`e.incident IS NOT NULL AND EXISTS (
         SELECT 1 FROM incidents i WHERE i.owner=? AND (i.id=e.incident OR EXISTS
           (SELECT 1 FROM witnesses w WHERE w.parent=e.incident AND w.witness=i.id)))`, [scope.owner]];
-      case "crew": return ["e.unit=? AND EXISTS (SELECT 1 FROM incidents i WHERE i.id=e.incident AND json_extract(i.snapshot,'$.unitId')=e.unit)", [scope.unit]];
+      case "crew": return ["e.unit=? AND EXISTS (SELECT 1 FROM incidents i WHERE i.id=e.incident AND (json_extract(i.snapshot,'$.unitId')=e.unit OR EXISTS (SELECT 1 FROM json_each(i.snapshot,'$.runs') r WHERE json_extract(r.value,'$.unitId')=e.unit)))", [scope.unit]];
       case "duty": {
         if (scope.region !== city) return ["region=? AND topic='alerts'",[scope.region]];
         const desk = scope.seat;

@@ -1,3 +1,10 @@
+/* The loader and header share the same responsive Pehara artwork. */
+#top .brand {width:160px;flex:none}
+#loader .brand {width:min(246px,72vw)}
+.brand img {display:block;width:100%;height:auto}
+@media(max-width:760px){
+  #top .brand {width:132px}
+}
 /* Keep map controls inside the unobstructed viewport. */
 #stage {--rail:clamp(258px,21vw,326px)}
 @media(min-width:1001px){
@@ -223,8 +230,8 @@ body[data-role=admin] :is(.chips,.city-row .seal) {display:none}
 }
 @media(max-width:500px){
   #top {padding:0 10px;gap:4px}
-  #top .word {display:none}
-  #top .brand {padding:0}
+  #top .brand {width:40px}
+  #loader .brand {width:84px}
   #top .end button {padding-inline:6px}
 }
 @media(max-width:420px) {

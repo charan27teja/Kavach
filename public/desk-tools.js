@@ -1,3 +1,7 @@
+import { unseated } from "./command-runs.js";
+
+/** Nobody was sent, or some of the people have no place on any crew yet. */
+const alone = row => !row.unitId || unseated(row) > 0;
 // Navigation commands are local-only. Every action comes from this allowlist.
 export const destinations = {
   queue: "dashboard", reports: "emergencies", crews: "fleet", relief: "relief",
@@ -45,7 +49,7 @@ export function totals(rows) {
   for (const row of rows) {
     if (row.outstanding == null) unknown++;
     else people += row.outstanding;
-    if (!row.unitId) unassigned++;
+    if (alone(row)) unassigned++;
     byLevel[row.report.priority]++;
   }
   return { byLevel, people, unknown, unassigned };
@@ -53,7 +57,7 @@ export function totals(rows) {
 
 export function queueMatches(row, filter, query, name) {
   if (filter === "critical" && row.report.priority !== "critical") return false;
-  if (filter === "alone" && row.unitId) return false;
+  if (filter === "alone" && !alone(row)) return false;
   return !query || [row.id, name, row.report.details, row.report.hazard].join(" ").toLowerCase().includes(query.trim().toLowerCase());
 }
 

@@ -1,9 +1,9 @@
-// The living heat layer: water that moves, fire that flickers, ground that shakes.
+// The living heat layer: water that moves, ground that shakes.
 // Colour is how bad it is, the size of a spot is how many people still wait there. Both come only from open reports.
 // A small canvas holds the danger field (0 to 1, four steps). It is redrawn when the map moves. A shader then
 // moves only its surface, so a spot never leaves its place and a shallow one never turns into a deep one.
 const RATE = 1000 / 30, FIELD = 0.34, GROW = 900;
-const styles = { jal: 0, agni: 1, bhu: 2 };
+const styles = { jal: 0, bhu: 2 };
 
 // One soft stamp per step. The peak is the step itself, and "lighten" keeps the highest value where spots meet.
 const stamps = [1, 2, 3, 4].map((step) => {
@@ -34,16 +34,13 @@ void main(){
     push=(vec2(a,b)-.5)*unit*.3;
     float w=abs(cloud(p*4.2+vec2(time*.16,-time*.1))-cloud(p*4.2-vec2(time*.12,time*.09)+4.));
     glint=smoothstep(.05,.0,w)*.34;
-  }else if(look<1.5){ // fire: licks upward, brighter and darker at once
-    float a=cloud(vec2(p.x*2.6,p.y*1.7+time*.95)), b=cloud(vec2(p.x*5.2+3.,p.y*3.+time*1.7));
-    push=vec2((a-.5)*.24,(a*.75+b*.25-.42)*.5)*unit; lift=(b-.5)*.12; glint=smoothstep(.62,.86,b)*.32;
   }else{ // broken ground: short rings run out of every spot
     push=(vec2(cloud(p*3.),cloud(p*3.+5.))-.5)*unit*.2;
   }
   float v=texture(field,(px+push)/size).r; v=clamp(v+lift*smoothstep(.1,.5,v),0.,1.);
   if(look>1.5){ float d=texture(field,uv).r; float ring=sin((1.-d)*24.-time*4.2); glint=smoothstep(.55,1.,ring)*.5*smoothstep(.03,.2,d); }
   float body=smoothstep(.02,.24,v);
-  vec3 c=mix(ramp(v),vec3(1.),glint*(look<.5?.85:.6)); float alpha=body*(look>.5&&look<1.5?.82:.74)+glint*body*.12;
+  vec3 c=mix(ramp(v),vec3(1.),glint*(look<.5?.85:.6)); float alpha=body*.74+glint*body*.12;
   // Shock waves from an epicentre: x, y in pixels, how far it reaches, how strong.
   for(int i=0;i<4;i++){ if(wave[i].w<=0.)continue; float d=length((px-wave[i].xy)*vec2(1.,1.)), t=fract(time*.16+float(i)*.31);
     for(int k=0;k<3;k++){ float r=fract(t+float(k)/3.); float ring=smoothstep(7.,0.,abs(d-r*wave[i].z))*(1.-r)*(1.-r)*wave[i].w; c=mix(c,vec3(.46,.31,.18),ring*(1.-alpha)); alpha=max(alpha,ring*.62);} }

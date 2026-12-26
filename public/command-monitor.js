@@ -48,7 +48,7 @@ export function commandMonitor({ read, render, locate }) {
   function groundSection() {
     return h("section", {class:"feed-chart"},
       h("h2",{},"Live ground movement"), h("small",{},"Last 2 minutes · real sensor"), groundTrace("large", h("div",{class:"empty-plot"},"Waiting for the sensor")),
-      h("small",{},"This sensor stands in Sri Lanka, about 1,150 km from Hyderabad. It shows live ground movement there and never raises an alert here."));
+      h("small",{},"This sensor is about 1,150 km from Hyderabad. It shows live ground movement there and never raises an alert here."));
   }
   function context(row) {
     const words = plainWords(key, row);
@@ -69,6 +69,7 @@ export function commandMonitor({ read, render, locate }) {
   }
   const link = (href, name) => h("a", {href, target:"_blank", rel:"noopener"}, name);
   const credits = () => h("small",{class:"feed-credits"}, "Public data · ", link("https://open-meteo.com/","Open-Meteo"),
+    " · ", link("https://pae-paha.pacioos.hawaii.edu/erddap/info/ncep_global/index.html","NOAA GFS via PacIOOS"),
     " · ", link("https://global-flood.emergency.copernicus.eu/","GloFAS"),
     " · ", link("https://www.seismicportal.eu/","EMSC-CSEM SeismicPortal (CC BY 4.0)"),
     " · ", link("https://doi.org/10.7914/SN/II","Global Seismograph Network via EarthScope"),

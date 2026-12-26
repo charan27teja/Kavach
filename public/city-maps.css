@@ -1,0 +1,52 @@
+/* The small maps of the Monitoring page and the colours of its levels. */
+#stage #watch {--r0:#0b7a55;--r1:#b45309;--r2:#c2222d;--rx:#5b6f78}
+#stage #watch .feed-select {grid-template-columns:clamp(220px,19.5vw,350px) clamp(176px,15vw,250px) minmax(0,1fr);cursor:default}
+#stage #watch .city-tile {display:block;padding:0;min-height:0;overflow:hidden;background:var(--foam,#eef6f4)}
+#stage #watch .city-tile .picture {position:relative;display:block;line-height:0}
+#stage #watch .city-tile .city-map {display:block;width:100%;height:auto;min-width:100%;aspect-ratio:300/168;max-width:none;touch-action:pan-y;cursor:grab;user-select:none}
+#stage #watch .city-tile .city-map:active {cursor:grabbing}
+#stage #watch .city-tile canvas.relief {display:none;margin:auto;aspect-ratio:300/168;object-fit:contain;max-width:none}
+#stage #watch .city-tile[data-picture=model] :is(.city-map,.map-tools) {display:none}
+#stage #watch .city-tile[data-picture=model] canvas.relief {display:block}
+#stage #watch .watch-card {padding:7px 0}
+.city-map .sea {fill:#cfe5ee}
+.city-map .land {fill:#eef1e4;stroke:#9fb5ad;stroke-width:.7}
+.city-map text {font:600 10px Archivo,sans-serif;fill:#27424c;paint-order:stroke;stroke:#ffffffd9;stroke-width:2.6px;stroke-linejoin:round;pointer-events:none}
+.city-map text.faint {font-weight:500;font-size:8.5px;fill:#5b737c}
+.city-map text.note {fill:#0a3d62}
+.city-map text.home-name {font-size:11.5px;font-weight:750;fill:#0a3d62}
+.city-map .home {pointer-events:none}
+.city-map .home circle {fill:#0a3d62;stroke:#fff;stroke-width:1.4}
+.city-map .home .halo {fill:#0a3d6233;stroke:none}
+#stage #watch .city-tile .map-says {position:absolute;left:6px;bottom:6px;max-width:calc(100% - 98px);display:block;padding:4px 8px;border-radius:9px;background:#fffffff0;color:#143542;font-size:12px;font-weight:660;line-height:1.3;text-align:left;box-shadow:0 1px 4px #0b334422}
+#stage #watch .city-tile .map-says.test {color:#9a3f0a;background:#fff4eaf5}
+#stage #watch .map-tools {position:absolute;right:6px;top:6px;display:grid;gap:3px}
+#stage #watch .map-tools button {width:24px;height:24px;min-height:0;border:0;padding:0;border-radius:7px;background:#fffffff0;color:#143542;font-size:15px;line-height:1;font-weight:650;cursor:pointer;display:grid;place-items:center;box-shadow:0 1px 3px #0b334426}
+#stage #watch .map-tools button:hover {background:#fff;color:var(--ink)}
+#stage #watch .city-tile :is(.pick,.open-map) {position:absolute;z-index:1}
+#stage #watch .city-tile .pick {left:6px;top:6px;display:flex;background:#ffffffe6;border-radius:9px;padding:2px;box-shadow:0 1px 3px #0b334426}
+#stage #watch .city-tile :is(.pick button,.open-map) {border:0;background:none;min-height:22px;padding:2px 8px;border-radius:7px;font-size:11.5px;line-height:1.3;font-weight:680;color:#35525d;cursor:pointer}
+#stage #watch .city-tile[data-picture=map] .pick button:first-child,#stage #watch .city-tile[data-picture=model] .pick button:last-child {background:#0b5c56;color:#fff}
+#stage #watch .city-tile .picture .open-map {right:6px;bottom:6px;background:#0b5c56;color:#fff;padding:4px 9px;box-shadow:0 1px 4px #0b334440}
+#stage #watch .city-tile .picture .open-map:hover {background:#084842}
+#stage #watch .level.risk {white-space:nowrap;display:inline-flex;align-items:center;gap:6px;color:#fff;font-size:12px;font-weight:720;padding:4px 10px}
+#stage #watch .level.risk::before {content:"";width:7px;height:7px;border-radius:50%;background:#fff}
+#stage #watch .risk.r0 {background:var(--r0)}
+#stage #watch .risk.r1 {background:var(--r1)}
+#stage #watch .risk.r2 {background:var(--r2)}
+#stage #watch .risk.rx {background:var(--rx)}
+#stage #watch .city-state {display:flex;align-items:center;gap:10px;font-size:14px;color:#2b4650}
+#stage #watch .city-state b {color:#fff;border-radius:30px;padding:5px 13px;font-size:14px;font-weight:720}
+#stage #watch .city-state.r0 b {background:var(--r0)}
+#stage #watch .city-state.r1 b {background:var(--r1)}
+#stage #watch .city-state.r2 b {background:var(--r2)}
+#stage #watch .city-state.rx b {background:var(--rx)}
+#stage #watch .risk-hours {display:flex;gap:2px}
+#stage #watch .risk-hours i {flex:1;height:7px;border-radius:2px;background:#8fd0b5}
+#stage #watch .risk-hours i.r1 {background:#f0a132}
+#stage #watch .risk-hours i.r2 {background:#d9343f}
+@media (max-width:1110px) {#stage #watch .feed-select {grid-template-columns:minmax(210px,30vw) minmax(150px,.7fr) minmax(0,1.2fr)}}
+@media (max-width:760px) {
+  #stage #watch .feed-select {grid-template-columns:minmax(0,1fr)}
+  #stage #watch .city-state span {display:none}
+}

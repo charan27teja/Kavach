@@ -61,3 +61,12 @@ export function voiceReport(facts, at, city) {
     ...(rescue && !facts.people ? { atLeast: true } : {}),
   };
 }
+
+const DESKS = ["flood", "earthquake", "cyclone", "landslide"];
+/** A finished conversation as a report for the resident desk. A place that was only named gets a pin that an officer confirms. */
+export function spokenReport(facts, at, region, clientReportId) {
+  const hazard = DESKS.includes(facts.hazard) ? facts.hazard : "other", rescue = facts.people > 0 || facts.danger !== "standard", landmark = (at?.name || facts.place || "").trim().slice(0, 160);
+  return { spoken: true, ...(at?.approx ? { approx: true } : {}), grade: hazard === "flood" ? ["ankle", "knee", "waist", "chest"].indexOf(facts.depth) + 1 : 0, report: {
+    clientReportId, region, hazard, channel: "voice", priority: facts.danger ?? (rescue ? "urgent" : "standard"), people: facts.people || null, details: facts.what?.trim() || hazardName(hazard),
+    ...(landmark ? { landmark } : {}), ...(at?.point ? { point: { lat: at.point.lat, lng: at.point.lng } } : {}), ...(hazard === "flood" && facts.depth ? { depth: facts.depth } : {}) } };
+}

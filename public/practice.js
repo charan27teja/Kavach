@@ -34,22 +34,6 @@ const tales = {
     lost: [[0, "urgent", 4, 8, "sms", [], "Please send a boat. We are {n}. The phone is about to die.", "नाव भेजिए। हम {n} लोग हैं। फ़ोन बंद होने वाला है।"]],
     shut: "Water over the road", crew: "Boat",
   },
-  agni: {
-    worst: [
-      [4, "critical", 6, 9, "voice", [["Floor", "3rd"], ["Way out", "Stairs on fire"]], "The staircase is burning. {n} of us are on the third floor, we cannot come down.", "सीढ़ी पर आग है। हम {n} लोग तीसरी मंज़िल पर फँसे हैं।"],
-      [4, "critical", 5, 8, "app", [["Floor", "4th"], ["Way out", "Stairs full of smoke"]], "Fire below us and smoke everywhere. {n} people at the front windows, fourth floor.", "नीचे आग है और हर तरफ़ धुआँ। चौथी मंज़िल की खिड़की पर {n} लोग हैं।"],
-    ],
-    twin: ["There is a big fire. I can count {n} people at the upper windows.", "The building across the road is burning. {n} people are calling from upstairs."],
-    more: [
-      [3, "urgent", 3, 6, "sms", [["Floor", "2nd"], ["Way out", "Back stairs"]], "The whole floor is burning. {n} people went to the back stairs.", "पूरी मंज़िल जल रही है। {n} लोग पीछे की सीढ़ी पर हैं।"],
-      [2, "urgent", 2, 4, "voice", [["Floor", "Basement"], ["Way out", "Smoke on stairs"]], "The store room caught fire. {n} of us are in the basement.", "गोदाम में आग लगी है। हम {n} लोग बेसमेंट में हैं।"],
-      [2, "urgent", 4, 7, "telegram", [["Floor", "1st"], ["Way out", "Front door"]], "The kitchen is on fire. {n} people are still inside.", "रसोई में आग लगी है। {n} लोग अभी अंदर हैं।"],
-      [1, "standard", null, null, "app", [["Floor", "Street"]], "Smoke is coming out of the electric box in the lane.", "गली के बिजली के डिब्बे से धुआँ निकल रहा है।"],
-      [1, "standard", 6, 9, "field", [["Floor", "Ground"], ["Way out", "Clear"]], "Smoke in the hall. {n} people are outside, one door is locked.", "हॉल में धुआँ है। {n} लोग बाहर हैं, एक दरवाज़ा बंद है।"],
-    ],
-    lost: [[0, "urgent", 3, 6, "sms", [], "Fire in our building, we are {n}. Come fast.", "हमारी बिल्डिंग में आग है, हम {n} लोग हैं। जल्दी आइए।"]],
-    shut: "Too narrow for an engine", crew: "Engine",
-  },
   bhu: {
     worst: [
       [4, "critical", 5, 7, "voice", [["Missing", "Up to {n}"], ["Road", "Rubble, on foot"]], "Our building came down. {n} people were inside. I can hear knocking.", "हमारी बिल्डिंग गिर गई। अंदर {n} लोग थे। खटखटाने की आवाज़ आ रही है।"],
@@ -121,14 +105,13 @@ function make(city, key, real, hand) {
   report(tale.worst.find((x) => x !== worst), at(6), { later: true });
 
   const parks = near(real.park).slice(0, 14), halls = near(real.hall).slice(0, 14), room = () => { const capacity = between(4, 18) * 20; return { capacity, taken: Math.round(capacity * (0.15 + roll() * 0.72)) }; };
-  const base = { jal: spots.slice(7), agni: [...near(real.fire).slice(0, 5), ...spots.slice(7)], bhu: [...shuffle(parks).slice(0, 4), ...spots.slice(7)] }[key];
+  const base = { jal: spots.slice(7), bhu: [...shuffle(parks).slice(0, 4), ...spots.slice(7)] }[key];
   const numbers = shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9]).slice(0, 4).sort(), size = shuffle([6, 8, 10, 12]);
   const starts = base.length ? base : spots;
   const crews = numbers.map((n, i) => ({ name: city.name + " " + tale.crew + " " + n, kind: key === "jal" ? "boat" : "team", equipment: peharas[key].crew, capacity: size[i], point: point(starts[i % starts.length]) }));
   const nearest = (p) => near(real.hoods).sort((a, b) => far(point(a), point(p)) - far(point(b), point(p)))[0]?.[0];
   const places = [
     ...(key === "jal" ? shuffle(halls).slice(0, 4).map((p, n) => ({ id: id + ":s" + n, kind: "shelter", name: p[0], point: point(p), ...room() })) : []),
-    ...(key === "agni" ? near(real.fire).slice(0, 5).map((p, n) => ({ id: id + ":f" + n, kind: "station", name: p[0] || "Fire station near " + nearest(p), point: point(p) })) : []),
     ...(key !== "jal" ? shuffle(parks).slice(0, key === "bhu" ? 4 : 3).map((p, n) => ({ id: id + ":g" + n, kind: "ground", name: p[0], point: point(p), ...room() })) : []),
     ...hospitals,
   ];

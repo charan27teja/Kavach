@@ -21,8 +21,9 @@ const mobileScripts = new Set(`
   command-cities vessel roads water-level hazard-signs command-directory command-map practice map flood-map danger-map
   emergency-data voice-report buildings city atlas/pm atlas/landmarks atlas/monument exercise-client
   crew-practice practice-report practice-sync mobile-shell
+  hazard-desks resident-outlook outlook plain-words live-series
 `.trim().split(/\s+/).map(name => "/" + name + ".js"));
-const styles = /^\/(?:city|command|flood-desk|voice|resident|coordination|vendor\/maplibre\/maplibre-gl)\.css$/;
+const styles = /^\/(?:city|command|flood-desk|voice|resident|resident-outlook|coordination|vendor\/maplibre\/maplibre-gl)\.css$/;
 const media = /^\/(?:(?:river|hyderabad|rescue|icons|cities)\.svg|resident\.webmanifest|(?:atlas|fonts|geo|pehara)(?:\/[\w.-]+)+\.(?:woff2|json|svg|png|webp|jpg|bin|pmtiles|glb))$/;
 const residentPost = /^\/api\/v1\/resident\/(?:reports|call|sos|sos\/voice|[a-f0-9-]{36}\/changes)$/;
 const mapModule = /^\/vendor\/maplibre\/maplibre-gl(?:-worker|-shared)?\.mjs$/;

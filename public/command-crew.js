@@ -37,9 +37,10 @@ const ready = () => document.dispatchEvent(new Event("trip")); // a new way is k
 /** The trip of a crew to its report. It is planned once, and again when a road is blocked or the crew took another way. */
 export function trip(item, crew) {
   const goal = item.verifiedPoint, from = item.lastPosition?.point ?? crew.point;
-  if (!goal || trips.has(item.id)) return trips.get(item.id);
+  const key = item.key ?? item.id; // one report can have several crews, each on a way of its own
+  if (!goal || trips.has(key)) return trips.get(key);
   const t = { track: null, held: 0 };
-  trips.set(item.id, t);
+  trips.set(key, t);
   void plan(from, goal).then((way) => { t.track = new Track(way); t.track.tempo(pace()); ready(); });
   return t;
 }

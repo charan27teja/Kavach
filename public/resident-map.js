@@ -4,13 +4,14 @@ import { finder } from "./command-directory.js";
 import { cityOf } from "./command-cities.js";
 import { markers } from "./command-map.js";
 import { scene } from "./practice.js";
-import { peharas, layers } from "./hazards.js";
+import { artOf, desks as peharas } from "./hazard-desks.js";
+import { layers } from "./hazards.js";
 import { createMap } from "./map.js";
 import { metres } from "./roads.js";
 
 export function residentMap({ notify, changeCity, onPin, nearby }) {
   const $ = id => document.getElementById(id);
-  let map, city, key, pin, selecting, examples, files, enabled, previousFocus;
+  let testing = false, map, city, key, pin, selecting, examples, files, enabled, previousFocus;
   const button = (label, symbol, onclick) => h("button", { type: "button", "aria-label": label, onclick }, icon(symbol, 22));
   const full = button("Full map", "map-expand", () => expand(!document.body.classList.contains("wide")));
   function expand(wide) {
@@ -32,7 +33,7 @@ export function residentMap({ notify, changeCity, onPin, nearby }) {
     $("region").replaceChildren(summary("map-city", city.name), h("div", { class: "drop cities" }));
     $("region").ontoggle = () => {
       if (!$("region").open) return;
-      const list = finder({ wears: id => cityOf(id).pehara, current: city.id, open: id => {
+      const list = finder({ plain: true, wears: () => artOf(key), current: city.id, open: id => {
         $("region").open = false;
         changeCity(cityOf(id));
         if (id !== "hyderabad") notify("Street detail is limited outside Hyderabad in this offline map.");
@@ -56,18 +57,19 @@ export function residentMap({ notify, changeCity, onPin, nearby }) {
     draw();
   }
   function draw() {
-    const reports = examples?.reports.filter(r => !r.later && r.report.point) ?? [];
+    // Relief points and hospitals are always there. Reports, closed roads and an epicentre exist only while a test runs.
+    const reports = testing ? examples?.reports.filter(r => !r.later && r.report.point) ?? [] : [];
     const cells = reports.filter(r => r.grade).map(r => ({ ...r.report.point, id: r.report.clientReportId, level: r.grade, size: .7, count: 1 }));
     const close = pin && reports.filter(r => metres(pin, r.report.point) <= 2000).length;
-    nearby(pin && examples ? close + " " + (close === 1 ? "report" : "reports") + " within 2 km" : "");
+    nearby(pin && examples && testing ? close + " test " + (close === 1 ? "report" : "reports") + " within 2 km" : "");
     $("legend").classList.toggle("nokey", !enabled.has("heat"));
     if (!map) return;
     const kinds = [...enabled].map(k => layers[k]?.kind).filter(Boolean);
     const { list } = markers({
       reports: [], units: [], draft: pin,
       places: examples?.places.filter(p => kinds.includes(p.kind)) ?? [],
-      closures: enabled.has("closures") ? examples?.closures ?? [] : [],
-      quakes: enabled.has("quakes") ? examples?.quakes ?? [] : [],
+      closures: testing && enabled.has("closures") ? examples?.closures ?? [] : [],
+      quakes: testing && enabled.has("quakes") ? examples?.quakes ?? [] : [],
       act: { place: p => {
         if (selecting) return finish(p.point);
         map.focus(p.point, 16);
@@ -86,7 +88,7 @@ export function residentMap({ notify, changeCity, onPin, nearby }) {
     }
     map.pins(list);
     const heat = enabled.has("heat") ? cells : [];
-    if (!map.danger?.(heat, key, enabled.has("quakes") ? examples?.quakes.map(q => q.point) ?? [] : []))
+    if (!map.danger?.(heat, artOf(key), testing && enabled.has("quakes") ? examples?.quakes.map(q => q.point) ?? [] : []))
       map.heat(heat, heat.length ? "depth" : "off", 44);
   }
   function setPin(p) {
@@ -138,5 +140,5 @@ export function residentMap({ notify, changeCity, onPin, nearby }) {
     if (pin) map.focus(pin, 15); else map.home(true);
     draw();
   }).catch(() => notify("Map unavailable. Use GPS or describe the location."));
-  return { configure, pick, setPin, focus: p => map?.focus(p, 16), collapse: () => expand(false) };
+  return { configure, pick, setPin, setTesting(next) { if (next !== testing) { testing = next; draw(); } }, focus: p => map?.focus(p, 16), collapse: () => expand(false) };
 }

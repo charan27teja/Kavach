@@ -11,6 +11,8 @@ export type WriteResult =
 export interface IncidentStore {
   list(): Iterable<Entry>;
   links?(): { witness: string }[];
+  /** How many people a crew takes. Without it a report gets one crew only. */
+  seats?(id: string): number | undefined;
   get(id: string): Entry | undefined;
   insert(owner: string, incident: Incident): WriteResult;
   commit(expectedRevision: number, next: Incident, action?: string, review?: DispatchReview): WriteResult;

@@ -4,6 +4,10 @@ import { z } from "zod";
 import type { Incident } from "./shared/contracts.ts";
 import { suggestion } from "./shared/intelligence.ts";
 import { unavailable, type SqliteIncidents } from "./shared/sqlite-incidents.ts";
+import { crewsOf } from "./shared/crews.ts";
+import { haversineKm } from "./geo.ts";
+// @ts-expect-error Shared browser rules.
+import { pickCrews } from "../public/crew-plan.js";
 import type { State } from "./operations.ts";
 
 const assessment = z.strictObject({
@@ -59,37 +63,44 @@ export function rescueReview(store: SqliteIncidents, city: string, state: () => 
     const hold = i.status !== "acknowledged" ? "Acknowledge the original before reviewing crews."
       : blocked ? "Access blocked. Review the route before dispatch."
       : i.outstanding === null ? "Headcount needs confirmation." : null;
-    const eligible = hold ? [] : units.filter(u => u.region === r.region && u.equipment === equipment &&
-      !rejected.has(u.id) && !unavailable(i,u))
+    const fits = hold ? [] : units.filter(u => u.region === r.region && u.equipment === equipment &&
+      !rejected.has(u.id) && !unavailable(i,u,true))
       .sort((a,b) => a.capacity - b.capacity || a.name.localeCompare(b.name,"en") || a.id.localeCompare(b.id))
-      .map(({id,name,capacity,equipment}) => ({id,name,capacity,equipment}));
+      .map(({id,name,capacity,equipment,point}) => ({id,name,capacity,equipment,km:pin ? haversineKm(point,pin) : 0}));
+    // One crew that can take everybody comes first. A group too big for any single crew gets the fewest that can.
+    const brief = ({km:_,...crew}: typeof fits[number]) => crew;
+    const eligible = fits.filter(u => i.outstanding === null || u.capacity >= i.outstanding).map(brief);
+    const team = fits.map(brief);
+    const together: string[] = eligible.length || !pin || !fits.length ? [] : pickCrews(fits,i.outstanding).map((u: {id:string}) => u.id);
     // With no reported pin, only the control room can supply a manually verified
     // location. Never propose a dispatch to an estimated area or landmark.
     const choices = pin ? eligible : [];
     const first = choices[0];
     const reason = hold ?? (!pin ? "Confirm a location with the resident first."
+      : together.length ? "This group needs "+together.length+" crews together."
       : !first ? "No eligible "+needs+" for this group. Review support options." : null);
     const score = { danger: ranks[r.priority], people: i.outstanding ?? 0, mobility: Number(!!flags?.mobility),
       rising: Number(!!flags?.rising), waiting: Math.max(0,Math.floor((now - Date.parse(i.receivedAt))/60000)) };
-    const id = reviewId([i.id,i.revision,rows[0]?.seq ?? 0,eligible,blocked,pin]);
+    const id = reviewId([i.id,i.revision,rows[0]?.seq ?? 0,eligible,blocked,pin,...(eligible.length ? [] : [team])]);
     const evidence = [
       r.priority+" priority · "+(i.outstanding ?? "Unknown")+" waiting · "+r.hazard,
       pin ? (r.point ? "Reported pin" : "Resident added pin")+" · Verify location and access" : "No confirmed pin",
       ...(flags?.mobility ? ["Officer confirmed mobility assistance needed"] : []),
       ...(flags?.rising ? ["Officer confirmed worsening conditions"] : []),
       ...(blocked ? ["Access blocked"] : []),
+      ...(together.length ? [together.length+" crews · "+team.reduce((n,u) => n+(together.includes(u.id) ? u.capacity : 0),0)+" places · "+r.region] : []),
       ...(first ? [needs+" · "+first.capacity+" places · "+r.region] : []),
     ];
     // T06's strict wire score has four keys. Mobility is both explicit local
     // ranking evidence and part of the explanation, without extending that schema.
     const advice = hold ? null : suggestion.parse({
       exercise:true, id, revision:i.revision, desk:r.region, incidents:[i.id],
-      action:first ? "send" : pin ? "request-help" : "ask-location", unit:first?.id ?? null,
+      action:first || together.length ? "send" : pin ? "request-help" : "ask-location", unit:first?.id ?? together[0] ?? null,
       score:{danger:score.danger,people:score.people,rising:score.rising,waiting:score.waiting},
       reason:reason ?? "Smallest available "+needs+" with enough capacity", evidence, answer:null,
     });
     return { id:i.id, revision:i.revision, reviewId:id, status:i.status, priority:r.priority, people:i.outstanding,
-      hazard:r.hazard, region:r.region, receivedAt:i.receivedAt, flags, score, choices, reason, suggestion:advice,
+      hazard:r.hazard, region:r.region, receivedAt:i.receivedAt, flags, score, choices, team, together, reason, suggestion:advice,
       rejected:[...rejected], ...(pin ? {} : { manualChoices:eligible }) };
   }
 
@@ -113,16 +124,20 @@ export function rescueReview(store: SqliteIncidents, city: string, state: () => 
   // against the current roster here, then log only after the reservation succeeds.
   store.checkDispatch = (item,next,review) => {
     if (!supported.has(item.report.hazard)) return review ? {error:stale} : {};
-    const current = recommend(item,roster(),Date.now());
-    const selected = (current.manualChoices ?? current.choices).find(u => u.id === next.unitId);
+    const current = recommend(item,roster(),Date.now()), before = crewsOf(item), added = crewsOf(next).filter(id => !before.includes(id));
+    // More crews for a report that was approved before. A crew the officer rejected stays rejected.
+    if (item.status !== "acknowledged") return added.some(id => current.rejected.includes(id)) ? {error:stale} : {};
+    const several = !!next.runs, choices = several ? current.team : current.manualChoices ?? current.choices;
+    const selected = added.every(id => choices.some(u => u.id === id)) && choices.find(u => u.id === next.unitId);
     if (!selected || !next.verifiedPoint || !current.suggestion || (review && review.id !== current.reviewId))
       return {error:stale};
     const pin = item.report.point ?? item.resident?.addedPoint;
     const same = pin?.lat === next.verifiedPoint.lat && pin?.lng === next.verifiedPoint.lng;
-    const answer = same && selected.id === current.suggestion.unit ? "approved" : "changed";
+    const planned = current.together.length ? current.together : [current.suggestion.unit];
+    const answer = same && planned.length === added.length && added.every(id => planned.includes(id)) ? "approved" : "changed";
     const actor = next.events.at(-1)!.decisionBy;
     if (!actor) return {error:"An officer decision is required."};
-    const body = { suggestion:{...current.suggestion,answer}, unit:selected.id, mobility:current.score.mobility,
+    const body = { suggestion:{...current.suggestion,answer}, unit:selected.id, ...(several ? {units:added} : {}), mobility:current.score.mobility,
       verifiedPoint:next.verifiedPoint, accessConfirmed:review?.accessConfirmed ?? null, manual:!review };
     return { record:() => save.run(item.id,item.revision,actor,Date.now(),answer,JSON.stringify(body)) };
   };
@@ -143,7 +158,7 @@ export function rescueReview(store: SqliteIncidents, city: string, state: () => 
           if (input.reviewId && input.reviewId !== current.reviewId) return false;
           let body;
           if ("unit" in input) {
-            if (!current.choices.some(u => u.id === input.unit)) return false;
+            if (!(current.together.length ? current.team : current.choices).some(u => u.id === input.unit)) return false;
             body = {unit:input.unit, suggestion:{...current.suggestion,answer:"rejected"}, mobility:current.score.mobility};
           } else {
             const {reviewId:_,...flags} = input;

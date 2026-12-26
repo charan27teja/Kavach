@@ -77,7 +77,7 @@ export function incidentQueue({ rows, filters, refresh, place, status, open, ago
         return action({class:"incident-line", "data-k":i.id, "data-id":i.id, "data-level":priority, onclick:()=>open(i.id),
           onpointerenter:()=>preview(i.id), onpointerleave:()=>preview(), onfocus:()=>preview(i.id), onblur:()=>preview()},
           el("incident-meta", h("b", {}, clay(priority,18), priorities[priority].label),
-            h("span", {}, glyph(({flood:"jal",earthquake:"bhu",fire:"agni"})[hazard] ?? (signs[hazard] ? hazard : "other"),18),hazard), ago(i.receivedAt)),
+            h("span", {}, glyph(({flood:"jal",earthquake:"bhu"})[hazard] ?? (signs[hazard] ? hazard : "other"),18),hazard), ago(i.receivedAt)),
           el("incident-place", h("strong", {}, place(i)), glyph("arrow",16)),
           el("incident-status", glyph("fleet",16), h("span", {}, waiting(i)), h("span", {}, status(i))));
       });

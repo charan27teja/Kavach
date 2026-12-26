@@ -39,5 +39,5 @@ test("earthquake words use the strongest event, and missing data is never called
     assert.equal(plainWords(key, { feed: { status }, amount: 0, values: Array(10).fill(0), events: [] }), null);
   assert.equal(say("bhu", {}), null);
   assert.equal(say("cyclone", {}), null);
-  assert.equal(say("agni", {}), null);
+  assert.equal(say("other", {}), null);
 });

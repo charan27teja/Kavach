@@ -667,6 +667,27 @@ export async function createMap(box, on) {
     },
     /** Marks the blocks nobody calls from. Each is a list of its corners. */
     quiet(rings) { if (GL) map.getSource("quiet")?.setData(collection(rings.map((r) => ({ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [[...r, r[0]].map(xy)] } })))); },
+    /** How a storm, an earthquake or rain reaches the city, drawn over the ground. Null takes it away. */
+    affect(spec) {
+      if (!GL) return;
+      const feature = (type, coordinates, properties) => ({ type: "Feature", properties, geometry: { type, coordinates } });
+      const data = collection(!spec ? [] : [...(spec.land ?? []).map((r) => feature("Polygon", [[...r, r[0]]], { kind: "land" })), ...spec.areas.map((a) => feature("Polygon", [[...a.ring, a.ring[0]]], { kind: "area", color: a.color, opacity: a.opacity })),
+        ...spec.lines.map((l) => feature("LineString", l.points.map(xy), { kind: l.dash || l.faint ? "dash" : "line", color: l.color, width: l.width * 1.4, faint: l.faint ? 0.5 : 1, label: l.note ?? l.ring ?? "" })),
+        ...spec.dots.map((d) => feature("Point", xy(d.point), { kind: "dot", color: d.color, r: d.r * 1.5, opacity: d.soft ? 0.65 : 1, label: d.large ?? d.label ?? "" }))]);
+      const source = map.getSource("affect");
+      if (source) return source.setData(data);
+      if (!spec) return;
+      map.addSource("affect", { type: "geojson", data });
+      const only = (kind) => ["==", ["get", "kind"], kind], words = { "text-field": ["get", "label"], "text-font": ["Noto Sans Regular"], "text-size": 13 }, ink = { "text-color": "#1c3340", "text-halo-color": "#ffffff", "text-halo-width": 1.6 };
+      // Under every street and name: from far away the bundled city map is only a small part of the picture.
+      map.addLayer({ id: "affect-land", type: "fill", source: "affect", maxzoom: 9, filter: only("land"), paint: { "fill-color": "#f1f3e6", "fill-outline-color": "#9fb5ad" } }, map.getStyle().layers.find((l) => l.type !== "background")?.id);
+      map.addLayer({ id: "affect-area", type: "fill", source: "affect", filter: only("area"), paint: { "fill-color": ["get", "color"], "fill-opacity": ["get", "opacity"] } });
+      map.addLayer({ id: "affect-line", type: "line", source: "affect", filter: only("line"), layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": ["get", "color"], "line-width": ["get", "width"] } });
+      map.addLayer({ id: "affect-dash", type: "line", source: "affect", filter: only("dash"), paint: { "line-color": ["get", "color"], "line-width": ["get", "width"], "line-opacity": ["get", "faint"], "line-dasharray": [2.4, 1.8] } });
+      map.addLayer({ id: "affect-dot", type: "circle", source: "affect", filter: only("dot"), paint: { "circle-color": ["get", "color"], "circle-radius": ["get", "r"], "circle-opacity": ["get", "opacity"], "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.5 } });
+      map.addLayer({ id: "affect-note", type: "symbol", source: "affect", filter: ["any", only("dash"), only("line")], layout: { ...words, "symbol-placement": "line-center" }, paint: ink });
+      map.addLayer({ id: "affect-name", type: "symbol", source: "affect", filter: only("dot"), layout: { ...words, "text-anchor": "left", "text-offset": [1, 0], "text-optional": true }, paint: ink });
+    },
     /** Lets the Musi stand some metres above its usual level. Only Hyderabad has the ground for it. */
     water(level) {
       if (!GL) return;

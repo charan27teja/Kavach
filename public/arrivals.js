@@ -5,7 +5,7 @@ import {glyph} from "./pehara.js";
 import {clay} from "./pehara/clay.js";
 import {signs} from "./hazard-signs.js";
 
-export function arrivalsPanel({open, place, waiting, keyOf, simulated, ago, available}) {
+export function arrivalsPanel({open, place, waiting, keyOf, simulated, ago, available, popup = true}) {
   const changes = arrivalLog();
   const count = h("b",{hidden:true});
   const trigger = h("button", {type:"button",class:"arrival-bell",title:"New reports",
@@ -67,6 +67,10 @@ export function arrivalsPanel({open, place, waiting, keyOf, simulated, ago, avai
   document.addEventListener("pointerdown",e=>{
     if (!panel.hidden && !panel.contains(e.target) && !trigger.contains(e.target)) toggle(false,false);
   });
+  function ring() {
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+      trigger.querySelector("svg").animate([{transform:"rotate(-14deg)"},{transform:"rotate(14deg)"},{transform:"rotate(-8deg)"},{transform:"none"}],{duration:520});
+  }
   function reveal() {
     if (!deferred || document.hidden || document.querySelector("dialog[open]") || !active?.rows.length) return;
     deferred = false;
@@ -89,12 +93,12 @@ export function arrivalsPanel({open, place, waiting, keyOf, simulated, ago, avai
       paint();
       if (!active.rows.length && !panel.hidden && !panel.contains(document.activeElement)) toggle(false,false);
       if (!active.fresh.length) return 0;
+      ring();
+      if (!popup) return active.fresh.length; // the page announces each report itself, the bell only keeps the unread ones
       const first=active.rows.find(i=>active.fresh.includes(i.id));
       const region=first.report.priority==="critical" ? urgent : announce;
       region.textContent=active.fresh.length+" new. "+priorities[first.report.priority].label+" · "+
         (simulated(first) ? "Test report" : "Resident report")+" · "+place(first)+" · "+waiting(first);
-      if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
-        trigger.querySelector("svg").animate([{transform:"rotate(-14deg)"},{transform:"rotate(14deg)"},{transform:"rotate(-8deg)"},{transform:"none"}],{duration:520});
       deferred=true;
       if (!panel.contains(document.activeElement)) reveal();
       return active.fresh.length;

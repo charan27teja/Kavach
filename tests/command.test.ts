@@ -38,7 +38,7 @@ test("exercise recovers cases, witnesses, receipts, unit locks and the officer d
   const unit = {region:"hyderabad",equipment:"ladder",kind:"team",point,capacity:8};
   await admin("units",{...unit,name:officer.name,password:officer.password},201);
   await admin("units",{...unit,name:"Small",capacity:2,password:token()},201);
-  await admin("units",{...unit,name:"Search",equipment:"ground",password:token()},201);
+  await admin("units",{...unit,name:"Search",equipment:"boat",kind:"boat",password:token()},201);
   const [large,small,wrong] = (await admin("command")).units;
   assert.ok(!("auth" in large));
   const report = {point,region:"hyderabad",hazard:"fire",details:"Five upstairs",people:5,

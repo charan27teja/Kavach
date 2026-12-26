@@ -55,6 +55,14 @@ The Android app in `android` sends an SOS through the internet, by SMS or from p
 
 The control room suggests which reports are about the same family, across languages and channels, and marks flooded areas that nobody calls from. See [how it works and what it measured](docs/matching.md).
 
+## Take reports from social media posts
+
+Somebody tags the desk's account in a post, the post becomes a report in the control room, and a bot answers them once. It works on Bluesky, which is free, and on X, which is paid. Run `npm run pehara` and open [the practice page](http://127.0.0.1:3215/tagged) to try it without an account. The [guide](docs/social-posts.md) covers the setup, costs and rules.
+
+## Speak to report
+
+Run `npm run pehara` with a `GEMINI_API_KEY` in `.env` and open [the resident page](http://127.0.0.1:3215/resident). **Speak to report** opens a live conversation with Gemini in English, Hindi or Telugu, as in JalPehara. It asks what happened, where, and how many people need help, and sends the report to the control room. The browser gets a pass that works once, never the key. One person can start six calls in ten minutes. Without a key the page offers a recording and the written form. Phones allow the microphone only on https or on this computer.
+
 ## Monitor public environmental data
 
 Run `npm run monitor` for the [monitoring drill](http://127.0.0.1:3102/exercise). For optional Gemini voice, run `npm run monitor -- <path-to-private-env-file>`. The three environmental sources require no key. The separate exercise command keeps the public feeds off. Use fictional reports.
@@ -64,6 +72,7 @@ Select Hyderabad, Alappuzha or Guwahati. The server retrieves data for fixed cit
 | Provider | What the display means |
 | --- | --- |
 | [Open-Meteo weather](https://open-meteo.com/en/docs) | Current model conditions and the sum of 24 hourly precipitation estimates. |
+| [NOAA GFS through PacIOOS](https://pae-paha.pacioos.hawaii.edu/erddap/info/ncep_global/index.html) | The same readings in steps of 3 hours, used when Open-Meteo does not answer. |
 | [Open-Meteo and GloFAS](https://open-meteo.com/en/docs/flood-api) | Modeled river flow in m³/s by UTC date. The grid may select another river. It cannot confirm local flooding or gauge height. |
 | [EMSC earthquakes](https://www.seismicportal.eu/fdsn-wsevent.html) | Catalog entries from the previous 24 hours within 500 km of the selected city, and the last one listed in 30 days. Events may be missing or revised. Credit EMSC-CSEM SeismicPortal, [CC BY 4.0](https://www.seismicportal.eu/terms.html). |
 
@@ -125,7 +134,6 @@ Each region could operate independently in Normal, Watch, Alert, Emergency, Reco
 | Proposed module | Focus |
 | --- | --- |
 | JalPehara | Floods |
-| AgniPehara | Fires |
 | BhuPehara | Earthquakes and landslides |
 | VayuPehara | Cyclones and atmospheric threats |
 | SamudraPehara | Tsunamis and coastal hazards |

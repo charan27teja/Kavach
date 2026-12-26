@@ -7,9 +7,6 @@ body[data-pehara="cyclone"] .dash,
 body[data-pehara="landslide"] .dash {
   --sent-mark: url("/pehara/desk-icons.svg#rescue");
 }
-body[data-pehara="agni"] .dash {
-  --sent-mark: url("/pehara/desk-icons.svg#engine");
-}
 body[data-pehara="bhu"] .dash {
   --sent-mark: url("/pehara/desk-icons.svg#rescue");
 }
@@ -113,6 +110,7 @@ body[data-pehara] .dash {
   & [data-k="via-voice"], & .via:has(use[href$="#call"]) { --mark: url("/pehara/desk-icons.svg#voice"); }
   & [data-k="via-sms"], & .via:has(use[href$="#sms"]) { --mark: url("/pehara/desk-icons.svg#sms"); }
   & [data-k="via-telegram"], & .via:has(use[href$="#plane"]) { --mark: url("/pehara/desk-icons.svg#telegram"); }
+  & [data-k="via-social"], & .via:has(use[href$="#social"]) { --mark: url("/pehara/desk-icons.svg#social"); }
   & [data-k="via-app"], & .via:has(use[href$="#mobile"]) { --mark: url("/pehara/desk-icons.svg#app"); }
   & [data-k="via-field"], & .via:has(use[href$="#radio"]) { --mark: url("/pehara/desk-icons.svg#field"); }
   & [data-k="via-relay"], & .via:has(use[href$="#signal"]) { --mark: url("/pehara/desk-icons.svg#relay"); }
@@ -123,7 +121,7 @@ body[data-pehara] .dash {
     box-shadow: none;
   }
   & .origins .origin i, & .origins .origin:hover i { background-size: 80%; }
-  & .key i svg, & .tile .ping svg, & .origin i svg { display: none; }
+  & .key i svg, & .tile .ping:not(.severity) svg, & .origin i svg { display: none; }
   & .strip .via:has(> svg:only-child)::before {
     content: "";
     width: 20px;

@@ -6,6 +6,7 @@ import { practiceTransfers } from "./practice-transfers.ts";
 import { rescueReview } from "./rescue-review.ts";
 import { mountMobile } from "./mobile-access.ts";
 import type { State } from "./operations.ts";
+import { crewsOf, viewOf } from "./shared/crews.ts";
 import type { SqliteIncidents } from "./shared/sqlite-incidents.ts";
 // @ts-expect-error Shared browser catalogue.
 import { cityOf } from "../public/command-cities.js";
@@ -68,9 +69,10 @@ export function coordination(store: SqliteIncidents, state: () => State, city: s
       recommendations: desk === city ? review.list(city) : [],
       reports: desk === city ? store.list().flatMap(({ incident: i }) =>
         i.report.region !== city || i.resident?.withdrawnAt || i.report.hazard === "fire" ? [] :
-          [{ id: i.id, revision: i.revision, priority: i.report.priority, status: i.status, remaining: i.outstanding,
+          (i.runs && crewsOf(i).length ? crewsOf(i).map(unit => viewOf(i, unit)) : [i]).map(i => // one line for each crew
+          ({ id: i.id, revision: i.revision, priority: i.report.priority, status: i.status, remaining: i.outstanding,
              unit: i.unitId, name: state().units.find(u => u.id === i.unitId)?.name, blocked: i.accessBlocked,
-             position: i.lastPosition }]) : [],
+             position: i.lastPosition }))) : [],
       requests: transfers.list(desk), available: transfers.available(desk),
       reserves: transfers.reserves.snapshot(desk),
     }));

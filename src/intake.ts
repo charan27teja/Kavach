@@ -26,14 +26,14 @@ export type Need = "place" | "people" | "depth" | "landmark" | "again" | null;
 export type Ask = boolean | { pin?: boolean; keys?: string[][] };
 export type Sender = (to: string, text: string, ask: Ask, aloud: boolean, later?: boolean) => Promise<void>; // later: it belongs after the message before it
 
-const schema = z.object({
+export const readSchema = z.object({
   hazard: hazard.optional(),
   about: z.enum(["rescue", "observation", "flood", "safe", "question", "other"]),
   transcript: z.string(), language: z.string(), reply_in: z.enum(["en", "hi", "te"]), english: z.string(),
   people: z.int().min(-1), depth: z.enum(waterLevels), priority: z.enum(["critical", "urgent", "standard"]),
   place: z.string(), area: z.string(), same_rescue: z.boolean(), correction: z.boolean(),
 });
-export type Read = z.infer<typeof schema>;
+export type Read = z.infer<typeof readSchema>;
 export type Message = {
   id: string; thread: string; via: Via; city: string; at: number; kind: "text" | "voice" | "photo" | "pin"; text: string;
   // reading: with Gemini now. map: on a case with a pin. where: on a case that has no place yet. check: a person should read it. other: not for the desk.
@@ -243,7 +243,7 @@ export class Intake {
       message: text || (media?.kind === "audio" ? "(voice note)" : "(photo)") }) }];
     if (media) input.push({ type: media.kind, data: media.data_base64, mime_type: media.mime_type });
     try {
-      return await this.#ai!.generateJson({ task: "understand", system: READ_SYSTEM, input, schema });
+      return await this.#ai!.generateJson({ task: "understand", system: READ_SYSTEM, input, schema: readSchema });
     } catch (error) {
       if (!(error instanceof AiUnavailableError)) throw error;
       console.error(error.message);

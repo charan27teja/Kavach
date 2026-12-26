@@ -213,3 +213,29 @@ test("S02 · missing pins require verification, linked witnesses and withdrawals
   assert.deepEqual(saved.verifiedPoint,point);
   assert.equal(saved.report.point,undefined);
 });
+
+test("a group too big for one crew gets several through the same officer review",async t=>{
+  const f=await setup(t);
+  const big=await f.unit("Large",12), small=await f.unit("Small",8), spare=await f.unit("Spare",6);
+  const id=await f.submit({people:20,priority:"critical"}), item=await f.find(id);
+  assert.deepEqual([ids(item.choices),new Set(ids(item.team)),new Set(item.together)],[[],new Set([big,small,spare]),new Set([big,small])]);
+  assert.match(explanation(item),/needs 2 crews together/);
+  assert.doesNotThrow(()=>suggestion.parse(item.suggestion));
+  assert.equal(item.suggestion.action,"send");
+  const team=(units:string[],from=item)=>({revision:from.revision,command:{...dispatch(units[0],point,from),more:units.slice(1)}});
+  // A rejected crew cannot come back as one of several, and an old review no longer counts.
+  await f.admin.request("command/reports/"+id+"/reject",{...reviewFields(item),unit:spare});
+  const now=await f.find(id);
+  assert.deepEqual(now.rejected,[spare]);
+  await f.admin.request(events(id),team([big,small]),409);
+  await f.admin.request(events(id),team([big,small,spare],now),409);
+  assert.equal(f.db.prepare("SELECT unit FROM reservations").all().length,0);
+  const sent=await f.admin.request(events(id),team([big,small],now));
+  assert.deepEqual(sent.runs.map((r:any)=>[r.unitId,r.seats]),[[big,12],[small,8]]);
+  assert.deepEqual(new Set(f.db.prepare("SELECT unit FROM reservations").all().map(r=>r.unit)),new Set([big,small]));
+  const saved=f.db.prepare("SELECT kind,body FROM practice_reviews WHERE incident=? ORDER BY seq DESC").all(id);
+  assert.deepEqual([saved.length,saved[0].kind,JSON.parse(String(saved[0].body)).units.length],[2,"approved",2],"one decision is kept for the whole team");
+  assert.deepEqual((await f.duty.desk()).reports.map((r:any)=>[r.name,r.remaining]),[["Large",12],["Small",8]]);
+  const told=f.db.prepare("SELECT DISTINCT unit FROM coordination_events WHERE incident=? AND unit IS NOT NULL").all(id).map(r=>r.unit);
+  assert.deepEqual(new Set(told),new Set([big,small]),"every crew hears about its report");
+});

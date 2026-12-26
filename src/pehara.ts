@@ -4,7 +4,7 @@ import "./old-name.ts";
 import { cycloneMonitor } from "./cyclones.ts";
 import { environmentMonitor } from "./environment.ts";
 import express from "express";
-import { createHash, createHmac, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -32,11 +32,17 @@ import { silentDesk } from "./silent-desk.ts";
 import { sosDesk } from "./sos-desk.ts";
 import { startRadio } from "./sos-radio.ts";
 import { supportDesk } from "./support-desk.ts";
+import type { AiGateway } from "./ai/gateway.ts";
+import { Advisor, SavedAnswers, type World } from "./advice.ts";
+import { TaggedPosts } from "./tagged.ts";
+import { BlueskyAccount } from "./bluesky.ts";
+import { spokenRoutes } from "./spoken.ts";
+import { XAccount } from "./x.ts";
 // The page and the server make the same practice scene from the same file, so it is never sent between them.
 // @ts-expect-error Browser code has no type file.
 import { cities, cityOf } from "../public/command-cities.js";
 // @ts-expect-error Browser code has no type file.
-import { peharas, shields } from "../public/hazards.js";
+import { peharas, shieldFor, shields } from "../public/hazards.js";
 // @ts-expect-error Browser code has no type file.
 import { scene } from "../public/practice.js";
 
@@ -47,27 +53,41 @@ const places = file("places.json"), written = file("practice.json").cities;
 
 const ask = z.strictObject({ crew: z.string().max(100).optional() });
 const test = z.strictObject({ city: region.refine((id) => cityOf(id), "There is no desk for this city."), pehara: z.enum(["cyclone", "landslide", ...shields]) });
+/** A made-up public post that tags the desk. It takes the same way as a real one, and nothing is posted online. */
+const tag = z.strictObject({ author: z.string().regex(/^\w{1,15}$/), text: z.string().trim().min(1).max(280), under: z.string().trim().max(280).optional(), thread: z.uuid().optional() });
 const since = z.number().optional(); // when the window started this test
 const fill = test.extend({ since, next: z.boolean().optional(), only: z.literal("crews").optional() });
 
-export function pehara(options: { regional?: boolean; ground?: ReturnType<typeof seismograph>; file: string; key: string; clock?: () => number; practiceClock?: () => number; alertPolicy?: typeof import("./duty-alerts.ts").defaultPolicy; practiceReaders?: PracticeReaders; hear?: Parameters<typeof messages>[1]["hear"]; backup?: Parameters<typeof messages>[1]["backup"]; everywhere?: boolean; environment?: ReturnType<typeof environmentMonitor>; storms?: ReturnType<typeof cycloneMonitor> }) {
+/** The relief points and areas that the suggestions may name. They are the ones the desk shows on its map. */
+const world: World = (region, hazard) => {
+  const city = cityOf(region), found = scene(city, shieldFor(hazard) ?? "jal", places, written);
+  const relief = found.places.filter((p: any) => (hazard === "flood" || hazard === "cyclone" ? p.kind === "shelter" : p.kind === "ground" || p.kind === "shelter"))
+    .map((p: any) => ({ id: p.id, name: p.name, point: p.point, ...(p.capacity ? { capacity: p.capacity, sheltered: p.taken ?? 0 } : {}) }));
+  const areas = region === "hyderabad" ? loadCity().localities : (places[region]?.hoods ?? []).map(([name, lat, lng]: [string, number, number]) => ({ id: name, name, lat, lng, aliases: [] }));
+  return { relief, localities: areas.length ? areas : [{ id: city.id, name: city.name, ...city.center, aliases: [] }] };
+};
+
+export function pehara(options: { regional?: boolean; ground?: ReturnType<typeof seismograph>; file: string; key: string; clock?: () => number; practiceClock?: () => number; alertPolicy?: typeof import("./duty-alerts.ts").defaultPolicy; practiceReaders?: PracticeReaders; hear?: Parameters<typeof messages>[1]["hear"]; backup?: Parameters<typeof messages>[1]["backup"]; everywhere?: boolean; environment?: ReturnType<typeof environmentMonitor>; storms?: ReturnType<typeof cycloneMonitor>; reader?: AiGateway | null; adviser?: AiGateway | null; answers?: string; voice?: { key: string; get?: typeof fetch } | null }) {
   mkdirSync(dirname(options.file), { recursive: true });
   if (!existsSync(options.key)) writeFileSync(options.key, randomBytes(32).toString("hex"), { mode: 0o600 });
   const key = readFileSync(options.key, "utf8").trim();
   const secret = (use: string) => createHmac("sha256", key).update(use).digest("hex");
   const history = JSON.parse(readFileSync(new URL("../data/landslide-history.json", import.meta.url), "utf8")).counts;
+  const saved = new SavedAnswers(options.answers ?? null, fileURLToPath(new URL("../data/desk-answers.json", import.meta.url)));
+  const advisor = new Advisor(world, options.adviser ?? null, saved);
   const desk = operations({
-    file: ":memory:", exercise: true, localSetup: true, commandFile: options.file,
+    file: ":memory:", exercise: true, localSetup: true, commandFile: options.file, advice: (region, view) => (cityOf(region) ? advisor.get(region, view) : null),
     practiceReaders: options.practiceReaders, practiceClock: options.practiceClock, alertPolicy: options.alertPolicy,
     environment: options.environment && (region => {
       const snapshot = options.environment?.snapshot(region);
-      return snapshot ? { ...snapshot, storms: options.storms?.snapshot(), landslideHistory: history[region] } : null;
+      return snapshot ? { ...snapshot, storms: options.storms?.snapshot(), stormBefore: options.storms?.before?.() ?? null, around: options.environment?.around?.() ?? [], landslideHistory: history[region] } : null;
     }),
   });
   const app = express();
   app.locals = desk.locals;
   // Only fixtures created by this server may be retired by a meter reset.
   app.locals.fixtureOwner = createHash("sha256").update(secret("resident")).digest("hex");
+  const tagged: TaggedPosts = (app.locals.tagged = new TaggedPosts(desk.locals.incidents, options.reader ?? null));
   let officer = "";
 
   // Calls the desk the way a browser does, so its own checks still decide.
@@ -87,7 +107,7 @@ export function pehara(options: { regional?: boolean; ground?: ReturnType<typeof
   }
 
   const local = ["127.0.0.1", "::1", "::ffff:127.0.0.1"];
-  app.use("/api/practice", express.json({ limit: "2kb" }), (req, res, next) => {
+  app.use("/api/practice", express.json({ limit: "4kb" }), (req, res, next) => {
     res.set("Cache-Control", "no-store");
     const origin = req.get("origin");
     const here = local.includes(req.socket.remoteAddress ?? "") && ["localhost", "127.0.0.1"].includes(req.hostname) && !req.get("x-forwarded-for");
@@ -135,6 +155,12 @@ export function pehara(options: { regional?: boolean; ground?: ReturnType<typeof
     return true;
   }
   app.post("/api/practice/keep", (req, res) => { res.json({ stopped: !keep(req, test.extend({ since }).parse(req.body)) }); });
+  /** The tests that run in a city now. The resident page shows made-up reports only while one does. */
+  app.get("/api/v1/tests/:city", (req, res) => {
+    if (!cityOf(req.params.city)) return void res.status(404).json({ error: "There is no desk for this city." });
+    const active = [...running].filter(([id, open]) => id.startsWith(req.params.city + ":") && [...open.values()].some((at) => Date.now() - at < LEFT_MS)).map(([id]) => id.split(":")[1]);
+    res.set("Cache-Control", "no-store").json({ exercise: true, running: active });
+  });
   /** A window that closes or reloads no longer runs anything. */
   app.post("/api/practice/leave", (req, res) => { for (const open of running.values()) open.delete(req.get("x-session-id")!); res.json({ ok: true }); });
   /** Ends a test and takes its made-up reports off the desk, unless another window still runs it. `all` ends it there too. */
@@ -148,6 +174,11 @@ export function pehara(options: { regional?: boolean; ground?: ReturnType<typeof
     const { test: record } = await call(req, "command/archive", { region: city, hazard: reports[0].report.hazard, receipts: reports.map((r) => r.report.clientReportId) }, await officerToken(req));
     res.json({ ended: !!record });
   }));
+  app.post("/api/practice/tag", async (req, res) => {
+    const { author, thread, ...post } = tag.parse(req.body), id = randomUUID();
+    res.json({ id, thread: thread ?? id, ...(await tagged.receive({ ...post, network: "Practice", handle: "PeharaDesk", id, thread: thread ?? id, answers: !!thread || !!post.under, author: "practice:" + author.toLowerCase(), name: author })) });
+  });
+  app.get("/tagged", (_req, res) => res.sendFile(fileURLToPath(new URL("../public/tagged.html", import.meta.url))));
   app.post("/api/practice/fill", inTurn(put));
   async function put(req: express.Request, res: express.Response) {
     const { city, pehara: key, next, only, since } = fill.parse(req.body);
@@ -218,6 +249,7 @@ export function pehara(options: { regional?: boolean; ground?: ReturnType<typeof
     finder: (city) => ({ find: (words, area) => known(finder(city).find(words, area ?? "")), mention: (text) => known(finder(city).mention(text)) }) });
   desk.locals.command.use("/families", kin.router);
   desk.locals.command.use("/silent", silentDesk(desk.locals.incidents, { clock: options.clock, beside: (point) => finder("hyderabad").beside(point) }).router);
+  app.use("/api/v1", spokenRoutes(options.voice ?? null));
   app.use(desk);
   return app;
 }
@@ -289,17 +321,24 @@ function answerCalls(desk: number, keyFile: string): LineIn | undefined {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT ?? 3215), key = "var/pehara-exercise.key";
   // The practice data and the key from before the new name are taken over once.
-  for (const end of [".key", ".sqlite", ".sqlite-wal", ".sqlite-shm"]) {
-    const from = "var/kavach-exercise" + end, to = "var/pehara-exercise" + end; // old name
+  // So is what the accounts have already answered. Without it the desk would answer old posts a second time.
+  for (const end of ["exercise.key", "exercise.sqlite", "exercise.sqlite-wal", "exercise.sqlite-shm", "bluesky.json", "x.json", "answers.json", "forecast.json"]) {
+    const from = "var/kavach-" + end, to = "var/pehara-" + end; // old name
     if (existsSync(from) && !existsSync(to)) try { renameSync(from, to); } catch { console.warn("Close the other copy of Pehara first: " + from + " is in use."); }
   }
   const locations = cities.map(({ id, center }: { id: string; center: { lat: number; lng: number } }) => ({ id, ...center }));
-  const environment = environmentMonitor(fetch, Date.now, locations);
+  mkdirSync("var", { recursive: true });
+  const environment = environmentMonitor(fetch, Date.now, locations, false, "var/pehara-forecast.json");
   const storms = cycloneMonitor();
   const ground = seismograph();
   let readers: PracticeReaders | undefined;
   try { readers = practiceReaders(process.env, followModel(process.env)); } catch (error) { console.warn("Reports wait for an officer, no model reads them. " + (error as Error).message); }
-  const app = pehara({ environment, storms, ground, practiceReaders: readers, hear: listener(process.env), backup: backupReader(process.env), everywhere: process.env.PEHARA_CITIES?.trim() === "all", file: "var/pehara-exercise.sqlite", key });
+  // Both are optional and come from .env: Gemini reads the posts, and an account on Bluesky or X receives them.
+  const gemini = process.env.GEMINI_API_KEY?.trim(), reader = gemini ? hedged(createLiveGateway(24), 4000) : null;
+  // The suggestions have a call budget of their own, so a busy desk never delays reading a message.
+  const adviser = gemini ? createLiveGateway() : null;
+  const app = pehara({ environment, storms, ground, practiceReaders: readers, hear: listener(process.env), backup: backupReader(process.env), everywhere: process.env.PEHARA_CITIES?.trim() === "all", reader, adviser, voice: gemini ? { key: gemini } : null, answers: "var/pehara-answers.json", file: "var/pehara-exercise.sqlite", key });
+  const accounts = [BlueskyAccount.from(process.env, app.locals.tagged, "var/pehara-bluesky.json"), XAccount.from(process.env, app.locals.tagged, "var/pehara-x.json")];
   app.listen(port, "127.0.0.1", (error?: Error) => { // Express also calls this when the port cannot be opened
       if (error) {
         console.error((error as NodeJS.ErrnoException).code === "EADDRINUSE" ? "Port " + port + " is in use. Close the other copy of Pehara first, or set PORT." : error.message);
@@ -307,6 +346,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       }
       storms.start();
       environment.start();
+      for (const account of accounts) account?.start(); // only now, so a second copy never answers a post twice
       console.log("Pehara control room: http://127.0.0.1:" + port + "/admin");
       console.log("City, state and national desks: http://127.0.0.1:" + port + "/support");
       if (readers?.local) console.log("Text reports are read by " + readers.local.model + (readers.local.location === "hosted" ? readers.canShare?.("", 0, false, "local") ? ", which is hosted" : ", but PEHARA_MODEL_SHARE is not yes, so nothing is sent" : ", on this computer"));
@@ -315,5 +355,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       app.locals.cable = cable(3217, process.env);
       app.locals.lines = openLines(app.locals.messages, process.env, process.argv.includes("--phone") ? answerCalls(port, key) : undefined);
       if (process.platform === "win32" && process.env.PEHARA_BLUETOOTH?.trim().toLowerCase() !== "off") app.locals.radio = startRadio(app.locals.sos, console.log, app.locals.callMe);
-    }).on("close", () => { environment.stop(); storms.stop(); ground.stop(); app.locals.radio?.close(); app.locals.cable?.close(); });
+    }).on("close", () => { environment.stop(); storms.stop(); ground.stop(); app.locals.radio?.close(); app.locals.cable?.close(); app.locals.lines?.stop(); for (const account of accounts) account?.stop(); });
 }

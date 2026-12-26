@@ -3,7 +3,7 @@ import express from "express";
 import { SqliteIncidentStore } from "./shared/sqlite-incident-store.ts";
 import type { AlertFeed, Escalation } from "./shared/alerts.ts";
 import { exerciseApi } from "./exercise-api.ts";
-import { commandApi } from "./command-api.ts";
+import { commandApi, type Advise } from "./command-api.ts";
 import { residentApi } from "./resident-api.ts";
 import { practiceIntake } from "./practice-intake.ts";
 import { coordination } from "./coordination.ts";
@@ -163,7 +163,7 @@ function check(ok: unknown, message: string, status = 409): asserts ok {
 }
 
 // Single server, serialized synchronous mutations. Persist before making any write visible.
-export function operations(options: { file: string; exercise?: boolean; commandFile?: string; practiceClock?: () => number; alertPolicy?: typeof import("./duty-alerts.ts").defaultPolicy; practiceReaders?: PracticeReaders; environment?: (region: string) => object | null; alerts?: AlertFeed; escalation?: Escalation; adminKey?: string; localSetup?: boolean; ai?: AiGateway | null; reader?: AiGateway | null; exerciseReader?: AiGateway | null; voice?: { key: string; get?: typeof fetch } | null; random?: () => number; showcase?: { phoneOrigin: string | null }; remoteAdmin?: boolean; shared?: Share }) {
+export function operations(options: { file: string; exercise?: boolean; commandFile?: string; practiceClock?: () => number; alertPolicy?: typeof import("./duty-alerts.ts").defaultPolicy; practiceReaders?: PracticeReaders; environment?: (region: string) => object | null; advice?: Advise; alerts?: AlertFeed; escalation?: Escalation; adminKey?: string; localSetup?: boolean; ai?: AiGateway | null; reader?: AiGateway | null; exerciseReader?: AiGateway | null; voice?: { key: string; get?: typeof fetch } | null; random?: () => number; showcase?: { phoneOrigin: string | null }; remoteAdmin?: boolean; shared?: Share }) {
   if (options.commandFile && (!options.exercise || options.shared || options.adminKey || options.remoteAdmin || options.voice || options.ai || options.reader || options.exerciseReader))
     throw Error("Command storage is for isolated exercises only.");
   if (options.exercise && (options.file !== ":memory:" || options.showcase || options.shared))
@@ -371,15 +371,15 @@ export function operations(options: { file: string; exercise?: boolean; commandF
     const store = options.commandFile ? new SqliteIncidents(db, id =>
       db.prepare("SELECT 1 FROM practice_loans WHERE unit=?").get(id) ? undefined : crew(id)) : undefined;
     if (store) {
+      app.locals.incidents = store; // the support desks and the tagged posts work on the same exercise
       api.use((req,res,next) => {
         if (!/^\/(access|login|logout|desk|units|command|v1)(\/|$)/.test(req.path))
           return res.status(404).json({error:"Not available here."});
         decisionActor.run(res.locals.staff ? res.locals.token : res.locals.owner, next);
       });
-      app.locals.incidents = store; // the support desks work on the same exercise
       processing = app.locals.reading = reportQueue(store, options.practiceReaders);
       app.locals.reviewState = processing.summary;
-      const command = commandApi(store,home.id,()=>state,options.environment);
+      const command = commandApi(store,home.id,()=>state,options.environment,options.advice);
       desks = coordination(store, () => state, home.id, token => (sessions.get(token)?.until ?? 0) > Date.now(), options.alertPolicy, options.practiceClock);
       app.locals.coordination = desks;
       const live = desks.live;

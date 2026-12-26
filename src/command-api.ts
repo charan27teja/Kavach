@@ -6,10 +6,15 @@ import { readFileSync } from "node:fs";
 import { hazard, region, reportInput } from "./shared/contracts.ts";
 import type { State } from "./operations.ts";
 import type { SqliteIncidents } from "./shared/sqlite-incidents.ts";
+import type { Entry } from "./shared/incident-store.ts";
+
+/** `skip` holds the crews an officer rejected for a report. `null` puts a report on hold until the officer has looked at its access. */
+export type DeskView = { skip?: Record<string, string[] | null>; entries: Entry[]; links: { witness: string; parent: string }[]; units: { id: string; name: string; kind: "boat" | "team"; capacity: number; paused: boolean; point: { lat: number; lng: number }; region?: string; equipment?: string }[] };
+export type Advise = (region: string, view: DeskView) => object | null;
 
 const link = z.strictObject({ parent:z.uuid(), revision:z.int().positive(), witness:z.uuid(), otherRevision:z.int().positive() });
 
-export function commandApi(store: SqliteIncidents, desk: string, state: () => State, environment?: (region: string) => object | null) {
+export function commandApi(store: SqliteIncidents, desk: string, state: () => State, environment?: (region: string) => object | null, advice?: Advise) {
   const router = express.Router();
   const [fire,flood,quake] = reportInput.array().parse(JSON.parse(
     readFileSync(new URL("../data/exercise-reports.json",import.meta.url),"utf8")));
@@ -43,6 +48,17 @@ export function commandApi(store: SqliteIncidents, desk: string, state: () => St
     res.json({ exercise:true, tests:store.pastTests(), cursor:req.app.locals.coordination?.live.cursor(), version:version(), units, links:store.links(),
       processing:req.app.locals.reviewState?.(),
       recommendations:req.app.locals.coordination?.review.summaries(res.locals.officerRegion,incidents), incidents });
+  });
+  // Who could go next. It never sends anybody: the officer does.
+  router.get("/advice/:region", (req,res) => {
+    const found = region.safeParse(req.params.region);
+    if (!found.success) return res.status(404).json({error:"Unknown region."});
+    const entries = store.list().filter(e => e.incident.report.region === found.data && !e.incident.resident?.withdrawnAt);
+    const loans = new Set(store.db.prepare("SELECT unit FROM practice_loans").all().map(row=>row.unit));
+    const reviews = (req.app.locals.coordination?.review.list(found.data,entries.map(e => e.incident)) ?? []) as { id: string; flags: { blocked: boolean } | null; rejected: string[] }[];
+    const skip = Object.fromEntries(reviews.filter(r => r.rejected.length || r.flags?.blocked).map(r => [r.id, r.flags?.blocked ? null : r.rejected]));
+    const units = state().units.filter(u => u.city === desk && u.region === found.data && !loans.has(u.id)).map(({id,name,kind,capacity,paused,point,region,equipment}) => ({id,name,kind,capacity,paused,point,region,equipment}));
+    res.set("Cache-Control","no-store").json(advice?.(found.data,{entries,links:store.links(),units,skip}) ?? {on:false,suggestions:[],checks:[]});
   });
   router.post("/link", (req,res) => {
     const {parent,revision,witness,otherRevision} = link.parse(req.body);

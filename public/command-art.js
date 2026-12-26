@@ -4,8 +4,8 @@ import { peharas, priorities } from "./hazards.js";
 export const calm = matchMedia("(prefers-reduced-motion: reduce)");
 export const ease = "cubic-bezier(.22,1,.36,1)";
 
-// Icons come from the JalKavach set. The rescue vehicles, fires and earthquakes are our own additions.
-const added = new Set(["boat", "engine", "truck", "ambulance", "digger", "station", "ground", "stairs", "wall", "grid", "cities", "cone", "later", "again", "cube", "signal", "apartment", "crack", "help", "hazard", "hourglass", "alarm", "mobile", "plane", "radio", "follow", "wheel", "staff"]);
+// Icons come from the JalKavach set. The rescue vehicles and earthquakes are our own additions.
+const added = new Set(["boat", "engine", "truck", "ambulance", "digger", "station", "ground", "stairs", "wall", "grid", "cities", "cone", "later", "again", "cube", "signal", "apartment", "crack", "help", "hazard", "hourglass", "alarm", "mobile", "plane", "social", "radio", "follow", "wheel", "staff"]);
 export function icon(name, size = 20) {
   if (name === "nopin") return s("svg", {class:"i",width:size,height:size,viewBox:"0 0 24 24","aria-hidden":"true"}, missingPin());
   return s("svg", { class: "i", width: size, height: size, viewBox: "0 0 256 256", fill: "currentColor", "aria-hidden": "true" },
@@ -64,7 +64,7 @@ export function wear(node, key) {
 }
 const scaleOf = (node) => node.offsetWidth ? node.getBoundingClientRect().width / node.offsetWidth || 1 : 1;
 
-// ---------- How bad it is, as a small picture: water on a person, fire in a building, cracks in a house ----------
+// ---------- How bad it is, as a small picture: water on a person, cracks in a house ----------
 let made = 0;
 /** A common facade makes cracked walls, partial damage and collapse comparable. */
 function quakeGauge(grade,size) {
@@ -101,24 +101,12 @@ export function gauge(pehara, grade, size = 76) {
   if (pehara === "bhu") return quakeGauge(grade,size);
   const id = "gauge" + ++made, known = grade > 0, kids = [];
   const p = (d, cls) => s("path", { d, class: cls });
-  if (pehara === "agni") {
-    kids.push(p("M17 21h30v43H17z", "wall"));
-    for (let floor = 0; floor < 4; floor++) for (let room = 0; room < 3; room++) {
-      const hot = known && (grade === 1 ? false : grade === 2 ? floor === 1 && room === 2 : grade === 3 ? floor === 1 : floor <= 2);
-      kids.push(s("rect", { x: 21.5 + room * 8, y: 25.5 + floor * 9.6, width: 5, height: 5.8, rx: 0.8, class: hot ? "hot" : "pane" }));
-    }
-    if (grade === 1) kids.push(p("M44 30q7-2 5-8t5-8", "smoke"));
-    if (grade === 2) kids.push(p("M42 42q-4-5 1-10 0 4 3 5 1-3-1-6 8 5 4 11Z", "flame"));
-    if (grade === 3) kids.push(p("M14 42q-4-6 2-11 0 4 3 5 1-4-1-7 8 6 4 13Zm28 0q-4-6 2-11 0 4 3 5 1-4-1-7 8 6 4 13Z", "flame"));
-    if (grade === 4) kids.push(p("M19 23q-8-9 3-18 0 7 5 8 3-6 0-11 13 7 10 14 3-1 3-5 8 6 3 12Z", "flame"), p("M27 23q-3-5 2-9 1 4 4 4 1-2 1-4 5 5 1 9Z", "core"));
-  } else {
-    kids.push(p("M0 53h64v11H0z", "soil"));
-    if (grade < 3) kids.push(p("M15 30 32 15l17 15v23H15z", "wall"), p("M11 32 32 13l21 19-3 3-18-16-18 16z", "roof"));
-    if (known && grade === 1) kids.push(p("M36 20l-4 8 6 5-6 8 4 12", "split"));
-    if (grade === 2) kids.push(p("M38 53V37l5-4 7 2v18z", "gap"), p("M38 53l3-6 5 2 3-5 6 9z", "rubble"), p("M30 19l-3 8 5 5-4 8", "split"));
-    if (grade === 3) kids.push(p("M13 30 30 15l1 10-5 9 5 7-3 12H13z", "wall"), p("M9 32 30 13l1 6-19 16z", "roof"), p("M27 53l5-9 6 3 4-7 7 6 6 7z", "rubble"), p("M35 38l14-4 5 6-15 3z", "roof"));
-    if (grade === 4) kids.push(p("M8 53l7-9 7 3 6-8 8 5 7-4 6 6 8 7z", "rubble"), p("M16 40l18-7 13 7-18 6z", "roof"), p("M6 53l6-5 4 5zm40 0 5-5 6 5z", "wall"));
-  }
+  kids.push(p("M0 53h64v11H0z", "soil"));
+  if (grade < 3) kids.push(p("M15 30 32 15l17 15v23H15z", "wall"), p("M11 32 32 13l21 19-3 3-18-16-18 16z", "roof"));
+  if (known && grade === 1) kids.push(p("M36 20l-4 8 6 5-6 8 4 12", "split"));
+  if (grade === 2) kids.push(p("M38 53V37l5-4 7 2v18z", "gap"), p("M38 53l3-6 5 2 3-5 6 9z", "rubble"), p("M30 19l-3 8 5 5-4 8", "split"));
+  if (grade === 3) kids.push(p("M13 30 30 15l1 10-5 9 5 7-3 12H13z", "wall"), p("M9 32 30 13l1 6-19 16z", "roof"), p("M27 53l5-9 6 3 4-7 7 6 6 7z", "rubble"), p("M35 38l14-4 5 6-15 3z", "roof"));
+  if (grade === 4) kids.push(p("M8 53l7-9 7 3 6-8 8 5 7-4 6 6 8 7z", "rubble"), p("M16 40l18-7 13 7-18 6z", "roof"), p("M6 53l6-5 4 5zm40 0 5-5 6 5z", "wall"));
   return s("svg", { class: "gauge " + pehara + (known ? "" : " is-unknown"), width: size, height: size, viewBox: "0 0 64 64", "aria-hidden": "true" },
     s("clipPath", { id }, s("rect", { width: 64, height: 64, rx: 15 })), s("g", { "clip-path": `url(#${id})` }, s("rect", { width: 64, height: 64, class: "sky" }), ...kids),
     !known && s("text", { x: 53, y: 20, "text-anchor": "middle" }, "?"));

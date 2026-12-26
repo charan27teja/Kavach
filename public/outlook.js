@@ -25,7 +25,7 @@ export function outlook(feeds, now = Date.now()) {
     let sum = 0;
     const total = a.rain.map((mm) => Math.round((sum += mm) * 10) / 10), most = peak(a.rain, a.times), words = plainWords("landslide", { feed: a.feed, amount: total.at(-1) });
     out.rain = { value: total.at(-1), line: total, times: a.times, limit: RAIN_LIMIT, unit: "mm", level: words.level, words: words.text, chance: peak(a.chance, a.times)?.value ?? null,
-      detail: most.value >= 0.1 ? "Heaviest " + whenText(most.at, now) + ", " + round(most.value) + " mm in an hour" : null };
+      detail: most.value >= 0.1 ? "Heaviest " + whenText(most.at, now) + ", " + round(most.value) + " mm in " + (a.step > 1 ? a.step + " hours" : "an hour") : null };
   }
   if (whole(a?.wind)) {
     const top = peak(a.wind, a.times), gust = peak(a.gusts, a.times), words = plainWords("cyclone", { feed: a.feed, amount: top.value, values: [] });
@@ -70,13 +70,13 @@ export function outlookSection() {
   const node = h("section", { class: "outlook", "aria-label": "Forecast for the next 24 hours" });
   return { node, update(feeds, cityName) {
     const now = Date.now(), view = outlook(feeds, now), { rain, wind, temperature, river } = view;
-    mount(node, cityName + dayOf.format(now) + JSON.stringify(view), () => [
+    mount(node, cityName + dayOf.format(now) + feeds.ahead?.source + JSON.stringify(view), () => [
       h("div", { class: "title" }, h("h2", {}, "Next 24 hours · " + cityName), h("b", { class: "in-words l" + view.level }, view.summary)),
       h("div", { class: "aheads" },
         tile("landslide", "Rain", rain, rain && rain.value + " mm in total", rain && rain.words + (rain.chance === null ? "" : " · " + rain.chance + "% chance")),
         tile("cyclone", "Wind", wind, wind && "Up to " + round(wind.value) + " km/h " + whenText(wind.at, now), wind?.words),
         tile("jal", "River", river, river && river.value + " m³/s tomorrow", river?.words),
         tile("all", "Temperature", temperature, temperature && "Up to " + round(temperature.value) + " °C " + whenText(temperature.at, now))),
-      h("small", {}, "Forecast by Open-Meteo and GloFAS. A forecast can be wrong.")]);
+      h("small", {}, "Forecast by " + (feeds.ahead?.source ?? "Open-Meteo") + " and GloFAS. A forecast can be wrong.")]);
   } };
 }

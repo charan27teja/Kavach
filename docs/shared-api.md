@@ -49,6 +49,18 @@ The [SQLite adapter](../src/shared/sqlite-incident-store.ts) stores each receipt
 
 The exercise uses a single server. The hosted legacy demo's Supabase Storage snapshot cannot enforce atomic reservations across servers. Zaraar's production database adapter must provide transactional writes before enabling shared operational dispatch.
 
+### Several crews for one report
+
+The command desk (`npm run pehara`) can send more than one crew to a report with a known number of people. Add `"more":["<unit id>"]` to `dispatch`, or send `{"action":"reinforce","units":["<unit id>"]}` while crews are working. An empty `more` sends one crew that is too small, and the others keep waiting. The server divides the people over the crews and stores one entry for each in `runs`. The older fields (`status`, `rescued`, `outstanding`, `unitId`) stay the sum, so existing screens keep working. Reports with one crew that fits have no `runs`.
+
+Each crew sees only its own people and progress, and sends the same `accept` and `progress` commands as before. A crew that has finished its share is free for another report. The rules are in [crews.ts](../src/shared/crews.ts). The database of an older desk is updated when it opens.
+
+### Dispatch suggestions
+
+GET /api/command/advice/:region returns suggestions for the officer. The desk ranks the reports by rules, picks the fewest and nearest crews that can take everybody, and asks Gemini for one short reason. It never sends anybody. `source` is `gemini`, `saved` or `rules`. An answer with a number that is not in the facts, or with a promise of help, is thrown away.
+
+Answers are saved in `var/pehara-answers.json`. `data/desk-answers.json` holds answers for the practice tests in Hyderabad, so the panel also works without Gemini. Run `npm run warm-desk` after changing the practice reports, crews or the instructions in [advice.ts](../src/advice.ts).
+
 ### SOS and alert sources
 
 Every urgent or critical report enters the officer inbox on receipt, even without location, voice or a working alert feed. Acknowledgment removes it. The inbox polls every three seconds. The server derives duty, backup and command targets from the unacknowledged report's receipt time on each read. The default exercise thresholds are 60 and 180 seconds. Override them with `operations({file: ":memory:", exercise: true, escalation: {backupMs: 60000, commandMs: 180000}})`. These are simulation values. No real-world escalation procedure is implied.
@@ -68,3 +80,7 @@ The fixed example is historical. A valid fresh gateway batch is tagged live. Inv
 - **Teja #3** owns routes and shared types. The [integrated drill](../README.md#run-the-integrated-reporting-drill) connects Gemini and written reports to v1. The separate legacy voice demo retains its original desk. Medical features remain waitlisted.
 
 Run `npm run test:contracts` for HTTP checks and `npm run check` plus `npm test` for regressions.
+
+## Several crews and the officer review
+
+A recommendation in `GET /api/command` lists in `choices` the crews that can each take the whole group. When no single crew can, `choices` is empty, `team` lists every free crew that may help and `together` names the fewest that have room for everybody. The officer approves them in one decision: the `dispatch` command carries the first crew in `unitId`, the others in `more` and the same `review`. A crew that was rejected for a report cannot return as one of several. Suggestions from Gemini leave out rejected crews, crews on loan and reports whose access is marked as blocked.
