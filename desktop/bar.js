@@ -2,6 +2,11 @@
 (() => {
   const host = window.chrome?.webview;
   if (!host || window.top !== window) return;
+  // Tells the program that something is on the screen, so that its own start screen can go.
+  // A few frames later, because Windows shows the first picture a moment after the page has drawn it.
+  const frames = (n) => requestAnimationFrame(() => (n ? frames(n - 1) : host.postMessage("drawn")));
+  const paint = new PerformanceObserver(() => { paint.disconnect(); frames(8); });
+  paint.observe({ type: "paint", buffered: true });
   const drawings = {
     min: "M5 12h14", window: "M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 9.5h16",
     other: "M3 5h11v8H3zM10 16h11V9h-4M6 16h2", close: "M6 6l12 12M18 6 6 18",
@@ -39,11 +44,14 @@
   const start = make("button", { type: "button", className: "start", onclick: () => { start.style.display = "none"; host.postMessage("start"); } }, "Start it here");
   start.style.display = "none";
   const note = make("div", { className: "note", role: "status", hidden: true }, "The desk does not answer. Connecting again", start);
-  const tell = make("span"), later = make("button", { type: "button", className: "later", title: "Later", ariaLabel: "Later", onclick: () => { fresh.hidden = true; host.postMessage("later"); } }, picture(drawings.close));
-  const update = make("button", { type: "button", className: "start", onclick: () => { fresh.hidden = true; host.postMessage("update"); } }, "Update");
+  const tell = make("span"), later = make("button", { type: "button", className: "later", title: "Later", ariaLabel: "Later", onclick: () => { offered = false; fresh.hidden = true; host.postMessage("later"); } }, picture(drawings.close));
+  const update = make("button", { type: "button", className: "start", onclick: () => { offered = false; fresh.hidden = true; host.postMessage("update"); } }, "Update");
   const fresh = make("div", { className: "note new", role: "status", hidden: true }, tell, update, later);
   root.append(note, fresh, bar);
 
+  /** Waits until the page's opening is over, nothing should slide over the flag. */
+  const afterOpening = (then, left = 80) => { const l = document.getElementById("loader"); if (!l || l.hidden || left < 1) then(); else setTimeout(afterOpening, 250, then, left - 1); };
+  let offered = false;
   let full = false, hint = false, waiting = false, going = false, timer; // narrow and a little late, because the header below has buttons too
   function show(on, later = 0) { clearTimeout(timer); timer = setTimeout(() => bar.classList.toggle("on", on && full), later); }
   addEventListener("mousemove", (e) => {
@@ -61,11 +69,13 @@
       tell.textContent = "New version";
       fresh.className = "note new";
       update.title = data === "new-desk" ? "Restarts the desk. Messages and calls wait a few seconds" : "Loads this page again";
-      fresh.hidden = update.hidden = later.hidden = false;
+      update.hidden = later.hidden = false;
+      offered = true;
+      afterOpening(() => { if (offered) fresh.hidden = false; });
     }
-    if (data === "current") fresh.hidden = true;
+    if (data === "current") { offered = false; fresh.hidden = true; }
     if (data.startsWith("say:")) { tell.textContent = data.slice(4); fresh.className = "note"; update.hidden = later.hidden = true; fresh.hidden = false; setTimeout(() => { if (later.hidden) fresh.hidden = true; }, 9000); }
-    if (data === "hello") { hint = true; show(true, 500); setTimeout(() => { hint = false; show(false); }, 5000); } // shows once where the buttons are
+    if (data === "hello") afterOpening(() => { hint = true; show(true, 500); setTimeout(() => { hint = false; show(false); }, 5000); }); // shows once where the buttons are
   });
   const add = () => { document.documentElement.append(box); host.postMessage("ready"); };
   document.readyState === "loading" ? addEventListener("DOMContentLoaded", add, { once: true }) : add();

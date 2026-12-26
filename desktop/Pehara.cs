@@ -359,6 +359,7 @@ abstract class Pane : Form
         Controls.Add(Web);
         await Web.EnsureCoreWebView2Async(Engine);
         CoreWebView2 core = Web.CoreWebView2;
+        core.Profile.PreferredColorScheme = CoreWebView2PreferredColorScheme.Light; // or a dark Windows shows black before the first picture
         core.Settings.IsStatusBarEnabled = false;
         core.Settings.IsSwipeNavigationEnabled = false;
         core.Settings.IsPasswordAutosaveEnabled = false;
@@ -577,7 +578,8 @@ sealed class ControlRoom : Pane
 
     void Do(string what)
     {
-        if (what == "close") Close();
+        if (what == "drawn") { if (!busy || opened) cover.Hide(); } // the page raises the flag now, nothing may cover it
+        else if (what == "close") Close();
         else if (what == "min") WindowState = FormWindowState.Minimized;
         else if (what == "full") Full(!full);
         else if (what == "other") OtherScreen();
@@ -635,8 +637,9 @@ sealed class ControlRoom : Pane
 /// <summary>What is seen until the first page is there, and when something is wrong.</summary>
 sealed class Cover : Control
 {
-    // The same look and places as the start screen of the page (#loader in pehara.css), so that one turns into the other unnoticed.
-    public static readonly Color Ground = ColorTranslator.FromHtml("#eaf4f2");
+    // The background of the page's own opening (#loader in home.css). The logo is left to that opening and shown here only with a problem.
+    static readonly Color Top = ColorTranslator.FromHtml("#f3faf8"), Bottom = ColorTranslator.FromHtml("#dcebe9");
+    public static readonly Color Ground = Top;
     static readonly Color Ink = ColorTranslator.FromHtml("#102c44"), Muted = ColorTranslator.FromHtml("#45616b"), Line = ColorTranslator.FromHtml("#c9dedb"), Teal = ColorTranslator.FromHtml("#00776f");
     readonly Image logo = Image.FromStream(Assembly.GetExecutingAssembly().GetManifestResourceStream("pehara.png"));
     readonly System.Windows.Forms.Timer beat = new System.Windows.Forms.Timer { Interval = 16 };
@@ -687,12 +690,18 @@ sealed class Cover : Control
         foreach (Button b in row) { b.Font = new Font("Segoe UI Semibold", 10.5f); b.SetBounds(x, Height / 2 + U(118), w, U(42)); x += w + gap; }
     }
 
+    protected override void OnPaintBackground(PaintEventArgs e)
+    {
+        if (Width < 1 || Height < 1) return;
+        using (LinearGradientBrush b = new LinearGradientBrush(ClientRectangle, Top, Bottom, LinearGradientMode.Vertical)) e.Graphics.FillRectangle(b, ClientRectangle);
+    }
+
     protected override void OnPaint(PaintEventArgs e)
     {
         Graphics g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias; g.InterpolationMode = InterpolationMode.HighQualityBicubic;
         int mid = Height / 2, w = U(181), h = w * logo.Height / logo.Width;
-        g.DrawImage(logo, new Rectangle((Width - w) / 2, mid + U(1) - h, w, h));
+        if (wrong) g.DrawImage(logo, new Rectangle((Width - w) / 2, mid + U(1) - h, w, h));
         const TextFormatFlags centre = TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix;
         int wide = Math.Min(Width - U(48), U(620));
         using (Font small = new Font("Segoe UI", 11.5f)) TextRenderer.DrawText(g, text, small, new Rectangle((Width - wide) / 2, mid + U(22), wide, U(90)), wrong ? Ink : Muted, centre);
