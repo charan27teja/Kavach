@@ -302,14 +302,16 @@ export async function createMap(box, on) {
     box.style.setProperty("--near", Math.max(0.66, Math.min(1, 0.66 + (z - 10.8) * 0.13)).toFixed(3));
     box.style.setProperty("--heat", Math.max(0.35, Math.min(1, 1 - (z - 14.6) * 0.3)).toFixed(3)); // up close the streets matter more
   }
-  function focus(p, zoom = 16.9) {
+  /** `flight` is how long a move over a great distance may take. It rises and falls on the way, so the place is never lost. */
+  function focus(p, zoom = 16.9, flight = 0) {
     if (!p) return;
     release();
     collapse();
-    map.easeTo({ center: xy(p), zoom, pitch: depth?.pitch(zoom), duration: reduced.matches ? 0 : 900 });
+    const move = { center: xy(p), zoom, pitch: depth?.pitch(zoom), duration: reduced.matches ? 0 : flight || 900 };
+    if (flight && GL && !reduced.matches) map.flyTo({ ...move, bearing: 0, curve: 1.35 }); else map.easeTo(move);
     if (!GL) moved();
   }
-  function fit(list = items) {
+  function fit(list = items, flight = 0) {
     if (!list.length) return focus(city.center, cityZoom());
     const lng = list.map((p) => p.lng),
       lat = list.map((p) => p.lat),
@@ -320,7 +322,7 @@ export async function createMap(box, on) {
       Math.log2((Math.max(64, across() - 150) * 360) / (512 * (b - a || 0.0001))),
       Math.log2((Math.max(64, down() - edge) * 340) / (512 * (e - d || 0.0001))),
     );
-    focus({ lng: (a + b) / 2, lat: (d + e) / 2 }, Math.max(3, z));
+    focus({ lng: (a + b) / 2, lat: (d + e) / 2 }, Math.max(3, z), flight);
   }
 
   // Markers stay put between updates. Only what changed is rebuilt, so nothing flickers.
@@ -667,6 +669,17 @@ export async function createMap(box, on) {
     },
     /** Marks the blocks nobody calls from. Each is a list of its corners. */
     quiet(rings) { if (GL) map.getSource("quiet")?.setData(collection(rings.map((r) => ({ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [[...r, r[0]].map(xy)] } })))); },
+    /** Flies from anywhere down between the standing buildings of a place. False when this browser cannot show them. */
+    dive(point, bearing = -18) {
+      if (!GL || !depth || depth.mode() === "network") return false;
+      release();
+      collapse();
+      depth.enable3D();
+      map.flyTo({ center: xy(point), zoom: 16.3, pitch: depth.pitch(16.3), bearing, duration: reduced.matches ? 0 : 4600, curve: 1.35 });
+      return true;
+    },
+    /** Up again until all of these places are in view. */
+    rise(points) { depth?.lay(); fit(points, 3000); },
     /** How a storm, an earthquake or rain reaches the city, drawn over the ground. Null takes it away. */
     affect(spec) {
       if (!GL) return;
@@ -681,12 +694,12 @@ export async function createMap(box, on) {
       const only = (kind) => ["==", ["get", "kind"], kind], words = { "text-field": ["get", "label"], "text-font": ["Noto Sans Regular"], "text-size": 13 }, ink = { "text-color": "#1c3340", "text-halo-color": "#ffffff", "text-halo-width": 1.6 };
       // Under every street and name: from far away the bundled city map is only a small part of the picture.
       map.addLayer({ id: "affect-land", type: "fill", source: "affect", maxzoom: 9, filter: only("land"), paint: { "fill-color": "#f1f3e6", "fill-outline-color": "#9fb5ad" } }, map.getStyle().layers.find((l) => l.type !== "background")?.id);
-      map.addLayer({ id: "affect-area", type: "fill", source: "affect", filter: only("area"), paint: { "fill-color": ["get", "color"], "fill-opacity": ["get", "opacity"] } });
-      map.addLayer({ id: "affect-line", type: "line", source: "affect", filter: only("line"), layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": ["get", "color"], "line-width": ["get", "width"] } });
-      map.addLayer({ id: "affect-dash", type: "line", source: "affect", filter: only("dash"), paint: { "line-color": ["get", "color"], "line-width": ["get", "width"], "line-opacity": ["get", "faint"], "line-dasharray": [2.4, 1.8] } });
-      map.addLayer({ id: "affect-dot", type: "circle", source: "affect", filter: only("dot"), paint: { "circle-color": ["get", "color"], "circle-radius": ["get", "r"], "circle-opacity": ["get", "opacity"], "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.5 } });
-      map.addLayer({ id: "affect-note", type: "symbol", source: "affect", filter: ["any", only("dash"), only("line")], layout: { ...words, "symbol-placement": "line-center" }, paint: ink });
-      map.addLayer({ id: "affect-name", type: "symbol", source: "affect", filter: only("dot"), layout: { ...words, "text-anchor": "left", "text-offset": [1, 0], "text-optional": true }, paint: ink });
+      map.addLayer({ id: "affect-area", type: "fill", maxzoom: 11, source: "affect", filter: only("area"), paint: { "fill-color": ["get", "color"], "fill-opacity": ["get", "opacity"] } });
+      map.addLayer({ id: "affect-line", type: "line", maxzoom: 11, source: "affect", filter: only("line"), layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": ["get", "color"], "line-width": ["get", "width"] } });
+      map.addLayer({ id: "affect-dash", type: "line", maxzoom: 11, source: "affect", filter: only("dash"), paint: { "line-color": ["get", "color"], "line-width": ["get", "width"], "line-opacity": ["get", "faint"], "line-dasharray": [2.4, 1.8] } });
+      map.addLayer({ id: "affect-dot", type: "circle", maxzoom: 11, source: "affect", filter: only("dot"), paint: { "circle-color": ["get", "color"], "circle-radius": ["get", "r"], "circle-opacity": ["get", "opacity"], "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.5 } });
+      map.addLayer({ id: "affect-note", type: "symbol", maxzoom: 11, source: "affect", filter: ["any", only("dash"), only("line")], layout: { ...words, "symbol-placement": "line-center" }, paint: ink });
+      map.addLayer({ id: "affect-name", type: "symbol", maxzoom: 11, source: "affect", filter: only("dot"), layout: { ...words, "text-anchor": "left", "text-offset": [1, 0], "text-optional": true }, paint: ink });
     },
     /** Lets the Musi stand some metres above its usual level. Only Hyderabad has the ground for it. */
     water(level) {

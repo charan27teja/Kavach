@@ -40,7 +40,7 @@ function flowChange(row) {
   return delta === 0 ? "Unchanged since yesterday" :
     (delta > 0 ? "Up " : "Down ")+Math.abs(delta)+" m³/s since yesterday";
 }
-export function watchPanel({ after = "", request, say, switchTo, locate, reports, meters, setMeter, endTests, localMaps = false, acknowledged, moving = () => {} }) {
+export function watchPanel({ after = "", dive, request, say, switchTo, locate, reports, meters, setMeter, endTests, localMaps = false, acknowledged, moving = () => {} }) {
   const root = document.getElementById("watch");
   const end = document.getElementById("liveButton");
   end.remove();
@@ -192,10 +192,10 @@ export function watchPanel({ after = "", request, say, switchTo, locate, reports
   const reportsOf = (key, count) => action("see-reports",()=>{collapse();void reports(key);},
     count.reports+(count.reports===1?" report":" reports")+" · "+count.waiting+" waiting",icon("next",16));
   /** Keep the selected hazard and its controls together above the map. */
-  async function focusOn(key) {
+  async function focusOn(key, inside = false) {
     if (!calm.matches && root.animate && !root.classList.contains("unfold"))
       await root.animate([{transform:"none",opacity:1},{transform:"translateX(100%)",opacity:.4}],{duration:190,easing:"ease-in"}).finished.catch(()=>{});
-    if (await switchTo(key)) collapse();
+    if (await switchTo(key)) { collapse(); if (inside) setTimeout(() => dive?.(), 1300); } // first the wide picture, then the way down
   }
   function card(profile, row, state, count) {
     const {key,name} = profile, level = levelOf(row);
@@ -207,7 +207,7 @@ export function watchPanel({ after = "", request, say, switchTo, locate, reports
     const strip = blocks && el("risk-hours",...blocks.map(b=>h("i",{class:"r"+b.level,title:stamp(b.at)+" · "+b.amount+" "+(key==="landslide" ? "mm so far" : "km/h")})));
     const view = reading("mini",profile,row,[graph,strip,nextOf(key,row)],
       [el("reading",h("b",{},row.value),h("span",{},row.label)),wordsOf(key,row),sourceOf(row)]);
-    const tile = cityTile(profile,row,city,scene,() => void focusOn(key));
+    const tile = cityTile(profile,row,city,scene,inside => void focusOn(key,inside));
     const main = el("feed-select",tile.node,
       el("watch-summary",title({key,name,level,risk:risk(key,row,city,forecast)},true),view.number),view.graph);
     const box = h("section",{class:"watch-card","data-hazard":key,style:{"--ink":signs[key].hue}},main);

@@ -160,6 +160,7 @@ export function buildings(map, GL, box, heat, reduced, target, styleNetwork, map
     },
     hold(value) { held = value; adjust(); },
     enable3D() { flat = false; },
+    lay() { if (network) return; flat = true; sync(); }, // seen from above again, without a move of its own
     select(value) {
       if (picking === value) return;
       picking = value;

@@ -986,9 +986,31 @@ function updateRiver(focus = false) {
 }
 /** While one hazard is monitored, the large map shows how it reaches this city. The same picture as on its card. */
 let affecting = "", trying = null; // the test value while its slider is still being moved
-const distant = () => tab === "monitoring" && ["bhu", "cyclone", "landslide"].includes(shield) && !selected;
+const watching = () => tab === "monitoring" && shield !== "all" && !selected;
+/** The camera is down in the city, not over the region. */
+const inside = () => (map?.zoomLevel?.() ?? 0) >= 12;
+const distant = () => watching() && shield !== "jal" && !inside();
+const diveButton = h("button", { type: "button", id: "dive", hidden: true, onclick: () => inside() ? surface() : dive() });
+let dived = false, far = null;
+/** One flight from the storm over the sea to the streets of the city. In Hyderabad it ends beside the Musi. */
+function dive() {
+  if (!city || !map?.dive?.(city.id === "hyderabad" ? { lng: 78.49225, lat: 17.3798 } : city.center)) return;
+  dived = true;
+  shell.mapChanged();
+}
+function surface() {
+  dived = false;
+  map.rise(shield === "jal" ? [city.center, ...cases().filter(open).map(point).filter(Boolean)] : shapes(shield, monitor.feeds[shield], city, trying ?? meters.get(city.id, shield).value).focus);
+}
+function showDive() {
+  diveButton.hidden = !watching() || !map?.dive || map.viewMode() === "network";
+  if (diveButton.hidden) return;
+  const down = inside(), text = down ? "Back to the wide map" : "Zoom into " + city.name + " 3D";
+  if (diveButton.textContent !== text) diveButton.replaceChildren(glyph(down ? "plan" : "3d", 19), text);
+}
 function showEffect() {
   if (!map?.affect) return;
+  showDive();
   const on = tab === "monitoring" && shield !== "all" && !selected, row = on && monitor.feeds[shield], value = on ? trying ?? meters.get(city.id, shield).value : 0, spec = on ? shapes(shield, row, city, value) : null;
   const next = spec ? city.id + shield + (value > 0) : "", key = JSON.stringify([next, value, spec && [spec.areas.length, spec.lines.length, spec.dots.map((d) => [d.point, d.r])]]);
   if (key === affecting) return;
@@ -997,7 +1019,9 @@ function showEffect() {
   if (spec && shield === "cyclone") for (const d of spec.dots) if (d.time) d.large = d.label ? d.label + "\n" + d.time : d.time;
   if (spec) spec.dots.push({ point: city.center, r: 5, color: "#0a3d62", label: city.name });
   map.affect(spec && { ...spec, land: land() });
-  const focus = spec && shield === "landslide" ? spec.focus.filter((p) => kmBetween(p, city.center) < 700) : spec?.focus;
+  if (!next && before && dived) { dived = false; map.rise([city.center, ...cases().filter(open).map(point).filter(Boolean)]); }
+  if (next && next !== before && shield === "jal" && !dived) setTimeout(() => { if (watching() && shield === "jal") dive(); }, 500);
+  const focus = spec?.focus;
   if (next && next !== before && focus.length > 1) setTimeout(() => { if (affecting && JSON.parse(affecting)[0] === next) map.fit(focus); }, 260);
 }
 function draw() {
@@ -1220,7 +1244,7 @@ const openMap = () => starting ??= makeMap().catch((error) => { console.error(er
 async function makeMap() {
   const { createMap } = await import("./map.js");
   map = await createMap($("map"), { plan:true, networkStyle, mapIcon, position:()=>shell.positionChanged(), riverView, localOnly: localMaps, mode() {}, select() {}, zoomed() { draw(); }, pick(p) { if (sending?.picking) { Object.assign(sending, { point: p, sure: !sending.reviewId }); aim(false); render(); } } });
-  map.settled(() => { tidy(); shell.mapChanged(); });
+  map.settled(() => { tidy(); shell.mapChanged(); if (far !== distant()) { far = distant(); draw(); } showDive(); });
   shell.mapChanged();
 }
 
@@ -1426,7 +1450,7 @@ const entrance = doors({ go: navigate, place, waiting, status: (i) => state(i)[1
 $("desk").append(entrance.operations, entrance.monitoring, foldButton);
 fold(false, false);
 const inbox = arrivalsPanel({open:openReport, place, waiting, keyOf, simulated:isMadeUp, ago, available, popup:false});
-const watches = watchPanel({ after: future.node,
+const watches = watchPanel({ after: future.node, dive,
   request, say, meters, setMeter, localMaps, acknowledged:render, endTests: goLive, moving(value, key) {
     showMode(value > 0);
     trying = key === shield ? value : null;
@@ -1437,6 +1461,7 @@ const watches = watchPanel({ after: future.node,
     updateRiver(focus);
   },
   switchTo: async key => {
+    for (let n = 0; (busy || switching) && n < 24; n++) await new Promise((done) => setTimeout(done, 150)); // a press during a change waits its turn
     if (switching || busy || !city) return false;
     if (key !== shield && !await selectDesk(city.id,key)) return false;
     navigate("monitoring");
@@ -1471,7 +1496,7 @@ $("mapTools").append(
   fitMap,
 );
 $("atlas").querySelector(".credits summary").replaceChildren(mapIcon("map-info", 21));
-$("atlas").append(rideBox, river.button, river.node);
+$("atlas").append(rideBox, river.button, river.node, diveButton);
 $("picking").append("Tap the place on the map", button("soft", null, "Cancel", () => { aim(false); render(); }));
 document.addEventListener("pointerdown", (e) => { for (const d of menus()) if (!d.contains(e.target)) d.open = false; });
 document.addEventListener("keydown", (e) => {

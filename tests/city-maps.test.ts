@@ -69,8 +69,15 @@ test("the map says how the city is affected", () => {
   assert.equal(effect("cyclone", calm.all.cyclone, city), "No cyclone near India now", "the storm before is history");
   assert.equal(risk("cyclone", calm.all.cyclone, city, calm.view).text, "Normal");
   assert.equal(effect("bhu", calm.all.bhu, city), "M 3.6, 210 km from Hyderabad");
-  assert.equal(effect("landslide", calm.all.landslide, city), "Hyderabad 0 mm · most in Srinagar, 31.5 mm");
+  assert.equal(effect("landslide", calm.all.landslide, city), "Hyderabad: 0 mm of rain in 24 hours");
   assert.ok(inside([[0, 0], [2, 0], [2, 2], [0, 2]], { lat: 1, lng: 1 }) && !inside([[0, 0], [2, 0], [2, 2], [0, 2]], { lat: 3, lng: 1 }));
+});
+
+test("the screens name no place far from the city", () => {
+  const { all } = feeds({ events: [{ ...quake(3.6, 444, 3), place: "Chhattisgarh, India" }] }), rain = shapes("landslide", all.landslide, city), quakes = shapes("bhu", all.bhu, city);
+  assert.deepEqual(rain.dots.map((d: any) => d.tip.split(" · ")[0]), ["Hyderabad"], "Srinagar is far away");
+  assert.doesNotMatch(JSON.stringify([rain, quakes, effect("bhu", all.bhu, city), effect("landslide", all.landslide, city)]), /Srinagar|Chhattisgarh/);
+  for (const name of ["live-trace.js", "command-monitor.js", "watch.js", "city-maps.js", "home.js", "live-series.js"]) assert.doesNotMatch(readFileSync(new URL("../public/" + name, import.meta.url), "utf8"), /Kandy|Sri Lanka|1,150/, name);
 });
 
 test("a test storm is marked, ends at the city and never changes the real level", () => {

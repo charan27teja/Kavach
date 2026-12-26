@@ -7,7 +7,7 @@ import { kmBetween } from "./crew-plan.js";
 import { readGrid, riverReading } from "./musi-grid.js";
 import { plainWords } from "./plain-words.js";
 
-const RAD = Math.PI / 180, W = 300, H = 168, DAY = 864e5;
+const NEAR_KM = 600, RAD = Math.PI / 180, W = 300, H = 168, DAY = 864e5;
 const when = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", hour: "numeric", hour12: true, timeZone: "Asia/Kolkata" });
 const day = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
 const kinds = { TD: "Depression", TS: "Cyclonic storm", HU: "Severe cyclone" };
@@ -78,8 +78,7 @@ export function effect(key, row, city, value = 0, water = null) {
     return "No cyclone near India now";
   }
   if (value) return "Test: slopes move " + value + " mm/h";
-  const most = [...(row.around ?? [])].sort((a, b) => b.mm - a.mm)[0], wettest = most?.mm >= 0.1 && cities.find((c) => c.id === most.id);
-  return !Number.isFinite(row.amount) ? "No rain forecast" : name + " " + row.amount + " mm" + (wettest && wettest.id !== city.id ? " · most in " + wettest.name + ", " + most.mm + " mm" : "");
+  return !Number.isFinite(row.amount) ? "No rain forecast" : name + ": " + row.amount + " mm of rain in 24 hours";
 }
 
 const steps = ["Normal", "Watch", "Danger"];
@@ -132,7 +131,7 @@ export function shapes(key, row, city, value = 0) {
     if (value) for (const [km, k] of [[25, 1], [70, 0.62], [140, 0.34]]) areas.push({ ring: circle(city.center, km), color: COLOR.test, opacity: 0.16 + 0.12 * k, tip: "Test shaking, about " + Math.round(value * k) + " mg" });
     else for (const e of row.events?.length ? row.events : row.last ? [row.last] : []) {
       const old = !row.events?.length, age = (row.feed.at ?? Date.now()) - e.time;
-      dots.push({ point: e.point, r: 3 + Math.max(0, (e.magnitude ?? 2) - 1.5) * 2.1, color: old ? COLOR.quiet : age < 36e5 ? "#d3222a" : COLOR.quake, soft: true, label: "M " + (e.magnitude ?? "?"), tip: "M " + (e.magnitude ?? "?") + " · " + (e.place ?? "Unnamed place") + " · " + e.km + " km away · " + when.format(e.time) });
+      dots.push({ point: e.point, r: 3 + Math.max(0, (e.magnitude ?? 2) - 1.5) * 2.1, color: old ? COLOR.quiet : age < 36e5 ? "#d3222a" : COLOR.quake, soft: true, label: "M " + (e.magnitude ?? "?"), tip: "M " + (e.magnitude ?? "?") + " · " + e.km + " km away · " + when.format(e.time) });
       if (e === (strongest(row) ?? row.last)) lines.push({ points: [e.point, city.center], color: COLOR.city, width: 1.3, dash: true, note: e.km + " km" });
       focus.push(e.point);
     }
@@ -141,10 +140,10 @@ export function shapes(key, row, city, value = 0) {
   if (key === "landslide") {
     for (const { id, mm } of row.around ?? []) {
       const c = cities.find((x) => x.id === id);
-      if (!c) continue;
+      if (!c || kmBetween(c.center, city.center) > NEAR_KM) continue; // only what surrounds this city
       dots.push({ point: c.center, r: 2.6 + Math.min(7, Math.sqrt(mm) * 1.1), color: rainColor(mm), soft: mm >= 0.1, label: mm >= 15.6 ? c.name : null, tip: c.name + " · " + mm + " mm in 24 hours" });
-      focus.push(c.center);
     }
+    focus.push(...circle(city.center, 280, 4).map(([lng, lat]) => ({ lng, lat })));
     if (value) areas.push({ ring: circle(city.center, 60 + value * 14), color: COLOR.test, opacity: 0.35, tip: "Test: slopes move " + value + " mm/h" });
   }
   return { areas, lines, dots, focus };
@@ -161,7 +160,7 @@ function dragging(node, move) {
   node.addEventListener("pointermove", (e) => { if (!from) return; const k = W / (node.clientWidth || W); move((e.clientX - from[0]) * k, (e.clientY - from[1]) * k); from = [e.clientX, e.clientY]; });
   for (const name of ["pointerup", "pointercancel"]) node.addEventListener(name, () => { from = null; });
 }
-function countryMap(key, row, city, say) {
+function countryMap(key, row, city, say, enter) {
   const svg = s("svg", { viewBox: "0 0 " + W + " " + H, class: "city-map", role: "img", "aria-label": city.name }), layer = s("g");
   svg.append(layer);
   let value = 0, view = null, home = null, frame = 0;
@@ -171,7 +170,7 @@ function countryMap(key, row, city, say) {
       const k = Math.min(180 / Math.max(2, (Math.max(...lngs) - Math.min(...lngs)) * Math.cos(lat * RAD)), 92 / Math.max(2, Math.max(...lats) - Math.min(...lats)), 40);
       return { lng: (Math.min(...lngs) + Math.max(...lngs)) / 2 - 24 / k / Math.cos(lat * RAD), lat: lat - 6 / k, span: H / k };
     }
-    return { lng: (Math.min(...lngs) + Math.max(...lngs)) / 2, lat, span: Math.min(34, Math.max(3.2, Math.max(Math.max(...lats) - Math.min(...lats), wide) * (key === "landslide" ? 1.25 : 1.6))) }; // room for the buttons and the sentence
+    return { lng: (Math.min(...lngs) + Math.max(...lngs)) / 2, lat, span: Math.min(34, Math.max(3.2, Math.max(Math.max(...lats) - Math.min(...lats), wide) * 1.6)) }; // room for the buttons and the sentence
   }
   const p = ({ lng, lat }) => { const k = H / view.span; return [W / 2 + (lng - view.lng) * Math.cos(view.lat * RAD) * k, H / 2 - (lat - view.lat) * k]; };
   const d = (points, close) => points.map((q, i) => (i ? "L" : "M") + p(q).map((v) => v.toFixed(1)).join(" ")).join("") + (close ? "Z" : ""), pairs = (ring) => ring.map(([lng, lat]) => ({ lng, lat }));
@@ -184,15 +183,18 @@ function countryMap(key, row, city, say) {
       ...lines.flatMap((l) => [s("path", { d: d(l.points), fill: "none", stroke: l.color, "stroke-width": l.width, "stroke-opacity": l.faint ? 0.45 : 1, "stroke-linejoin": "round", "stroke-dasharray": l.dash ? "4 3" : l.faint ? "2 3" : "none" }),
         l.note && Math.hypot(p(l.points[0])[0] - p(l.points[1])[0], p(l.points[0])[1] - p(l.points[1])[1]) > 42 && text({ lng: l.points[0].lng * 0.55 + l.points[1].lng * 0.45, lat: l.points[0].lat * 0.55 + l.points[1].lat * 0.45 }, l.note, "note", 13), l.ring && text(l.points[18], l.ring, "faint")].filter(Boolean)),
       ...dots.flatMap((o) => { const [cx, cy] = p(o.point); return [s("circle", { cx: cx.toFixed(1), cy: cy.toFixed(1), r: o.r, fill: o.color, "fill-opacity": o.soft ? 0.62 : 1, stroke: "#fff", "stroke-width": 1, "data-tip": o.tip ?? "" }), o.label && text(o.point, o.label, "", key === "cyclone" ? 14 : -5)].filter(Boolean); }),
-      (() => { const [cx, cy] = p(city.center); return s("g", { class: "home" }, s("circle", { cx, cy, r: 7, class: "halo" }), s("circle", { cx, cy, r: 4 })); })(), text(city.center, city.name, "home-name", -7));
+      (() => { const [cx, cy] = p(city.center); return s("g", { class: "home", "data-home": "1" }, s("circle", { cx, cy, r: 13, class: "touch", "data-tip": city.name + " · open in 3D" }), s("circle", { cx, cy, r: 7, class: "halo" }), s("circle", { cx, cy, r: 4 })); })(), text(city.center, city.name, "home-name", -7));
   }
   const redraw = () => { if (!frame) frame = requestAnimationFrame(draw); };
   function reset() { home = fit(shapes(key, row, city, value).focus); view = { ...home }; draw(); }
   dragging(svg, (x, y) => { const k = view.span / H; view.lng -= x * k / Math.cos(view.lat * RAD); view.lat += y * k; redraw(); });
   svg.addEventListener("pointerover", (e) => say(e.target.dataset?.tip || null));
   svg.addEventListener("pointerleave", () => say(null));
+  let pressed = null; // while a finger is down every event belongs to the whole map, so remember where it began
+  svg.addEventListener("pointerdown", (e) => { pressed = e.target.closest?.("[data-home]") ? [e.clientX, e.clientY] : null; });
+  svg.addEventListener("pointerup", (e) => { if (pressed && Math.hypot(e.clientX - pressed[0], e.clientY - pressed[1]) < 6) enter(); pressed = null; });
   reset();
-  return { node: svg, zoom(k) { view.span = Math.min(40, Math.max(1.4, view.span / k)); draw(); }, reset, update(next) { const flip = !value !== !next; value = next; if (flip) reset(); else redraw(); } };
+  return { node: svg, zoom(k) { if (k > 1 && view.span <= 1.5) return enter(); view.span = Math.min(40, Math.max(1.4, view.span / k)); if (k > 1) { view.lng += (city.center.lng - view.lng) * 0.45; view.lat += (city.center.lat - view.lat) * 0.45; } draw(); }, reset, update(next) { const flip = !value !== !next; value = next; if (flip) reset(); else redraw(); } };
 }
 
 // The ground beside the Musi. Names and places come from public/pehara/places.json.
@@ -211,7 +213,7 @@ export function underWater(grid, rise) {
   }
   return { area: grid.area(rise), wet };
 }
-function riverMap(city, say, changed) {
+function riverMap(city, say, changed, enter) {
   const canvas = h("canvas", { class: "city-map", width: W * 2, height: H * 2, role: "img", "aria-label": "The Musi in Hyderabad" }), g = canvas.getContext?.("2d");
   let grid = null, picture = null, painted = -1, rise = 0, frame = 0, view = { x: 268, y: 128, w: 330 };
   function paint() {
@@ -254,7 +256,7 @@ function riverMap(city, say, changed) {
     say(near.far < 16 ? near.name + (underWater(grid, rise).wet.includes(near.name) ? " · water reaches it in this test" : rise ? " · stays dry in this test" : " · beside the Musi") : null);
   });
   canvas.addEventListener("pointerleave", () => say(null));
-  return { node: canvas, zoom(k) { view.w = Math.min(500, Math.max(60, view.w / k)); draw(); }, reset() { view = { x: 268, y: 128, w: 330 }; draw(); }, update(next) { rise = next; if (grid) { redraw(); changed(underWater(grid, rise)); } } };
+  return { node: canvas, zoom(k) { if (k > 1 && view.w <= 62) return enter(); view.w = Math.min(500, Math.max(60, view.w / k)); draw(); }, reset() { view = { x: 268, y: 128, w: 330 }; draw(); }, update(next) { rise = next; if (grid) { redraw(); changed(underWater(grid, rise)); } } };
 }
 
 /** The picture of a card: the map, or the model of the hazard. The choice stays for the whole visit. */
@@ -267,9 +269,9 @@ export function cityTile(profile, row, city, scene, open) {
   let map = null;
   const box = h("div", { class: "scene city-tile", "data-picture": "map" });
   const choose = (model) => { box.dataset.picture = model || !drawable ? "model" : "map"; try { sessionStorage.monitorPicture = model ? "model" : "map"; } catch { /* Private windows keep nothing. */ } };
-  map = !drawable ? null : local ? riverMap(city, say, (next) => { water = next; plain(); }) : countryMap(key, row, city, say);
+  map = !drawable ? null : local ? riverMap(city, say, (next) => { water = next; plain(); }, () => open(true)) : countryMap(key, row, city, say, () => open(true));
   const picture = h("div", { class: "picture" }, map?.node, scene.canvas, caption, map && h("div", { class: "map-tools" }, tool("Zoom in", "+", () => map.zoom(1.5)), tool("Zoom out", "−", () => map.zoom(1 / 1.5)), tool("Show all", "⤢", () => map.reset())));
-  const mapButton = tool(name + " map", "Map", () => choose(false)), modelButton = tool(name + " in 3D", "3D", () => choose(true)), more = h("button", { type: "button", class: "open-map", onclick: open }, "Large map");
+  const mapButton = tool(name + " map", "Map", () => choose(false)), modelButton = tool(name + " in 3D", "3D", () => choose(true)), more = h("button", { type: "button", class: "open-map", onclick: () => open(false) }, "Large map");
   more.dataset.focus = key;
   picture.append(...[map && h("div", { class: "pick" }, mapButton, modelButton), more].filter(Boolean));
   box.append(picture);
