@@ -1,0 +1,8 @@
+{
+ "about": "Lanes of OpenStreetMap that do not exist, by the number of the way. Read by reconcile.py.",
+ "gone": {
+  "355927471": "Sreenidhi campus: closed wood, no lane, in the drone stills of 2019 and the Sentinel-2 scenes of 2026",
+  "355929027": "as above",
+  "355929271": "as above"
+ }
+}

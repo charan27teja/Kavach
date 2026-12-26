@@ -17,7 +17,10 @@ class Node {
   append(...kids: unknown[]) { this.children.push(...kids.map(k => k instanceof Node ? k : String(k))); }
   replaceChildren(...kids: unknown[]) { this.children = []; this.append(...kids); }
   before() {}
+  removed = false;
+  remove() { this.removed = true; }
   attrs: Record<string, string> = {};
+  removeAttribute(key: string) { delete this.attrs[key]; }
   setAttribute(key: string, value: string) { this.attrs[key] = value; }
   addEventListener(name: string, run: () => unknown) { this.events[name] = run; }
   querySelector() { return null; }
@@ -28,16 +31,18 @@ class Node {
 }
 
 async function watchFixture(t: TestContext) {
-  const root = new Node("aside");
-  Object.assign(globalThis, { matchMedia: () => ({ matches: false }), requestAnimationFrame: () => 0, document: { activeElement: null, getElementById: () => root,
+  const root = new Node("aside"), end = new Node("button");
+  end.setAttribute("aria-pressed","false");
+  Object.assign(globalThis, { matchMedia: () => ({ matches: false }), requestAnimationFrame: () => 0, document: { activeElement: null,
+    getElementById: (id:string) => id==="watch" ? root : id==="liveButton" ? end : null,
     createElement: (tag: string) => new Node(tag), createElementNS: (_: string, tag: string) => new Node(tag) } });
   t.after(() => { for (const name of ["document", "matchMedia", "requestAnimationFrame"]) Reflect.deleteProperty(globalThis, name); });
   const { watchPanel } = await import(new URL("../public/watch.js", import.meta.url).href);
-  return { root, watchPanel };
+  return { root, watchPanel, end };
 }
 
 test("the flood slider tracks the latest flow without treating discharge as a test rise", async t => {
-  const { root, watchPanel } = await watchFixture(t);
+  const { root, watchPanel, end } = await watchFixture(t);
   const meters = testMeters(), city = { id: "hyderabad", name: "Hyderabad" };
   const panel = watchPanel({ meters, setMeter: async (key: string, rise: number) => {
     meters.set(city.id, key, rise);
@@ -50,6 +55,9 @@ test("the flood slider tracks the latest flow without treating discharge as a te
     panel.update(city, key, feeds);
   };
   display(0.05, "fresh", "all");
+  assert.ok(end.removed);
+  assert.equal(end.attrs["aria-pressed"],undefined);
+  assert.deepEqual(root.buttons().filter(b=>b===end),[end]);
   assert.match(root.textContent, /Live · 0\.05 m³\/s/);
   display(15);
   assert.match(root.textContent, /Live · 15 m³\/s/);

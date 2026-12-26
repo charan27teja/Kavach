@@ -1,5 +1,5 @@
 import express from "express";
-import { randomUUID } from "node:crypto";
+import { practiceReport } from "./practice-report.ts";
 import { z } from "zod";
 import { point, reportInput, type Incident } from "./shared/contracts.ts";
 import type { SqliteIncidents } from "./shared/sqlite-incidents.ts";
@@ -41,13 +41,8 @@ export function residentApi(store: SqliteIncidents, desk: string) {
     if (report.channel === "voice" ? !audio === !spoken : !!audio || !!spoken) return res.status(400).json({ error: "Check your recording." });
     const attachment = audio && { mime: audio.mime, clip: Buffer.from(audio.data, "base64") };
     if (attachment && attachment.clip.length > 2097152) return res.status(413).json({ error: "Record a shorter message." });
-    const at = new Date().toISOString();
-    const item: Incident = {
-      id: randomUUID(), exercise: true, report, receivedAt: at, revision: 1, status: "delivered",
-      verifiedPoint: null, unitId: null, lastPosition: null, rescued: 0, outstanding: report.people, accessBlocked: false,
-      resident: { grade, phone, recording: !!audio, ...(spoken ? { spoken } : {}), ...(approx ? { approx } : {}) },
-      events: [{ at, action: "submit", unitId: null, actor: "resident", status: "delivered", revision: 1, rescued: 0, accessBlocked: false }],
-    };
+    const item = practiceReport(report);
+    item.resident = { grade, phone, recording: !!audio, ...(spoken ? { spoken } : {}), ...(approx ? { approx } : {}) };
     const result = store.insert(res.locals.owner, item, attachment);
     if (!result.ok) return res.status(409).json({ error: result.error });
     res.status(result.created ? 201 : 200).json(residentView(result.incident));

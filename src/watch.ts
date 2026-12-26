@@ -54,16 +54,28 @@ export function watchRoutes(router: Router, db: DatabaseSync, environment?: (reg
   router.get("/watch/:region", (req, res) => {
     const region = req.params.region;
     if (!cityOf(region)) return res.status(404).json({error: "Unknown city"});
-    const tracks = drill(region, Date.now()).map(track => ({ ...track,
+    const practice = req.app.locals.practiceWatch;
+    const now = practice?.now() ?? Date.now();
+    practice?.follow(region,now);
+    const tracks = drill(region, now).map(track => ({ ...track,
+      ...(track.alert && practice?.status(track.alert.id)),
       acknowledged: track.alert ? receipt.get(track.alert.id)?.acknowledged ?? null : null }));
     res.set("Cache-Control", "no-store").json({exercise: true, tracks, history: history[region], context: environment?.(region) ?? null});
   });
   router.post("/watch/:region/ack", (req, res) => {
     const region = req.params.region;
     const id = req.body?.id;
-    if (!cityOf(region) || !id || !drill(region, Date.now()).some(t => t.alert?.id === id))
+    const practice = req.app.locals.practiceWatch;
+    const now = practice?.now() ?? Date.now();
+    if (!cityOf(region) || !id || !drill(region, now).some(t => t.alert?.id === id))
       return res.status(409).json({error: "This practice warning is no longer active."});
-    db.prepare("INSERT OR IGNORE INTO drill_ack VALUES (?,?)").run(id, Date.now());
+    if (practice) {
+      if (!practice.receive(region,id,res,req.body.action ?? "acknowledge"))
+        return res.status(409).json({error:"Check the current warning and its recipient."});
+      return res.json(practice.status(id));
+    }
+    if (req.body.action && req.body.action!=="acknowledge") return res.status(400).json({error:"Use the duty desk for delivery."});
+    db.prepare("INSERT OR IGNORE INTO drill_ack VALUES (?,?)").run(id, now);
     res.json(receipt.get(id));
   });
 }

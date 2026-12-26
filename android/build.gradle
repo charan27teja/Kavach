@@ -1,0 +1,16 @@
+plugins {
+    id 'com.android.application' version '8.7.3'
+}
+
+android {
+    namespace 'org.kavach.practice'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'org.kavach.practice'
+        minSdk 28
+        targetSdk 35
+        versionCode 1
+        versionName '1.0-practice'
+        resValue 'string', 'practice_origin', providers.gradleProperty('practiceOrigin').getOrElse('')
+    }
+}

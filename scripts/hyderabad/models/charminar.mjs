@@ -1,29 +1,46 @@
 // Charminar, 1591. The minarets are the published 48.7 m and the great arches 11 m wide. Every other level is measured
-// from a square-on photograph of the south face at that scale; the plan fits the mapped 28 m square.
+// from a square-on photograph of the south face at that scale; the plan fits the mapped 28 m square. The garden round it,
+// its fence, the cabin, the fountain and the temple are measured on three drone photographs of 2022 and 2026 whose cameras
+// were fitted to the minarets, good to about half a metre.
 import { Model, PI, cos, dark, gold, mat, sin } from "./kit.mjs";
 import { clock, crown, finial, rosette } from "./deccan.mjs";
 import { barrel, frame, fringe, lattice, lotus, parch, prism, rect, rope, shift, stars, storey, studs, wall } from "./parts/oldcity.mjs";
 
-const lime = mat(0xdccfb4, "stucco", 0.42), carved = mat(0xd2c4a6, "stucco", 0.55), aged = mat(0xb9ac92, "stucco", 0.85), grey = mat(0xa2967f, "stucco", 0.95),
+const lime = mat(0xe3d5c2, "stucco", 0.42), carved = mat(0xd8c8b2, "stucco", 0.55), aged = mat(0xbdae98, "stucco", 0.85), grey = mat(0x9c8d77, "stucco", 0.95),
   inner = mat(0xbfae90, "stucco", 0.5), deep = mat(0x8f7f66, "stucco", 0.4), plinth = mat(0xa99e8b, "ashlar", 0.5), paving = mat(0x8f8474, "paving", 0.5),
-  grass = mat(0x5d7440, "grass", 0.4), iron = mat(0x3f5145, "smooth", 0, 0.6), roof = mat(0x9b907c, "concrete", 0.8), shed = mat(0x4a4744, "smooth", 0.2, 0.7), red = mat(0xa8323a, "smooth", 0.1, 0.7);
+  grass = mat(0x55702f, "grass", 0.4), iron = mat(0x6f5a48, "smooth", 0, 0.6), kerb = mat(0x8d857a, "ashlar", 0.6), leaf = mat(0x3d5a26, "grass", 0.4), bloom = mat(0xdfe3d3, "grass", 0.3), blue = mat(0x2f8fc4, "smooth", 0.15, 0.5), gate = mat(0xd9a32a, "smooth", 0.2, 0.55), pink = mat(0xc22a72, "smooth", 0.1, 0.6), pool = mat(0x33413d, "smooth", 0, 0.12), black = mat(0x26282a, "smooth", 0, 0.5, 0.4), cloth = mat(0xd9d8d2, "smooth", 0.2, 0.7), roof = mat(0x9b907c, "concrete", 0.8), shed = mat(0x4a4744, "smooth", 0.2, 0.7), red = mat(0xa8323a, "smooth", 0.1, 0.7);
 const m = new Model("charminar");
 const F = 13.15, C = 12.5, V = 10.3; // wall face, minaret axis, half the wall seen between minarets
 const S1 = 16.7, S2 = 22.2; // floors of the gallery and of the roof court
 
-// Round island: paving, lawns, two low steps and the iron fence.
+// Island: a square of 42 m with round corners. Paving, lawns along three sides, broad steps and the low iron fence.
 const circle = (r, n = 48) => Array.from({ length: n }, (_, i) => [r * sin((i * 2 * PI) / n), r * cos((i * 2 * PI) / n)]);
-m.slab(circle(21.5), [], 0, 0.12, paving);
-m.ring(4, () => {
-  const p = []; for (let i = 0; i <= 8; i++) { const a = -0.42 + (i / 8) * 0.84; p.push([20.6 * sin(a), 20.6 * cos(a)]); }
-  m.slab([...p, [6.6, 17.2], [-6.6, 17.2]], [], 0.1, 0.1, grass);
-}, PI / 4);
+const HALF = 21, BEND = 8.5;
+/** The island's outline moved in by d, as points with the direction they face. */
+const rim = (d) => [[1, 1], [1, -1], [-1, -1], [-1, 1]].flatMap(([a, b], k) => Array.from({ length: 9 }, (_, i) => { const t = PI / 2 - (k * PI) / 2 - (i / 8) * (PI / 2), c = HALF - BEND; return [a * c + (BEND - d) * cos(t), b * c + (BEND - d) * sin(t)]; }));
+m.slab(rim(0), [], 0, 0.12, paving);
+// Lawns behind the fence, as strips along the rim: from, to as grid points on the rim they follow.
+const strip = (keep) => { const o = rim(0.7), i = rim(3.2), on = o.map((p, k) => k).filter((k) => keep(...o[k])); return on.length > 1 && m.slab([...on.map((k) => o[k]), ...on.reverse().map((k) => i[k])], [], 0.1, 0.12, grass); };
+strip((x, z) => x < 0 && z > 13); m.slab(rect(-14, 17.8, -2.2, 20.3), [], 0.1, 0.12, grass); m.slab(rect(17.8, -13.5, 20.3, -2.4), [], 0.1, 0.12, grass); m.slab(rect(-20.3, -3, -17.8, 12.5), [], 0.1, 0.12, grass);
 m.box(31.6, 0.22, 31.6, 0, 0.1, 0, plinth).box(30.4, 0.2, 30.4, 0, 0.3, 0, plinth);
-m.ring(4, () => { for (let i = -11; i <= 11; i++) if (Math.abs(i) > 2) m.at(0, 0, 0, (i / 23) * (PI / 2), () => {
-  m.box(1.36, 0.05, 0.05, 0, 1.05, 21.2, iron).box(1.36, 0.05, 0.05, 0, 0.35, 21.2, iron).box(0.09, 1.35, 0.09, -0.7, 0.1, 21.2, iron);
-  for (let k = -2; k <= 2; k++) m.box(0.035, 1.15, 0.035, k * 0.24, 0.12, 21.2, iron);
-}); });
-m.turn([[21.5, 0], [21.7, 0], [21.7, 0.28], [21.4, 0.28], [21.4, 0.1]], plinth, { seg: 48 });
+// Fence with stone posts on a kerb. It is open on three axes; in the south-east the yellow barriers of the temple take over.
+const edge = rim(0.25), long = edge.map((p, i) => [p, edge[(i + 1) % edge.length]]);
+for (const [a, b] of long) {
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.05) continue; const n = Math.max(1, Math.round(l / 1.6)), t = Math.atan2(-(b[1] - a[1]), b[0] - a[0]);
+  for (let i = 0; i < n; i++) {
+    const x = a[0] + ((b[0] - a[0]) * (i + 0.5)) / n, z = a[1] + ((b[1] - a[1]) * (i + 0.5)) / n;
+    if ((Math.abs(x) < 2.2 && z < 0) || (Math.abs(z) < 2.2 && Math.abs(x) > 15) || (x > 7.5 && z > 2)) continue;
+    m.at(x, 0, z, t, () => {
+      const w = l / n; m.box(w + 0.02, 0.3, 0.42, 0, 0, 0, kerb).box(w, 0.05, 0.05, 0, 1.2, 0, iron).box(w, 0.05, 0.05, 0, 0.5, 0, iron).box(0.09, 1.0, 0.09, -w / 2, 0.3, 0, iron);
+      for (let k = 0; k < 6; k++) m.box(0.035, 0.95, 0.035, (k - 2.5) * (w / 6), 0.3, 0, iron);
+    });
+  }
+}
+// Bushes: the white oleander in the north-east corner and three round ones in the south.
+for (const [x, z, r, k] of [[19, -15.6, 1.7, bloom], [18.6, -13.4, 1.2, leaf], [-7.4, 19, 0.9, leaf], [2.4, 18.8, 1.3, leaf], [4.3, 18.2, 0.9, leaf], [-15.5, 17.6, 0.7, leaf]]) for (let i = 0; i < 7; i++) m.ball(r * (0.5 + 0.12 * (i % 3)), x + r * 0.5 * cos(i * 2.4), 0.25 + r * (0.45 + 0.14 * (i % 4)), z + r * 0.5 * sin(i * 2.4), i % 3 === 1 ? leaf : k, 0.9, 8);
+// Cabin beside the northern steps, and the ramps with steel rails in the east.
+m.box(4.4, 2.5, 3.4, 7.2, 0.1, -17.6, lime).box(4.7, 0.16, 3.7, 7.2, 2.55, -17.6, carved).box(3.8, 0.05, 2.8, 7.2, 2.72, -17.6, blue); m.merlons(4.4, 0.55, 0.3, 7.2, 2.7, -19.3, carved, 0.12); m.box(1.1, 1.9, 0.06, 6.2, 0.1, -19.33, black);
+m.at(16.6, 0.1, -7, PI / 2, () => { m.box(11, 0.28, 1.6, 0, 0, 0, plinth); for (const z of [-0.75, 0, 0.75]) { m.box(11, 0.05, 0.05, 0, 1.15, z, cloth); for (let i = 0; i < 8; i++) m.box(0.05, 1.15, 0.05, -5.4 + i * 1.54, 0, z, cloth); } });
 
 /** Windows of one side: x of the stack, floor, height and whether a screen fills it. */
 const STACK = [[1.5, 1.95, true], [5.25, 1.9, true], [8.9, 1.9, false], [12.55, 1.5, false]];
@@ -202,8 +219,12 @@ m.turn(Array.from({ length: 9 }, (_, i) => [5.15 * cos((i * PI) / 16) + 0.01, 13
 m.ring(4, () => m.box(5.9, 13.2, 5.9, 9.05, 0.1, 9.05, deep));
 m.box(2 * F - 1.6, 0.4, 2 * F - 1.6, 0, S1 - 0.42, 0, deep);
 m.box(2 * F - 1.6, 0.3, 2 * F - 1.6, 0, S2 - 0.32, 0, roof);
-// Steps on the axes.
-m.ring(4, () => m.steps(9, 2, 0.17, 0.45, 0, 0.1, 15.7, plinth));
+// Broad steps between the minarets.
+m.ring(4, (i) => m.steps(i % 2 ? 9 : 19, 3, 0.13, 0.7, 0, 0.1, 15.7, plinth));
+// Round pool under the crossing with its fountain and four lamp posts.
+m.turn([[2.35, 0.3], [2.35, 0.95], [2.45, 1.0], [2.8, 1.0], [2.85, 0.92], [2.85, 0.3]], plinth, { seg: 40 }).cyl(2.36, 2.36, 0.05, 0, 0.74, 0, pool, 40);
+m.turn([[0.5, 0.75], [0.3, 0.95], [0.2, 1.3], [0.75, 1.55], [0.8, 1.62], [0.15, 1.6], [0.12, 1.9], [0.35, 2.05], [0.05, 2.1]], black, { seg: 16 });
+m.ring(4, () => { m.cyl(0.09, 0.07, 3.2, 2.55, 0.95, 2.55, black, 8); m.turn([[0.05, 4.1], [0.2, 4.2], [0.24, 4.4], [0.16, 4.6], [0.03, 4.7]], cloth, { seg: 10, x: 2.55, z: 2.55 }); });
 
 // Four minarets, twelve-sided to the third gallery and round above it.
 for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) m.at(x * C, 0, z * C, 0, () => {
@@ -240,12 +261,18 @@ for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) m.at(x * C, 0, z * C,
   lotus(m, 1.74, 2.0, 0.95, 24, 43.35, carved, { curl: 0.12, bulge: 0.06 });
   m.turn([[1.7, 44.1], [1.86, 44.35], [1.95, 44.7], [1.93, 45.1], [1.78, 45.5], [1.5, 45.86], [1.1, 46.13], [0.6, 46.32], [0.3, 46.42], [0.2, 46.6]], grey, { seg: 40 });
   finial(m, 0, 46.4, 0, 2.3, gold);
+  // The dome in the north-east has been cleaned, the others are dark with age.
+  if (x > 0 && z < 0) m.turn([[1.72, 44.1], [1.88, 44.35], [1.97, 44.7], [1.95, 45.1], [1.8, 45.5], [1.52, 45.88], [1.12, 46.15], [0.62, 46.34], [0.32, 46.44]], lime, { seg: 40 });
 });
-// Temple shed at the south-east minaret, a little to its right as in the aerial photograph. Massing only. The roof is
-// 6.8 × 4 m and stays 1.3 m clear of the mapped ring road.
-m.at(17.61, 0.1, 14.78, PI / 4, () => {
-  m.box(6.5, 0.5, 3.7, 0, 0, 0, plinth); for (const x of [-3.1, 0, 3.1]) for (const z of [-1.65, 1.65]) m.box(0.2, 3.5, 0.2, x, 0.5, z, red);
-  m.box(6.3, 3.3, 0.2, 0, 0.5, -1.65, red).box(6.5, 1.0, 0.14, 0, 3.1, 1.73, red);
-  m.loft([[-3.4, -2], [3.4, -2], [3.4, 2], [-3.4, 2]], [[1, 4.0], [0.98, 4.12, 0.98], [0.96, 5.2, 0.04]], shed);
+// Temple at the foot of the south-east minaret: open front with a printed board under a dark tent roof. Massing only.
+m.at(15.0, 0.1, 13.2, 1.01, () => {
+  m.box(7.3, 0.4, 4.0, 0, 0, 0, plinth); for (const x of [-3.5, -1.2, 1.2, 3.5]) m.box(0.2, 3.4, 0.2, x, 0.4, 1.85, red); for (const x of [-3.5, 3.5]) m.box(0.2, 3.4, 0.2, x, 0.4, -1.85, red);
+  m.box(7.1, 3.2, 0.14, 0, 0.4, -1.85, red); for (const x of [-3.55, 3.55]) m.box(0.12, 3.0, 3.7, x, 0.4, 0, red);
+  m.panel([[-3.7, 0], [3.7, 0], [3.7, 0.95], [0.9, 1.25], [0, 1.6], [-0.9, 1.25], [-3.7, 0.95]], [], 0.1, 0, 3.0, 1.95, pink); m.box(7.0, 0.3, 0.12, 0, 2.72, 1.95, gate); m.box(1.7, 1.6, 0.1, 0.2, 0.5, 1.7, cloth);
+  m.loft([[-3.9, -2.3], [3.9, -2.3], [3.9, 2.3], [-3.9, 2.3]], [[1, 3.75], [0.99, 3.85, 0.99], [0.97, 5.2, 0.05]], shed);
 });
+// Small white tent and the yellow barriers round the forecourt, with a blue sheet in the middle.
+m.at(13.2, 0, 21.4, 1.01, () => { for (const x of [-1.4, 1.4]) for (const z of [-1.4, 1.4]) m.box(0.07, 2.3, 0.07, x, 0, z, black); m.loft([[-1.6, -1.6], [1.6, -1.6], [1.6, 1.6], [-1.6, 1.6]], [[1, 2.3], [0.97, 2.45], [0.06, 3.3]], cloth); });
+const barrier = [[8.6, 20.6], [9.7, 26.0], [18.4, 25.0], [21.4, 20.3], [24.2, 15.2], [25.8, 12.8], [25.6, 10.2], [23.9, 8.2], [21.1, 5.2]];
+barrier.slice(1).forEach((b, i) => { const a = barrier[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]), k = i === 3 ? blue : gate; m.at((a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2, Math.atan2(-(b[1] - a[1]), b[0] - a[0]), () => { if (k === blue) m.box(l, 1.5, 0.06, 0, 0.05, 0, blue); else { m.box(l, 0.07, 0.07, 0, 1.15, 0, gate).box(l, 0.07, 0.07, 0, 0.2, 0, gate); const n = Math.round(l / 0.17); for (let j = 0; j <= n; j++) m.box(0.045, 0.95, 0.045, -l / 2 + (l * j) / n, 0.2, 0, gate); } }); });
 await m.finish({ edge: 2.4, reach: 6 });

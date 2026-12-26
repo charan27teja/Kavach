@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { isDeepStrictEqual } from "node:util";
 import { AsyncLocalStorage } from "node:async_hooks";
-import type { Incident } from "./contracts.ts";
+import type { DispatchReview, Incident } from "./contracts.ts";
 import { crewsOf } from "./crews.ts";
 import type { Entry, IncidentStore, WriteResult } from "./incident-store.ts";
 
@@ -70,6 +70,8 @@ function decode(row: Record<string,unknown>): Entry {
 
 export class SqliteIncidents implements IncidentStore {
   db: DatabaseSync;
+  checkDispatch?: (incident: Incident, next: Incident, review?: DispatchReview) =>
+    { error: string } | { record?: () => void };
   crew: (id: string) => Crew | undefined;
   /** How many people a crew can take. A store that knows this can send several crews to one report. */
   seats = (id: string) => this.crew(id)?.capacity;
@@ -119,10 +121,16 @@ export class SqliteIncidents implements IncidentStore {
   insert(owner: string, item: Incident, audio?: { mime: string; clip: Buffer }): WriteResult {
     return this.transact(() => {
       const receipt = item.report.clientReportId;
+      if (item.simulation) {
+        const prior = this.db.prepare(`SELECT receipt FROM incidents WHERE owner=?
+          AND json_extract(snapshot,'$.simulation.deliveryId')=?`).get(owner, item.simulation.deliveryId);
+        if (prior && prior.receipt !== receipt) return failure("Delivery already received. Retry with the original client report ID.");
+      }
       const row = this.db.prepare("SELECT id FROM incidents WHERE owner=? AND receipt=?").get(owner,receipt);
       if (row) {
         const prior = this.get(String(row.id))!.incident;
-        if (!isDeepStrictEqual(prior.report,item.report) || prior.resident?.grade !== item.resident?.grade ||
+        const oldReceipt = !prior.simulation && item.simulation?.deliveryId === receipt && !item.simulation.call;
+        if (!isDeepStrictEqual(prior.report,item.report) || (!oldReceipt && !isDeepStrictEqual(prior.simulation,item.simulation)) || prior.resident?.grade !== item.resident?.grade ||
             prior.resident?.phone !== item.resident?.phone || prior.resident?.recording !== item.resident?.recording)
           return failure("Report ID already used for different content.");
         if (audio) {
@@ -143,7 +151,7 @@ export class SqliteIncidents implements IncidentStore {
       .run(item.revision,JSON.stringify(item),item.id);
     this.audit(item,action);
   }
-  commit(expected: number, next: Incident, action: string = next.status): WriteResult {
+  commit(expected: number, next: Incident, action: string = next.status, review?: DispatchReview): WriteResult {
     return this.transact(() => {
       const item = this.raw(next.id)?.incident;
       if (!item || item.revision !== expected || next.revision !== expected+1)
@@ -155,14 +163,17 @@ export class SqliteIncidents implements IncidentStore {
         return failure("This witness is already linked. Open the primary case.");
       if (!isDeepStrictEqual(item.report,next.report) || item.receivedAt !== next.receivedAt)
         return failure("Original evidence cannot be changed.");
-      const before = crewsOf(item), after = crewsOf(next);
-      for (const unit of after) if (!before.includes(unit)) {
+      const before = crewsOf(item), after = crewsOf(next), added = after.filter(unit => !before.includes(unit));
+      const checked = added.length ? this.checkDispatch?.(item, next, review) : undefined;
+      if (checked && "error" in checked) return failure(checked.error);
+      for (const unit of added) {
         const error = unavailable(item,this.crew(unit),!!next.runs);
         if (error) return failure(error);
         const reserved = this.db.prepare("INSERT INTO reservations VALUES (?,?) ON CONFLICT DO NOTHING")
           .run(unit,next.id);
         if (!reserved.changes) return failure("Unit already assigned. Select a different crew.");
       }
+      checked?.record?.();
       // A crew that finished its share can help somebody else, while the others go on.
       for (const unit of before) if (next.runs && !after.includes(unit))
         this.db.prepare("DELETE FROM reservations WHERE unit=? AND incident=?").run(unit,next.id);
@@ -210,10 +221,10 @@ export class SqliteIncidents implements IncidentStore {
   }
   /** Takes the made-up reports of a finished test off the desk, frees their crews and keeps a record.
    *  A report a resident sent is never touched. If it was joined to a made-up one, it is open again. */
-  archive(region: string, hazard: string, receipts: string[]) {
+  archive(region: string, hazard: string, receipts: string[], fixtureOwner: string) {
     return this.transact(() => {
       const wanted = new Set(receipts), joined = new Set(this.links().map(l => l.witness));
-      const items = this.list().map(e => e.incident).filter(i => !i.resident &&
+      const items = this.list().filter(e => e.owner === fixtureOwner).map(e => e.incident).filter(i => !i.resident &&
         i.report.region === region && i.report.hazard === hazard && wanted.has(i.report.clientReportId));
       if (!items.length) return null;
       const counted = items.filter(i => !joined.has(i.id));

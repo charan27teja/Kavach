@@ -3,8 +3,9 @@
 // Heights below are above the court floor, which stands 2.9 m over the garden.
 import { Model, PI, arch, cos, dark, gold, hypot, mat } from "./kit.mjs";
 import { portal, rosette } from "./deccan.mjs";
+import { leafLight, pot } from "./musi-kit.mjs";
 import { BufferGeometry, Float32BufferAttribute } from "three";
-const stone = mat(0xb7a699, "ashlar", 0.4), trim = mat(0xc0b1a3, "ashlar", 0.35), sand = mat(0xa04a3c, "stucco", 0.3), crimson = mat(0xb04a45, "stucco", 0.55), white = mat(0xdad5ca, "stucco", 0.35), roof = mat(0x9c9288, "concrete", 0.7), inner = mat(0x8c7f75, "ashlar", 0.5), blind = mat(0x2c6450, "smooth", 0, 0.9), step = mat(0xbdb1a3, "ashlar", 0.5);
+const stone = mat(0xb7a699, "ashlar", 0.4), trim = mat(0xc0b1a3, "ashlar", 0.35), sand = mat(0xa04a3c, "stucco", 0.3), crimson = mat(0xb04a45, "stucco", 0.55), white = mat(0xdad5ca, "stucco", 0.35), roof = mat(0x9c9288, "concrete", 0.7), inner = mat(0x8c7f75, "ashlar", 0.5), blind = mat(0x2c6450, "smooth", 0, 0.9), step = mat(0xbdb1a3, "ashlar", 0.5), rust = mat(0x7a5134, "concrete", 0.6);
 const { tan } = Math, m = new Model("highcourt"), k8 = 1 / cos(PI / 8), FLOOR = 2.9;
 m.top.setPosition(0, FLOOR, 0); // heights are measured from the court floor
 /** Sweep a moulding round a plan ring with mitred corners. `skip` leaves out walls by index. */
@@ -159,8 +160,15 @@ for (const s of [-1, 1]) m.at(s * X0, 0, 0, s * PI / 2, () => {
 // South, to the court road: no published photograph, so a plain version of the river front.
 m.at(0, 0, ZS, 0, () => {
   for (const x of [-8.4, -4.2, 0, 4.2, 8.4]) { const w = 2.3; for (const y of [0, 6.7]) m.panel(arch(w, 2.9, 1.5, "pointed", 7), [], 0.05, x, y, 0, dark).ribbon(arch(w * 1.12, 2.9, 1.7, "pointed", 7), 0.18, 0.12, x, y, 0, trim); m.box(1.2, 1.8, 0.05, x, 15.1, 0, dark).ribbon(arch(1.6, 2.1, 0.8, "pointed", 6), 0.16, 0.12, x, 14.9, 0, trim); }
-  teeth(2 * X0 - 2, 1.3, 1.05, 0, TOP + 0.15, -0.2); m.steps(20, 14, FLOOR / 14, 0.36, 0, -FLOOR, 0, step);
+  teeth(2 * X0 - 2, 1.3, 1.05, 0, TOP + 0.15, -0.2); m.steps(8.4, 14, FLOOR / 14, 0.36, 0, -FLOOR, 0, step);
+  // The aerial picture shows a flat-roofed porch here, 9 m wide and 8 m deep. Its arches are typical, not photographed.
+  m.box(9.8, 0.45, 8.2, 0, 4.9, 4.1, trim).box(9.3, 0.1, 7.7, 0, 5.35, 4, roof);
+  for (const s of [-1, 1]) { m.box(0.3, 0.9, 8.1, s * 4.7, 5.35, 4.05, stone); m.at(s * 4.5, -FLOOR, 4, s * PI / 2, () => m.panel([[-4, 0], [4, 0], [4, 7.8], [-4, 7.8]], [arch(2.7, 4, 1.7, "pointed", 7).map(([x, y]) => [x - 1.8, y + 0.02]), arch(2.7, 4, 1.7, "pointed", 7).map(([x, y]) => [x + 1.8, y + 0.02])], 0.5, 0, 0, -0.25, stone)); }
+  m.box(9.7, 0.9, 0.3, 0, 5.35, 7.95, stone).panel([[-4.75, -FLOOR], [4.75, -FLOOR], [4.75, 4.9], [-4.75, 4.9]], [arch(5.6, 3.6, 2.4, "pointed", 9).map(([x, y]) => [x, y - FLOOR + 0.02])], 0.5, 0, 0, 7.6, stone).ribbon(arch(6, 3.6, 2.6, "pointed", 9).map(([x, y]) => [x, y - FLOOR]), 0.2, 0.1, 0, 0, 8.1, trim);
 });
+// Verandah roofs of rusty sheet along the back of both ranges, and the tiled strip between the lesser domes.
+for (const s of [-1, 1]) { m.box(20.6, 0.16, 5.5, s * 24.6, 4.6, Z1 + 2.7, rust); for (let i = 0; i <= 6; i++) m.box(0.22, 4.6 + FLOOR, 0.22, s * (14.7 + i * 3.3), -FLOOR, Z1 + 5.1, trim); }
+m.box(8.6, 0.2, 5, 0, TOP + 0.3, 15.6, sand);
 // Corner towers of the front and the pair part-way back.
 const corner = () => { m.cyl(1.62 * k8, 1.36 * k8, 6.6 + FLOOR, 0, -FLOOR, 0, stone, 8).cyl(1.26 * k8, 1.18 * k8, 7.3, 0, 6.6, 0, stone, 8).cyl(1.12 * k8, 1.06 * k8, 7.8, 0, 13.9, 0, stone, 8); for (const [y, r] of [[-0.2, 1.75], [6.6, 1.52], [13.9, 1.32], [TOP + 0.2, 1.36]]) oct([[r - 0.3, -0.22], [r, -0.06], [r, 0.1], [r - 0.3, 0.22]], trim, y); m.at(0, 21.6, 0, 0, () => turret(1.03, 0.95, 2.75, { tip: 1.15 })); };
 for (const s of [-1, 1]) { m.at(s * X0, 0, ZN - 0.2, 0, corner); m.at(s * X0, 0, -6.3, 0, corner); }
@@ -182,4 +190,6 @@ m.at(0, 0, -12.9, 0, () => {
 // Red balustrade on the terrace before the drum, and the lesser domes at the back.
 for (const [l, x, z, t] of [[10.2, 0, -18.6, 0], [8.4, 6.6, -12.8, PI / 2], [8.4, -6.6, -12.8, PI / 2]]) m.at(x, TOP + 0.2, z, t, () => m.jali(l, 1.1, 0, 0, 0, sand, 0.36, 0.09, 0.12));
 for (const s of [-1, 1]) m.at(s * 9.0, 0, 16.2, 0, () => { m.box(8.4, 0.6, 8.4, 0, TOP + 0.2, 0, stone); cluster(3.0, 3.18, TOP + 0.6, 6.4, 0.88, 1.1, 2.6, 3.4); });
+// Terracotta pots down both sides of the great steps and beside their middle path.
+for (const s of [-1, 1]) for (let i = 0; i < 9; i++) { const t = i / 8, y = -FLOOR * t * 0.92; pot(m, s * (8 + 5.2 * t), y, -21.2 - 5 * t, 0.36, i % 2 ? leafLight : mat(0x8f9a3a, "grass", 0.2), i + 1); if (i % 2) pot(m, s * 0.95, y, -21.2 - 5 * t, 0.26, leafLight, i + 20); }
 await m.finish({ edge: 4, reach: 7, rays: 28});

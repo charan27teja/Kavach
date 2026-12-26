@@ -3,7 +3,8 @@
 import { unseated } from "./command-runs.js";
 import { h, mount } from "./dom.js";
 import { calm, icon, picture } from "./command-art.js";
-import { length, metres } from "./command-route.js";
+import { metres } from "./roads.js";
+import { minutes } from "./ride.js";
 
 /** Counts a number up or down to its new value. */
 function roll(node, value) {
@@ -53,13 +54,13 @@ export const distance = (m) => (m > 950 ? (m / 1000).toFixed(1) + " km" : Math.r
 export function toGo(u, job, trip, there) {
   if (!job || job.status === "assigned" || there(job)) return null;
   const t = trip(job.key ?? job.id);
-  return t ? length(t.path) - t.was : metres(u.point, job.verifiedPoint);
+  return t ? t.track.left().metres : metres(u.point, job.verifiedPoint);
 }
 /** Crews on their way, how bad the reports are, and room for people. */
 export function live() {
   const node = h("div", { class: "row-of three" }), rows = new Map();
   let shown = "", box = {};
-  return { node, update({ shield, kavach, crews, cases, grade, places, trip, there, lost, place, inspect, visit }) {
+  return { node, update({ shield, kavach, crews, cases, grade, places, trip, there, lost, place, inspect, visit, ride }) {
     if (shown !== shield + crews.map((c) => c.u.id)) {
       shown = shield + crews.map((c) => c.u.id);
       rows.clear();
@@ -77,17 +78,18 @@ export function live() {
       }
       box.steps.append(...kavach.map.steps.map((step, n) => h("div", { class: "step" }, h("b"), h("i", { class: "g" + (n + 1) }), h("span", {}, step))));
     }
-    box.free.textContent = crews.filter((c) => !c.job && !c.u.paused).length + " of " + crews.length + " ready";
+    box.free.textContent = crews.filter((c) => !c.job && !c.u.paused && !c.u.onLoan).length + " of " + crews.length + " ready";
     for (const { u, name, job } of crews) {
-      const r = rows.get(u.id), arrived = job && there(job), offline = job && lost(job);
+      const r = rows.get(u.id), t = job && trip(job.key ?? job.id), arrived = job && there(job), offline = job && lost(job), follow = t && !arrived && !offline;
       const unit = u.kind === "boat" ? "seat" : "place";
       r.node.className = "lane" + (job ? " out" : "") + (arrived ? " there" : "") + (offline ? " lost" : "");
-      r.node.dataset.mode = job ? "assigned" : u.paused ? "paused" : "ready";
+      r.node.dataset.mode = job ? "assigned" : u.paused || u.onLoan ? "paused" : "ready";
       r.goal.textContent = job ? place(job) : u.capacity + " " + unit + (u.capacity === 1 ? "" : "s");
-      r.hint.textContent = job ? "View report" : "Show on map";
-      if (!job) r.state.textContent = u.paused ? "Paused" : "Ready";
+      r.hint.textContent = follow ? "Follow" : job ? "View report" : "Show on map";
+      if (!job) r.state.textContent = u.onLoan ? "On transfer" : u.paused ? "Paused" : "Ready";
       else if (offline) r.state.textContent = "Lost contact";
       else if (arrived) r.state.textContent = job.rescued + (job.report.people ? " of " + job.report.people : "") + " safe";
+      else if (t) r.state.textContent = minutes(t.track.left().seconds) + " min away";
       else if (states[job.status]) r.state.textContent = states[job.status];
       else {
         const ahead = toGo(u, job, trip, there);
@@ -96,6 +98,7 @@ export function live() {
       r.node.title = [name, r.goal.textContent, r.state.textContent, r.hint.textContent].join(", ");
       r.node.setAttribute("aria-label", r.node.title);
       r.node.onclick = () => {
+        if (follow) return ride(u, job);
         if (job) return inspect(job.id);
         visit({ point: u.point });
         document.getElementById("desk").scrollTop = 0;

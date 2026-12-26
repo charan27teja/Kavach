@@ -67,7 +67,8 @@ face(m, [-6.5, Z], [6.5, Z], (l) => {
 both((s) => { const p = [s * 6.5, Z], q = [s * 6.5, B]; (s > 0 ? face(m, p, q, side) : face(m, q, p, side)); });
 function side(l) { great(m, l, 2.4, { base: "wall", crownAt: 14.4 }); balcony(m, l); crown(m, l); }
 m.box(11.2, Y.cornice - 0.2, Z - B + 3, 0, 0, (Z + B) / 2 - 2.6, wall).box(12.6, 0.3, 12, 0, Y.cornice - 0.2, Z - 6.4, roof);
-plinth(m, 12.2, 11, 4.0, 0, Z - 6.0, 5); mosaic(m, 4.6, 0, Y.cornice + 4.0, Z - 6.2, { lines: 16, tip: 3 });
+// Dome 10 m across, set back 7.6 m, from two photographs solved together (tmp/lm/m-joint.py).
+plinth(m, 12.2, 11, 4.0, 0, Z - 7.2, 5); mosaic(m, 5, 0, Y.cornice + 4.0, Z - 7.6, { lines: 16, tip: 2.4 });
 m.rod([4.6, 20.8, Z - 1.2], [4.6, 27, Z - 1.2], 0.05, trim, 6);
 // Porch: three open arches under a balustraded terrace, two steps up.
 const D = 4.4, wide = lift(arch(5.6, 1.75, 1.25, "round", 12), 0, 0.02), wing = lift(arch(2.6, 1.75, 1.1, "round", 9), 0, 0.02);
@@ -78,7 +79,7 @@ m.box(13.2, 0.3, D, 0, Y.base, Z + D / 2, wall).box(13.2, 0.2, D, 0, Y.ledge - 0
 m.box(7, 1.0, 0.5, 0, Y.ledge, Z - 0.1, wall);
 
 // Ramp bridges at first-floor level to the two flanking blocks, on piers clear of the drive.
-for (const [p, n, f] of [[[-47.6, 6.5], [-63.4, 9.3], 1], [[57.6, -38.6], [75.6, -44.3], -1]].map(([p, n, f]) => [local(p), local(n), f])) {
+for (const [p, n, f] of [[[-47.6, 6.5], [-62.5, 9.14], 1], [[57.6, -38.6], [69.0, -42.2], -1]].map(([p, n, f]) => [local(p), local(n), f])) {
   const [a, b] = f > 0 ? [p, n] : [n, p], g = 1.25;
   for (const k of [0, PI]) m.at((a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2, -Math.atan2(b[1] - a[1], b[0] - a[0]) + k, () => {
     const l = Math.hypot(b[0] - a[0], b[1] - a[1]), c = Math.round(l / 2.7);

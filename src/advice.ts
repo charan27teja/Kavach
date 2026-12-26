@@ -64,8 +64,8 @@ export async function advise(region: string, view: DeskView, world: World, ai: A
   const plans: { s: Suggestion; sheet: object }[] = [];
   for (const i of waiting) {
     const at = i.verifiedPoint ?? i.report.point ?? i.resident?.addedPoint, people = i.outstanding === null ? null : unseated(i);
-    if (!at) continue;
-    const free = view.units.filter((u) => !used.has(u.id) && u.equipment === equipmentFor(i.report.hazard) && !unavailable(i, u, true)).map((u) => ({ id: u.id, name: u.name, capacity: u.capacity, km: +haversineKm(u.point, at).toFixed(1) })).filter((u) => u.km <= FAR_KM);
+    if (!at || view.skip?.[i.id] === null) continue; // an officer marked the access as blocked
+    const free = view.units.filter((u) => !used.has(u.id) && !view.skip?.[i.id]?.includes(u.id) && u.equipment === equipmentFor(i.report.hazard) && !unavailable(i, u, true)).map((u) => ({ id: u.id, name: u.name, capacity: u.capacity, km: +haversineKm(u.point, at).toFixed(1) })).filter((u) => u.km <= FAR_KM);
     const crews: { id: string; name: string; capacity: number; seats: number; km: number }[] = share(pickCrews(free, people), people);
     if (!crews.length) continue;
     for (const c of crews) used.add(c.id);
@@ -113,7 +113,7 @@ export class Advisor {
   }
   /** The newest advice. A change of the reports or crews starts a fresh look; a crew that only moves does not. */
   get(region: string, view: DeskView): Advice {
-    const key = JSON.stringify([view.entries.map(({ incident: i }) => [i.id, i.status === "rescued", i.status === "delivered", crewsOf(i), unseated(i), i.report.people, i.verifiedPoint, i.resident?.addedPoint]), view.links.map((l) => [l.witness, l.parent]), view.units.map((u) => [u.id, u.paused, u.capacity])]);
+    const key = JSON.stringify([view.skip, view.entries.map(({ incident: i }) => [i.id, i.status === "rescued", i.status === "delivered", crewsOf(i), unseated(i), i.report.people, i.verifiedPoint, i.resident?.addedPoint]), view.links.map((l) => [l.witness, l.parent]), view.units.map((u) => [u.id, u.paused, u.capacity])]);
     const known = this.#known.get(region), fresh = known?.key === key;
     if (!fresh && this.#next.get(region)?.key !== key) {
       this.#next.set(region, { key, view });

@@ -1,0 +1,76 @@
+/* The driver's screen. A phone on a dashboard: large signs, few words, one thing to do at a time. */
+[data-view=drive]{display:block;height:100dvh;overflow:hidden;background:#e9eef3}
+[data-view=drive] #atlas{position:absolute;inset:0;min-height:0;height:auto}
+[data-view=drive] :is(.map-depth,.map-north,.urban-menu,.urban-details){display:none!important}
+#hud{position:absolute;inset:max(14px,env(safe-area-inset-top)) 14px auto;z-index:4;display:grid;gap:10px;pointer-events:none}
+#hud>*{pointer-events:auto}
+#hud .next{min-height:92px;border-radius:24px;padding:12px 18px 12px 14px;animation:ridein .5s var(--ease) both}
+#hud .next>i{width:66px;height:66px;border-radius:18px}
+#hud .next>i svg{width:42px;height:42px}
+#hud .next strong{font-size:37px}
+#hud .next span{font-size:18px}
+#hud .chip{justify-self:start;display:flex;align-items:center;gap:8px;min-height:36px;padding:0 13px;border-radius:18px;background:#fff1dc;color:#8c400c;font-size:13px;font-weight:660;box-shadow:var(--shadow)}
+[data-view=drive] .credits{right:12px;bottom:calc(var(--sheet,180px) + 12px)}
+
+#sheet{position:absolute;left:0;right:0;bottom:0;z-index:6;padding:20px 18px max(18px,env(safe-area-inset-bottom));border-radius:28px 28px 0 0;background:#fff;box-shadow:0 -8px 34px #0b23382e}
+#sheet>*{max-width:560px;margin-inline:auto}
+#sheet .stack{display:grid;gap:16px}
+#sheet h1{font-size:27px}
+#sheet .big{min-height:62px;border-radius:19px;font-size:19px;font-weight:730;width:100%}
+.lead-in{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center}
+.lead-in img{width:74px;height:74px;object-fit:contain}
+.lead-in .ping{width:58px;height:58px}
+.lead-in>span{display:grid;gap:2px;min-width:0}
+.lead-in p{color:var(--muted);font-weight:600;font-size:16px}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-radius:18px;background:var(--subtle)}
+.facts>span{display:grid;justify-items:center;gap:1px;padding:13px 6px;color:var(--muted);font-size:14px;font-weight:600}
+.facts>span+span{box-shadow:-1px 0 0 var(--line)}
+.facts strong{font-size:27px;font-weight:780;letter-spacing:-.045em;line-height:1.05;color:var(--ink)}
+.said{font-size:16px;line-height:1.45;color:#2d4960;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+/* A call that waits for an answer */
+[data-state=asked] #sheet{animation:call .6s var(--ease) both}
+.answer{position:relative;overflow:hidden;isolation:isolate}
+.answer::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(100deg,transparent 30%,#ffffff45 50%,transparent 70%);transform:translateX(-100%);animation:sweep 2s ease-in-out infinite}
+@keyframes sweep{to{transform:translateX(100%)}}
+@keyframes call{from{transform:translateY(60%)}}
+/* On the way */
+.going{display:flex;align-items:center;gap:10px}
+.going .eta{flex:1}
+.going .eta strong{font-size:42px}
+.going .eta span{font-size:20px}
+.going .eta small{font-size:16px}
+.round{flex:none;width:58px;height:58px;border-radius:50%;display:grid;place-items:center;background:var(--subtle);color:var(--deep);font-weight:760;font-size:17px;transition:background .2s,transform .25s var(--ease)}
+.round:hover{background:var(--tint)}
+.round:active{transform:scale(.95)}
+.round.on{background:var(--deep);color:#fff}
+.ways{position:relative;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.ways::after{content:"";position:absolute;inset:0;border-radius:3px;background:#1966fa;transform-origin:0 0;transform:scaleX(var(--p,0));transition:transform .5s linear}
+.goal{display:flex;align-items:center;gap:10px;min-width:0;font-weight:680;font-size:17px}
+.goal .ping{width:32px;height:32px;flex:none}
+.goal span:last-of-type{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.goal .soft{margin-left:auto;flex:none;min-height:44px;border-radius:22px;background:#fff1dc;color:#8c400c}
+/* With the people */
+.counter{display:grid;grid-template-columns:72px 1fr 72px;align-items:center;justify-items:center}
+.counter button{width:72px;height:72px;border-radius:50%;display:grid;place-items:center;background:var(--tint);color:var(--deep);font-size:38px;font-weight:600;line-height:1}
+.counter button:disabled{opacity:.35;cursor:default}
+.counter strong{font-size:74px;font-weight:790;letter-spacing:-.06em;line-height:1}
+.counter span{display:grid;justify-items:center;color:var(--muted);font-weight:620;font-size:16px}
+.big.safe{background:var(--safe)}
+.big.safe:hover:not(:disabled){background:#005946}
+.well{display:grid;justify-items:center;gap:8px;text-align:center;padding:10px 0 6px}
+.well>i{width:84px;height:84px;border-radius:50%;display:grid;place-items:center;background:var(--safe);color:#fff;animation:pop .6s var(--ease) both}
+@keyframes pop{from{transform:scale(.4);opacity:0}}
+/* Choosing a crew */
+[data-state=choose] #sheet{top:0;border-radius:0;overflow:auto;padding-top:26px}
+.crewlist{display:grid;gap:6px}
+.crewlist .row{min-height:78px;background:var(--subtle)}
+.crewlist .row img{width:66px;height:66px}
+.crewlist .row strong{font-size:18px}
+[data-state=choose] .brand{margin-bottom:6px}
+[data-state=choose] select{font:inherit;font-weight:660;color:inherit;width:100%;min-height:52px;border:1.5px solid var(--line);border-radius:14px;background:#fff;padding:0 12px}
+[data-state=loading] #sheet{display:grid;place-items:center;min-height:150px;color:var(--muted);font-weight:600}
+[data-view=drive] #toast{bottom:auto;top:128px}
+[data-view=drive] .pin.crew :is(.name,.label){display:none}
+@media (min-width:760px){#hud{right:auto;width:430px}#sheet{left:14px;right:auto;bottom:14px;width:430px;border-radius:28px}[data-state=choose] #sheet{top:14px;bottom:14px;border-radius:28px}[data-view=drive] .credits{bottom:14px}}
+@media (max-height:640px){#hud .next{min-height:72px}#hud .next strong{font-size:28px}.going .eta strong{font-size:32px}#sheet{padding-top:14px}#sheet .stack{gap:11px}.counter strong{font-size:52px}}
+@media (prefers-reduced-motion:reduce){.answer::before,[data-state=asked] #sheet,.well>i{animation:none}}

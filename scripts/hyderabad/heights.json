@@ -323,6 +323,20 @@
    "ids": ["b7a69960-56e7-41a9-9800-7002d50a0955"],
    "floors": 10,
    "source": "https://skyscraperpage.com/b201348"
+  },
+  {
+   "name": "RMZ Spire Tower 110",
+   "ids": ["de977a05-3fb3-445e-a7f3-674675665c81"],
+   "height": 110,
+   "source": "https://en.wikipedia.org/wiki/List_of_tallest_buildings_in_Hyderabad",
+   "note": "Read on 24 December 2026. The 2023 height map saw it unfinished. The shadow of 13 December 2026 does not contradict it."
+  },
+  {
+   "name": "Divyashree Orion B8",
+   "ids": ["080abb3d-d2a5-4f21-8c28-62019e2d8099"],
+   "height": 107.9,
+   "source": "https://en.wikipedia.org/wiki/List_of_tallest_buildings_in_Hyderabad",
+   "note": "Read on 24 December 2026. The map calls it Wells Fargo Tower 4. The shadow of 13 December 2026 agrees."
   }
  ]
 }

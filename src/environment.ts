@@ -102,12 +102,13 @@ function parse(source: Source, input: unknown, now: number, regions: typeof defa
   });
 }
 
-export function environmentMonitor(get = fetch, clock = Date.now, regions = defaults) {
+export function environmentMonitor(get = fetch, clock = Date.now, regions = defaults, offline = false) {
   const state = new Map<string, State>();
   const sources = Object.keys(interval) as Source[];
   const timers = new Map<Source, NodeJS.Timeout>();
   let running = false;
   async function refresh(source: Source) {
+    if (offline) return;
     let samples: (Sample | undefined)[] = [];
     try {
       const response = await get(endpoints(regions, clock())[source], { signal: AbortSignal.timeout(9000), redirect: "error" });
@@ -131,7 +132,7 @@ export function environmentMonitor(get = fetch, clock = Date.now, regions = defa
   return {
     refresh,
     start() {
-      if (running) return;
+      if (running || offline) return;
       running = true;
       for (const source of sources) void poll(source);
     },
@@ -141,7 +142,7 @@ export function environmentMonitor(get = fetch, clock = Date.now, regions = defa
       const now = clock();
       const feeds = Object.fromEntries(sources.map(source => {
         const record = state.get(region + source);
-        if (!record) return [source, { status: "loading" }];
+        if (!record) return [source, { status: offline ? "unavailable" : "loading" }];
         const { received, checked, sample, failed } = record;
         if (!sample || now - received >= maxAge[source] || now - sample.at >= maxAge[source])
           return [source, { status: "unavailable", checked }];

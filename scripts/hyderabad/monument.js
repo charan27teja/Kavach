@@ -1,10 +1,7 @@
 // The close-up city, drawn inside MapLibre's own frame so markers, routes and labels stay on top.
 import * as T from "three";
-import { masonry, textures } from "./materials.js";
+import { masonry, SUN, textures } from "./materials.js";
 import { streetScene } from "./streets.js";
-
-// Mid-afternoon sun in the south-west: true for Hyderabad and it lights the walls a north-up view sees.
-const SUN = new T.Vector3(-0.44, 0.76, 0.6).normalize();
 
 /** A clear-sky dome, filtered once into image-based light for reflections and soft shade. */
 function daylight(renderer) {
@@ -19,11 +16,11 @@ function daylight(renderer) {
         float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5); }
         float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
         void main(){ vec3 d=normalize(v); float y=d.y;
-          vec3 sky=mix(vec3(.86,.90,.93),vec3(.20,.40,.78),pow(clamp(y,0.,1.),.52));
+          vec3 sky=mix(vec3(.84,.89,.94),vec3(.24,.42,.76),pow(clamp(y,0.,1.),.5));
           vec2 c=d.xz/max(.08,y)*1.1; float cloud=smoothstep(.52,.86,.55*n(c)+.3*n(c*2.3)+.15*n(c*5.1))*smoothstep(.05,.3,y);
           sky=mix(sky,vec3(1.15),cloud*.75);
           float s=max(0.,dot(d,sun)); sky+=vec3(1.,.86,.62)*(.5*pow(s,24.)+3.*pow(s,420.));
-          vec3 land=mix(vec3(.40,.36,.30),vec3(.23,.20,.165),clamp(-y*2.,0.,1.));
+          vec3 land=mix(vec3(.46,.43,.39),vec3(.30,.27,.235),clamp(-y*2.,0.,1.));
           gl_FragColor=vec4(mix(land,sky,smoothstep(-.03,.03,y)),1.); }`,
     }),
   );
@@ -34,6 +31,12 @@ function daylight(renderer) {
   dome.material.dispose();
   filter.dispose();
   return target.texture;
+}
+
+/** Lets the page draw a frame whenever a long job has held it for a few milliseconds. */
+function breather() {
+  let since = performance.now();
+  return () => (performance.now() - since < 5 ? null : new Promise((r) => setTimeout(r)).then(() => (since = performance.now())));
 }
 
 /** Unpack a baked model: quantised positions, packed normals, tint with occlusion, surface settings. */
@@ -51,8 +54,10 @@ async function unpack(url) {
   };
   const n = head.vertices,
     packed = take(Uint16Array, 3 * n),
-    position = new Float32Array(3 * n);
+    position = new Float32Array(3 * n),
+    pause = breather();
   for (let i = 0; i < 3 * n; i++) {
+    if (i % 24000 === 0) await pause();
     if (i > 2) packed[i] += packed[i - 3];
     position[i] = head.min[i % 3] + (packed[i] / 65535) * head.span[i % 3];
   }
@@ -63,12 +68,14 @@ async function unpack(url) {
   g.setAttribute("look", new T.BufferAttribute(take(Uint8Array, 4 * n), 4));
   const order = take(Uint32Array, head.indices);
   for (let i = 0, seen = 0; i < order.length; i++) {
+    if (i % 60000 === 0) await pause();
     const back = order[i];
     order[i] = seen - back;
     if (!back) seen++;
   }
   g.setIndex(new T.BufferAttribute(order, 1));
-  g.computeBoundingSphere();
+  const half = head.span.map((v) => v / 2);
+  g.boundingSphere = new T.Sphere(new T.Vector3(...head.min.map((v, i) => v + half[i])), Math.hypot(...half));
   return g;
 }
 
@@ -104,14 +111,21 @@ export function install(map, GL, sites) {
     {},
     repaint,
   );
-  const sun = new T.DirectionalLight(0xfff0d8, 3.5);
+  const sun = new T.DirectionalLight(0xfff0db, 3.7);
   sun.castShadow = true;
   sun.shadow.mapSize.setScalar(streets.compact ? 2048 : 4096);
   sun.shadow.bias = -0.00035;
   sun.shadow.normalBias = 0.22;
-  sun.shadow.radius = 2;
-  scene.add(sun, sun.target);
-  scene.fog = new T.Fog(0xc9d5dc, 700, 6200);
+  sun.shadow.radius = 1.6;
+  // A soft light from the viewer's side. It grows as the view turns towards the sun, so no landmark shows only its shade.
+  const fill = new T.DirectionalLight(0xe6eeff, 0.2);
+  const face = (bearing) => {
+    const a = (bearing * Math.PI) / 180, lit = -(Math.sin(a) * SUN.x - Math.cos(a) * SUN.z) / Math.hypot(SUN.x, SUN.z);
+    fill.position.set(-Math.sin(a - 0.6), 0.32, Math.cos(a - 0.6));
+    fill.intensity = 0.1 + 0.75 * T.MathUtils.smoothstep(-lit, -0.35, 0.8);
+  };
+  scene.add(sun, sun.target, fill);
+  scene.fog = new T.Fog(0xcbd8e4, 900, 7000);
   const local = new T.Matrix4(),
     turn = new T.Matrix4().makeRotationX(Math.PI / 2),
     combined = new T.Matrix4(),
@@ -138,12 +152,11 @@ export function install(map, GL, sites) {
     item.state = "loading";
     try {
       const g = await unpack(new URL("./models/" + item.file + ".bin", import.meta.url));
-      item.mesh = new T.Mesh(g, stone);
-      item.mesh.rotation.y = item.turn;
-      item.mesh.castShadow = item.mesh.receiveShadow = true;
-      item.mesh.userData.site = item.site;
-      item.state = "ready";
-      scene.add(item.mesh);
+      item.next = new T.Mesh(g, stone);
+      item.next.rotation.y = item.turn;
+      item.next.castShadow = item.next.receiveShadow = true;
+      item.next.userData.site = item.site;
+      item.state = "loaded";
       repaint();
     } catch (e) {
       item.state = "failed";
@@ -158,8 +171,8 @@ export function install(map, GL, sites) {
       onAdd(_, gl) {
         renderer = new T.WebGLRenderer({ canvas: map.getCanvas(), context: gl, antialias: true });
         renderer.autoClear = false;
-        renderer.toneMapping = T.ACESFilmicToneMapping;
-        renderer.toneMappingExposure = 0.86;
+        renderer.toneMapping = T.NeutralToneMapping; // keeps the paint as chosen
+        renderer.toneMappingExposure = 1.12;
         renderer.shadowMap.enabled = true;
         renderer.shadowMap.type = T.PCFShadowMap;
         renderer.shadowMap.autoUpdate = false;
@@ -170,7 +183,7 @@ export function install(map, GL, sites) {
         stone = masonry(shared);
       },
       render(gl, { defaultProjectionData }) {
-        if (!enabled || map.getZoom() < 14.6) return;
+        if (ready && (!enabled || map.getZoom() < 14.6)) return;
         renderer.resetState();
         renderer.setViewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
         if (!ready) {
@@ -179,11 +192,28 @@ export function install(map, GL, sites) {
           streets.tools(renderer);
           renderer.resetState();
           ready = true;
+          // The graphics driver takes seconds over new shaders. One small sample of each gets them done early.
+          const sample = streets.sample();
+          sample.add(new T.Mesh(new T.BoxGeometry(), stone));
+          void renderer.compileAsync(sample, camera, scene).then(() => sample.userData.drop());
           streets.refresh();
+          if (!enabled || map.getZoom() < 14.6) return;
         }
         streets.advance((group) => renderer.compileAsync(group, camera, scene));
+        // A landmark joins once its shader is ready, so its first frame costs no more than the others.
+        for (const item of models) {
+          if (item.state !== "loaded") continue;
+          item.state = "warming";
+          void renderer.compileAsync(item.next, camera, scene).then(() => {
+            item.mesh = item.next;
+            item.state = "ready";
+            scene.add(item.mesh);
+            repaint();
+          });
+        }
         renderer.resetState();
         renderer.setViewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+        streets.pour(Number(map.getContainer().dataset.water) || 0);
         const region = streets.visible,
           center = map.getCenter(),
           coord = GL.MercatorCoordinate.fromLngLat(region?.point || center),
@@ -215,6 +245,7 @@ export function install(map, GL, sites) {
         if (!region && !shown) return;
         local.makeTranslation(coord.x, coord.y, coord.z).scale(new T.Vector3(scale, -scale, scale)).multiply(turn);
         aim(combined.fromArray(defaultProjectionData.mainMatrix).multiply(local));
+        face(map.getBearing());
         // Fit the shadow map to what is on screen. The sun is fixed, so it only redraws when the scene changes.
         const half = Math.min(streets.compact ? 300 : 620, Math.max(150, 330 * 2 ** (17.4 - zoom))),
           here = GL.MercatorCoordinate.fromLngLat(center),

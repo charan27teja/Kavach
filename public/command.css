@@ -271,6 +271,29 @@ body:not([data-view=desk]) #stage{pointer-events:none}
 .flow .key span span{font-size:13px;color:var(--muted);font-weight:580}
 .unknown{font-size:13.500px;color:var(--muted);font-weight:580}
 
+/* What our own text model read */
+.reader{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:580;color:var(--muted);white-space:nowrap}
+.reader strong{color:var(--ink);font-weight:680}
+.reader i{width:9px;height:9px;border-radius:50%;background:var(--safe);box-shadow:0 0 0 3px var(--safe-wash)}
+.reader.off i{background:var(--urgent);box-shadow:0 0 0 3px var(--urgent-wash)}
+.reading{display:grid;gap:10px;padding:15px 16px;border-radius:16px;background:var(--subtle)}
+.reading header{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.reading header strong{font-size:14px;font-weight:700}
+.reading small,.reading.none{color:var(--muted);font-size:13.5px}
+.reading p{margin:0;font-size:15.5px;line-height:1.45}
+.reading dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 18px;margin:0;font-size:14px}
+.reading dt{color:var(--muted)}
+.reading dd{margin:0;font-weight:640}
+.reading dd.critical{color:var(--critical)}
+.reading dd.urgent{color:var(--urgent)}
+.reading ul{display:grid;gap:6px;margin:0;padding:10px 0 0;list-style:none;border-top:1px solid var(--line)}
+.reading li{display:grid;grid-template-columns:16px minmax(0,1fr);gap:8px;align-items:start;font-size:13.5px;font-weight:600;color:var(--urgent)}
+.reading.wait{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:14px}
+.reading.wait i{width:9px;height:9px;border-radius:50%;background:var(--hue);animation:reading 1s ease-in-out infinite alternate}
+.english{font-size:13.5px;color:var(--muted)}
+@keyframes reading{from{opacity:.25}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.reading.wait i{animation:none}}
+
 /* Dashboard: crews, how bad it is, and room */
 .lanes{display:grid;gap:4px;margin:0 -10px}
 .lane{display:grid;grid-template-columns:minmax(84px,132px) minmax(0,1fr) 84px;gap:14px;align-items:center;min-height:50px;padding:0 10px;border-radius:12px;transition:background .2s}
@@ -362,9 +385,9 @@ body:not([data-view=desk]) #stage{pointer-events:none}
 .tile[aria-pressed=true]{background:var(--c);color:#fff}
 .tile[aria-pressed=true] .ping{background:#fff;color:var(--l)}
 .dash .tiles{flex:1;gap:10px}
-.dash .tile{padding:12px;gap:11px}
+.dash .tile{padding:12px;gap:11px;min-width:0}
 .dash .tile .ping{width:46px;height:46px}
-.dash .tile>span:last-child{font-size:14px;gap:3px}
+.dash .tile>span:last-child{font-size:14px;gap:3px;min-width:0}
 .dash .tile strong{font-size:31px}
 /* Where reports come from. Colour is kept for urgency, so a source is an icon and a word. */
 .origins{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
@@ -598,7 +621,47 @@ body:not([data-city=hyderabad]) #atlas :is(.urban-menu,.urban-info){display:none
 #atlas .map-north{top:76px}
 #picking{position:absolute;z-index:9;top:20px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:14px;background:var(--ink);color:#fff;padding:7px 7px 7px 18px;border-radius:14px;font-weight:660;width:max-content}
 #picking .soft{min-height:38px;background:#ffffff26;color:#fff}
-.picking :is(#region,#layers,#legend,#brief){visibility:hidden}
+.picking :is(#region,#layers,#legend,#brief,#gauge,#gaugeButton){visibility:hidden}
+
+/* The river's staff gauge: a painted board, as they stand on bridges, with the water in front of it */
+#gaugeButton{position:absolute;left:211px;top:76px;z-index:3;min-height:44px;padding:0 15px 0 12px;display:flex;align-items:center;gap:9px;font-size:14px;font-weight:680;background:#fff;border-radius:13px;box-shadow:var(--shadow);transition:background .2s,color .2s}
+#gaugeButton .i{color:var(--hue)}
+#gaugeButton:hover{background:var(--subtle)}
+#gaugeButton[aria-expanded=true]{background:var(--hue);color:#fff}
+#gaugeButton[aria-expanded=true] .i{color:#fff}
+#atlas:has(.urban-menu[open],#region[open]) :is(#gauge,#gaugeButton){visibility:hidden}
+#gauge{position:absolute;left:20px;top:134px;z-index:3;display:grid;grid-template-columns:auto 172px;gap:18px;padding:16px 18px 16px 16px;background:#fff;border-radius:18px;box-shadow:var(--shadow);animation:drop .35s var(--ease)}
+.staff{--h:248px;position:relative;width:58px;height:var(--h)}
+.staff::before{content:"";position:absolute;inset:0;border-radius:7px;box-shadow:inset 0 0 0 1.5px var(--ink);
+  background:linear-gradient(var(--ink),var(--ink)) 29px 0/1.5px 100% no-repeat,
+    repeating-linear-gradient(var(--ink) 0 calc(var(--h)/32),transparent 0 calc(var(--h)/16)) right/29px 100% no-repeat,#fff}
+.staff ol{position:absolute;inset:0;pointer-events:none}
+.staff li{position:absolute;left:0;width:29px;text-align:center;font-size:15px;font-weight:760;line-height:20px;letter-spacing:-.02em}
+.staff li:not(:first-child,:last-child){transform:translateY(-50%)}
+.staff li:last-child{transform:translateY(-100%)}
+.staff .fill{position:absolute;inset:auto 0 0;height:calc(var(--level,0)*100%);border-radius:0 0 7px 7px;background:linear-gradient(#4ea3e8b8,#1059b6d9);box-shadow:0 -2px 0 #e6f5ff,0 -3.5px 0 var(--hue)}
+.staff input{position:absolute;inset:-14px -14px -14px 0;width:calc(100% + 14px);height:calc(100% + 28px);margin:0;appearance:none;background:none;writing-mode:vertical-lr;direction:rtl;cursor:ns-resize;touch-action:none}
+.staff input::-webkit-slider-runnable-track{background:none;width:100%;height:100%}
+.staff input::-webkit-slider-thumb{appearance:none;width:72px;height:28px;border:0;background:radial-gradient(circle at 58px 14px,#fff 0 5px,var(--hue) 5.5px 13px,transparent 13.8px)}
+.staff input::-moz-range-track{background:none}
+.staff input::-moz-range-thumb{width:72px;height:28px;border:0;background:radial-gradient(circle at 58px 14px,#fff 0 5px,var(--hue) 5.5px 13px,transparent 13.8px)}
+.staff input:focus-visible{outline:0}
+.staff:has(input:focus-visible){outline:3px solid var(--hue);outline-offset:5px;border-radius:8px}
+#gauge .sum{display:flex;flex-direction:column;min-width:0}
+#gauge .level{display:grid;line-height:1.1}
+#gauge .level small{font-weight:600;color:var(--muted)}
+#gauge .level strong{font-size:38px;font-weight:780;letter-spacing:-.05em}
+#gauge ul{margin-top:12px;display:grid;gap:9px}
+#gauge ul li{display:grid;grid-template-columns:19px auto 1fr;align-items:baseline;gap:8px;font-size:14px;color:var(--muted);font-weight:580}
+#gauge ul .i{align-self:center;color:var(--hue)}
+#gauge ul b{color:var(--ink);font-size:16px;font-weight:740}
+#gauge ul .hit :is(b,.i){color:var(--critical)}
+#gauge .reach{margin-top:12px;min-height:36px;display:grid;align-content:start;line-height:1.25;font-size:14px}
+#gauge .reach small{color:var(--muted)}
+#gauge .hint{margin-top:auto;padding-top:8px;font-size:11.5px;line-height:1.3;color:var(--muted)}
+.pin.wet .body img{filter:drop-shadow(0 0 0 #fff) saturate(.55)}
+.pin.wet .free{background:var(--critical);color:#fff}
+.pin.wet .free::before{content:"In water, "}
 #map.choosing canvas{cursor:crosshair!important}
 
 /* Markers. A .spot has no size: its corner is the exact place on the map, so zooming can never move it. */
@@ -701,6 +764,7 @@ dialog .pair{margin-top:8px}
 
 @media(min-width:1800px){#top,#panel,#drawer,#handle,#directory .directory,#atlas>:is(details,#legend,#brief,#mapTools,.map-depth,.musi-key),#toast,dialog{zoom:1.15}#desk{grid-template-columns:540px minmax(0,1fr)}[data-tab=dashboard]:not(.wide) #desk{grid-template-rows:max(330px,100% - 282px) auto}}
 @media(max-height:760px) and (min-width:761px){.intro p{margin-top:9px;font-size:15px}.city-list h2{margin-bottom:10px}}
+@media(max-width:1500px){.dash .tile{padding:12px 9px;gap:8px}.dash .tile .ping{width:38px;height:38px}.dash .tile strong{font-size:28px}}
 @media(max-width:1420px){.dash .origins{grid-template-columns:repeat(6,minmax(0,1fr))}.dash .origin span{white-space:normal;font-size:12px;line-height:1.15}.dash.page{padding-inline:32px}.row-of{--gap:26px}.dash .tile{padding:10px;gap:10px}.dash .tile .ping{width:42px;height:42px}.dash .tile strong{font-size:26px}.lane{grid-template-columns:minmax(80px,104px) minmax(0,1fr) 78px;gap:10px}}
 @media(max-width:1280px){.cards.beside{grid-template-columns:repeat(2,minmax(0,1fr))}.row-of.three,.row-of.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr);row-gap:38px}.row-of.three>section:first-child{grid-column:1/-1;padding:0}.row-of.three>section:nth-child(2){padding-left:0;border:0}.noroom.three>section{grid-column:1/-1}}
 @media(max-width:1180px){
@@ -777,6 +841,14 @@ dialog .pair{margin-top:8px}
   #legend{left:10px;bottom:10px}
   #legend .key,#atlas :is(.map-depth,.urban-menu,.map-north){display:none}
   #mapTools{right:10px;bottom:10px}
+  #gaugeButton{left:10px;top:60px;min-height:42px}
+  #gauge{left:10px;top:110px;grid-template-columns:auto 142px;gap:14px;padding:12px}
+  #gauge .staff{--h:166px}
+  #gauge .staff li:nth-child(even){visibility:hidden}
+  #gauge .level strong{font-size:30px}
+  #gauge ul{margin-top:8px;gap:5px}
+  #gauge .reach{display:none}
+  #atlas:has(#gauge:not([hidden])) #legend{visibility:hidden}
   #mapTools button{width:42px;height:42px}
   #mapTools button:is(:nth-child(2),:nth-child(3)){display:none}
   #atlas .credits{display:none}

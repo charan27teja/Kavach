@@ -2,7 +2,7 @@ import { readForReview } from "./ai/report-reader.ts";
 import type { AiGateway } from "./ai/gateway.ts";
 import express from "express";
 import { AlertFeed, drillPolicy, pendingSOS, type Escalation } from "./shared/alerts.ts";
-import { randomUUID } from "node:crypto";
+import { practiceReport } from "./practice-report.ts";
 import { MemoryIncidentStore, type IncidentStore, type Entry } from "./shared/incident-store.ts";
 import { filters, reportInput, updateInput, hazards } from "./shared/contracts.ts";
 import { acceptRun, addRuns, advanceRun, viewOf } from "./shared/crews.ts";
@@ -61,12 +61,7 @@ export function exerciseApi(desk: string, unitExists: (id: string) => boolean,
   router.post("/reports", (req, res) => {
     const report = reportInput.parse(req.body);
     const owner: string = res.locals.owner;
-    const item: Incident = {
-      id: randomUUID(), exercise: true, report, receivedAt: timestamp(),
-      status: "delivered", revision: 1, verifiedPoint: null, unitId: null, lastPosition: null,
-      rescued: 0, outstanding: report.people, accessBlocked: false, events: [],
-    };
-    record(item, "resident", "submit");
+    const item = practiceReport(report, timestamp());
     const result = store.insert(owner, item);
     if (!result.ok) return res.status(409).json({ error: result.error });
     res.status(result.created ? 201 : 200).json(project(result.incident, res));
@@ -107,6 +102,8 @@ export function exerciseApi(desk: string, unitExists: (id: string) => boolean,
     const entry = store.get(req.params.id);
     if (!entry || !visible(entry, res)) return res.status(404).json({ error: "Incident not found." });
     const item = structuredClone(entry.incident);
+    if (officerAction && res.locals.officerRegion && item.report.region !== res.locals.officerRegion)
+      return res.status(403).json({error:"Use the officer desk for this city."});
     const conflict = (error: string) => res.status(409).json({ error });
     if (revision !== item.revision) return conflict("Stale revision. Refresh the incident.");
     switch (command.action) {
@@ -116,7 +113,9 @@ export function exerciseApi(desk: string, unitExists: (id: string) => boolean,
         break;
       case "dispatch":
         if (item.status !== "acknowledged") return conflict("Expected an acknowledged report.");
-        if (![command.unitId, ...(command.more ?? [])].every(unitExists)) return res.status(404).json({ error: "Unknown unit." });
+        if (![command.unitId, ...(command.more ?? [])].every(unitExists)) return command.review
+          ? conflict("The crew is no longer available. Review the current choices.")
+          : res.status(404).json({ error: "Unknown unit." });
         item.verifiedPoint = command.verifiedPoint;
         if (command.more && (command.more.length || (item.outstanding ?? 0) > (store.seats?.(command.unitId) ?? Infinity))) {
           const no = send(item, [command.unitId, ...command.more]);
@@ -161,7 +160,7 @@ export function exerciseApi(desk: string, unitExists: (id: string) => boolean,
     }
     item.revision++;
     record(item, who.role, command.action, who.auditId, who.role === "operator" && item.runs ? who.unitId! : command.action === "reinforce" ? command.units[0] : item.unitId);
-    const result = store.commit(revision, item);
+    const result = store.commit(revision, item, undefined, command.action === "dispatch" ? command.review : undefined);
     if (!result.ok) return conflict(result.error);
     res.json(project(result.incident, res));
   });

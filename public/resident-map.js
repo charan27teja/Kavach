@@ -7,7 +7,7 @@ import { scene } from "./practice.js";
 import { artOf, desks as kavachs } from "./hazard-desks.js";
 import { layers } from "./hazards.js";
 import { createMap } from "./map.js";
-import { metres } from "./command-route.js";
+import { metres } from "./roads.js";
 
 export function residentMap({ notify, changeCity, onPin, nearby }) {
   const $ = id => document.getElementById(id);

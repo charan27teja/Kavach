@@ -132,6 +132,8 @@ test("suggestions name enough crews for each report, the most urgent first, and 
   assert.deepEqual((await advise("hyderabad", view(busy), world, cacheOnlyGateway(), null)).suggestions.map((s) => [s.people, s.crews.map((c) => c.unit)]), [[8, ["Boat 1"]]], "only the people without a place need another boat");
   const fire = item("f", 4, { report: { hazard: "fire", depth: undefined } });
   assert.equal((await advise("hyderabad", view(fire), world, cacheOnlyGateway(), null)).suggestions.length, 0, "a boat does not go to a fire");
+  const reviewed = async (skip: DeskView["skip"]) => (await advise("hyderabad", { ...view(item("one", 4)), skip }, world, cacheOnlyGateway(), null)).suggestions.map((s) => s.crews.map((c) => c.unit));
+  assert.deepEqual([await reviewed({}), await reviewed({ one: ["Boat 1"] }), await reviewed({ one: null })], [[["Boat 1"]], [["Boat 3"]], []], "a crew the officer rejected is not suggested again, and a blocked report waits");
 });
 
 const says = (reason: (p: any) => string) => { const asked: any[] = []; return { asked, ai: { generateJson: async (q: any) => { if (q.task !== "explain") throw Object.assign(Error("no"), {}); const p = JSON.parse(q.input).proposals; asked.push(...p); return { items: p.map((x: any) => ({ id: x.id, reason: reason(x) })) }; }, embed: cacheOnlyGateway().embed, stats: () => ({ live_calls: 1, failures: 0, last_model: "m", degraded: false }) } as unknown as AiGateway }; };

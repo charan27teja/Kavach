@@ -8,6 +8,8 @@ The Sreenidhi, Musi and city views share one local map style. Keep the informati
 
 At street level, tilt the map to reveal buildings, terrain and detailed landmarks, label approximate heights and soften the flood shading. The 3D view can turn, with a button to face north. Keep a 2D option, always north-up, and use it during pin placement. Keep place labels, crews and report pins legible above the buildings.
 
+The 3D city looks like Hyderabad from a drone on a clear afternoon. Houses differ from each other: whitewash and cream lead, strong paint is the exception, and party walls stay in bare cement or brick. Roofs take the colour the satellite sees, near and far: mostly stained cement, some white, some blue sheet, a few clay tiles, with black water tanks and solar panels added. Streets are asphalt, trees are dark green, and the sun in the south-west throws real shadows. Never wash the houses towards one tone: a pale version was built on 24 December 2026 and rejected, because every house looked the same. Red, orange and yellow on houses and roofs stay dull, because the bright ones mean danger here and belong to reports, routes and vehicles. No tree is red. Beyond the close-up, simple blocks in their roof colours stand on the satellite picture. Other cities have no such picture, so their ground is a light stone tone with grey streets. The danger haze fades close to the ground and nearly disappears while riding with a vehicle.
+
 ## Visual language
 
 The shield holds a sunrise over three waves. The same geometry appears in the tab icon, loading screen and app header. The resident illustration combines a hand-drawn Hyderabad riverfront with the same projected rescue boat used on the map. Its orange pontoons, navy bench seats and white navigation console stay legible when the boat turns.
@@ -46,3 +48,5 @@ The JalKavach desk, worn by two shields: JalKavach (floods) and BhuKavach (earth
 - **Crews** follow the loaded streets. If the streets do not connect, a dotted arc shows a straight line instead.
 - **Few words:** a number or a picture first, then one short line. Never hide a doubt to save space: "Not known", "No location" and "Place not confirmed" stay visible.
 - Practice crews answer on their own through the same actions as a real crew. Everything made up is labelled "Simulated reports".
+
+**Water level.** JalKavach in Hyderabad has a staff gauge, the painted board that stands on river bridges. Pulling it up lets the Musi rise on the map, in blue on the plain map and as silty water between the standing houses. Beside it stand only the height, the buildings, open reports and relief sites in the water, and the last place reached that a real flood reached too. Figures turn red when somebody is in the water. A relief site in the water says so on the map. It always carries the words "Calculated from the terrain, not a forecast", it opens at +3.5 m, and it changes no report and no crew.

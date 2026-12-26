@@ -1,9 +1,15 @@
 // Birla Mandir, 1976: white Rajasthani marble on Naubat Pahad. Orissan tower and stepped halls, a South Indian
 // gopuram and brass flagstaff. Plan from the mapped outline, heights and bays scaled from photographs.
-// y = 0 is the lower terrace at the gopuram. The temple stands one storey higher, on U.
-import { Model, PI, arch, cos, dark, gold, mat, sin } from "./kit.mjs";
+// y = 0 is the lower terrace at the gopuram. The temple stands one storey higher, on U. The south side of the hill (lift
+// tower, bridge, shrines, boulders, stair) is placed with a telephoto view from Tank Bund and two pictures from the
+// forecourt with fitted cameras (tmp/lm/l/pts5.py), which agree within about 3 m.
+import { IcosahedronGeometry } from "three";
+import { Model, PI, abs, arch, cos, dark, gold, mat, max, min, seeded, sin } from "./kit.mjs";
 import { finial } from "./deccan.mjs";
-const marble = mat(0xf1efe9, "marble", 0.06), carved = mat(0xe8e5dc, "marble", 0.08), shade = mat(0xd8d3c8, "marble", 0.1), wall = mat(0xe9e6df, "marble", 0.16), back = mat(0xc9c4ba, "marble", 0.15), paving = mat(0xd5d0c6, "paving", 0.15), brass = mat(0xd9a441, "smooth", 0, 0.36, 0.45), pane = mat(0x3d4a52, "smooth", 0, 0.2, 0.2);
+import { clump } from "./snist-kit.mjs";
+import relief from "./birla-relief.json";
+const marble = mat(0xf1efe9, "marble", 0.06), carved = mat(0xe8e5dc, "marble", 0.08), shade = mat(0xd8d3c8, "marble", 0.1), wall = mat(0xe9e6df, "marble", 0.16), back = mat(0xc9c4ba, "marble", 0.15), paving = mat(0xd5d0c6, "paving", 0.15), brass = mat(0xd9a441, "smooth", 0, 0.36, 0.45), pane = mat(0x3d4a52, "smooth", 0, 0.2, 0.2),
+  granite = [mat(0xb39c84, "rock", 0.5), mat(0xa89a8b, "rock", 0.55), mat(0x8e857b, "rock", 0.6)], rubble = mat(0xb7ad9e, "ashlar", 0.4), tread = mat(0xb9b2a6, "concrete", 0.4), magenta = mat(0x8f2c58, "grass", 0.3), pinkish = mat(0xa04468, "grass", 0.3), leafy = mat(0x47682f, "grass", 0.2), tubes = mat(0xe9e9ea, "smooth", 0, 0.4), tin = mat(0xc9ccd0, "smooth", 0, 0.5, 0.2), clock = mat(0x5f7f92, "smooth", 0, 0.3);
 const m = new Model("birla"), U = 7.6, FOOT = -14, AXIS = -24.4;
 const lamp = (x, y, z) => m.cyl(0.17, 0.1, 2.6, x, y, z, marble, 8).ball(0.3, x, y + 2.8, z, marble, 1, 10);
 /** Balustrade between two plan points, with globe lamps on the posts. */
@@ -99,9 +105,9 @@ m.at(-0.4, U + 0.1, AXIS, 0, () => {
   m.ring(4, () => { for (const [x, z] of [[4.5, 4.5], [0, 4.5]]) m.box(0.5, 0.35, 0.9, x, 9, z, carved).ball(0.36, x, 9.7, z, marble, 0.9, 8).ball(0.24, x, 10.1, z + 0.3, marble, 1, 8); });
 });
 // Brass flagstaff on its plinth, with three tiers of bells.
-m.at(24.6, U + 0.1, AXIS, 0, () => {
-  m.box(3, 0.7, 3, 0, 0, 0, marble).box(2.2, 1, 2.2, 0, 0.7, 0, carved).cyl(0.75, 0.45, 0.8, 0, 1.7, 0, brass, 12).cyl(0.32, 0.27, 14.2, 0, 2.4, 0, brass, 14); for (let i = 0; i < 19; i++) m.turn([[0.28, 0], [0.4, 0.07], [0.28, 0.14]], gold, { seg: 14, y: 3 + i * 0.72 });
-  for (let i = 0; i < 3; i++) { m.box(1.5, 0.12, 1.1, 0, 16.6 + i * 0.75, 0, brass); for (const x of [-0.55, 0, 0.55]) for (const z of [-0.35, 0.35]) m.turn([[0.05, 0], [0.13, 0.12], [0.04, 0.3], [0.09, 0.42], [0.01, 0.58]], gold, { seg: 8, x, y: 16.7 + i * 0.75, z }); }
+m.at(24.2, U + 0.1, AXIS + 1, 0, () => {
+  m.box(3, 0.7, 3, 0, 0, 0, marble).box(2.2, 1, 2.2, 0, 0.7, 0, carved).cyl(0.75, 0.45, 0.8, 0, 1.7, 0, brass, 12).cyl(0.32, 0.27, 15.8, 0, 2.4, 0, brass, 14); for (let i = 0; i < 21; i++) m.turn([[0.28, 0], [0.4, 0.07], [0.28, 0.14]], gold, { seg: 14, y: 3 + i * 0.72 });
+  for (let i = 0; i < 3; i++) { m.box(1.5, 0.12, 1.1, 0, 18.2 + i * 0.75, 0, brass); for (const x of [-0.55, 0, 0.55]) for (const z of [-0.35, 0.35]) m.turn([[0.05, 0], [0.13, 0.12], [0.04, 0.3], [0.09, 0.42], [0.01, 0.58]], gold, { seg: 8, x, y: 18.3 + i * 0.75, z }); }
 });
 /** South Indian storeys: a cornice, corner and middle shrines, and figures between them. */
 function storeys(L, D, y, list, taperL, taperD, total) {
@@ -128,4 +134,52 @@ block(43, -26, 48.4, -15, FOOT, 0); block(43, -26, 48.4, -15, 0, 0.08, paving); 
 m.at(12.5, U + 0.1, -20.4, 0, () => { plinth(3.4, 3.4, 0.9); m.box(2.9, 3.4, 2.9, 0, 0.8, 0, marble).box(0.1, 2.3, 1.1, 1.46, 0.9, 0, dark).cornice(2.9, 2.9, [[0, -0.2], [0.45, 0], [0.45, 0.2], [0, 0.45]], carved, 0, 4.1, 0); const y = storeys(3, 3, 4.4, [1.7, 1.5, 1.2], 0.42, 0.42, 4.4); m.turn([[0.75, 0], [0.75, 0.25], [1.05, 0.45], [1.1, 0.8], [0.85, 1.25], [0.35, 1.55], [0.02, 1.65]], marble, { flutes: 8, depth: 0.08, y }); finial(m, 0, y + 1.6, 0, 1); });
 // Flat-roofed pavilion at the end of the walk, on its mapped footprint: five bays by two.
 m.at(41.3, 0, 21.5, 0, () => { block(-5, -10, 5.4, 10.5, FOOT, 0); m.box(9.6, 0.5, 21, 0.1, 4.3, 0, marble).cornice(9.6, 21, [[0, 0.1], [0.5, 0.2], [0.5, 0.5], [0, 0.75]], marble, 0.1, 4.2, 0); for (const x of [-4.3, 4.5]) for (let i = 0; i <= 5; i++) m.box(0.6, 4.4, 0.6, x, 0, -9.8 + i * 3.92, marble); for (const z of [-9.8, 9.8]) m.box(0.6, 4.4, 0.6, 0.1, 0, z, marble); m.at(4.5, 0, 0, PI / 2, () => m.row(5, 3.92, (x) => { m.panel([[-1.96, 1.2], ...arch(3.1, 0, 0.8, "pointed", 8), [1.96, 1.2]], [], 0.3, x, 3.1, -0.15, marble); m.rail(3.3, 1, x, 0, 0, marble, 0.44, 3.3); })); m.at(0.1, 0, -9.8, PI, () => m.row(2, 4.4, (x) => m.panel([[-2.2, 1.2], ...arch(3.5, 0, 0.8, "pointed", 8), [2.2, 1.2]], [], 0.3, x, 3.1, -0.15, marble))); });
+
+/* ==== South side of the hill ==== */
+const G = (x, z) => { const { x0, z0, step, wide, y } = relief, u = max(0, min(wide - 1.001, (x - x0) / step)), v = max(0, min(y.length / wide - 1.001, (z - z0) / step)), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, at = (p, q) => y[q * wide + p]; return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b; };
+/** Weathered granite boulder from its foot at y, a by b wide and h high, with flat faces and cracks. */
+function boulder(x, z, y, a, b, h, turn, seed, tone = 0) {
+  const g = new IcosahedronGeometry(1, 9), p = g.attributes.position, w = (k) => seeded(seed * 7.3 + k) * 6;
+  for (let i = 0; i < p.count; i++) { const [u, v, q] = [p.getX(i), p.getY(i), p.getZ(i)], wave = 0.13 * sin(2.1 * u + w(1)) * cos(1.7 * v + w(2)) + 0.09 * sin(3.6 * q + w(3) + 1.3 * v) + 0.045 * sin(7 * u + 4 * v + w(4)) * cos(6 * q + w(5)), crack = 0.07 * Math.exp(-((sin(2.3 * u + 1.9 * q + w(6)) / 0.09) ** 2)), box = 1 / max(abs(u), abs(v), abs(q), 0.62) ** 0.55, k = (0.93 + wave - crack) * box; p.setXYZ(i, u * a * k, (v * 0.5 * k + 0.36) * h, q * b * k); }
+  g.computeVertexNormals(); return m.at(x, y, z, turn, () => m.add(g, granite[tone]));
+}
+/** Bougainvillea: clumps of leaves with flowers over them. */
+const bloom = (x, y, z, r, seed, flower = magenta) => { for (let i = 0; i < 11; i++) { const a = i * 2.4 + seed, d = r * (0.25 + 0.75 * seeded(seed + i)), q = r * (0.3 + 0.22 * seeded(seed * 3 + i)); clump(m, q, x + d * cos(a), y + 0.25 * r * seeded(i + seed * 5) - 0.18 * d, z + d * sin(a), i % 3 === 0 ? leafy : i % 3 === 1 ? flower : seeded(i + seed) > 0.5 ? leafy : flower, seed + i, 0.8); } };
+const FLOOR = -10;
+// Massif of boulders between the shrines and the pavilion, with flowers hanging over it.
+[[47.6, 46.6, -11, 5, 4, 12.4, 0.3, 1, 0], [53.6, 45, -11, 4.6, 3.8, 12, -0.4, 2, 0], [58.8, 41.6, -11, 4, 3.6, 10.4, 0.8, 3, 1], [63.4, 38.8, -12, 3.4, 3.2, 8, 0.1, 4, 1], [44.6, 40.4, -9, 4.8, 4, 11.6, 1.1, 5, 0], [51.6, 38.6, -7, 4.8, 4, 9.6, 0.5, 6, 1], [57, 35.6, -8, 4, 4, 8.6, -0.7, 7, 0], [66.6, 42.6, -13, 2.3, 2.1, 4.6, 0.4, 8, 0], [38, 41, -9, 3.8, 3.6, 11, 0.2, 9, 1], [37.4, 48, -10, 3.4, 3, 6.6, 0.9, 10, 0], [62, 44.4, -11.5, 2.4, 1.6, 4.4, 1.2, 11, 2]].forEach((q) => boulder(...q));
+boulder(74.4, 44.6, G(74, 45) - 1, 3, 2.4, 6.6, 0.5, 12, 2); boulder(72.6, 41, G(72, 41) - 1, 2, 1.8, 3.4, 1.4, 13, 2);
+[[55.6, 1.6, 40.6, 1.7, 1], [59.4, 0.2, 38.6, 1.5, 2], [62.2, -2.6, 37.4, 1.4, 3], [51, 2.2, 42, 1.3, 4], [48.4, 1.6, 43, 1.1, 5], [64.6, -6.4, 41.6, 1.5, 6], [65.6, -7.8, 43.6, 1.3, 7]].forEach(([x, y, z, q, i]) => bloom(x, y, z, q, i, i % 3 ? magenta : pinkish));
+/* ---- Terrace of the shrines on a wall of dressed stone ---- */
+const court = [[66, 45.6], [67, 52.4], [61, 65], [50, 65], [40.4, 60], [40.4, 50.6], [50, 47.6]];
+m.slab(court, [], -18, 18 + FLOOR, rubble).slab(court, [], FLOOR, 0.08, paving);
+for (const [a, b] of [[0, 1], [1, 2], [2, 3], [3, 4]]) parapet(...court[a], ...court[b], FLOOR, FLOOR, 0);
+m.at(55.5, 0, 66.3, 0, () => { for (let i = 0; i < 16; i++) m.box(0.72, 14, 2.2, 5 - i * 0.7, FLOOR - 14 - i * 0.24, 0, i % 2 ? tread : marble); }); parapet(61, 67.3, 50, 67.3, FLOOR, FLOOR - 3.8, 0);
+/** Shrine under a broad flat eave with its own small tower. */
+const shrine = (x, z, turn, k) => m.at(x, FLOOR + 0.05, z, turn, () => {
+  m.box(3.9, 0.35, 4.3, 0, 0, 0, marble); m.box(2.5, 2.3, 2.3, 0, 0.35, -0.7, marble).box(1, 1.9, 0.08, 0, 0.35, 0.48, dark); for (const u of [-1.6, 1.6]) for (const v of [-1.8, 0.2, 1.9]) m.box(0.42, 2.3, 0.42, u, 0.35, v, marble).box(0.66, 0.22, 0.66, u, 2.42, v, carved);
+  m.box(6.2, 0.16, 6.2, 0, 2.75, 0, marble).cornice(3.6, 3.8, [[1.3, 0], [0, 0.35]], carved, 0, 2.9, 0); m.box(3.1, 0.9, 1.7, 0, 2.9, 1.3, marble); for (let i = 0; i < 3; i++) m.box(2.5 - i * 0.7, 0.36, 1.3 - i * 0.3, 0, 3.8 + i * 0.36, 1.25, i % 2 ? carved : marble); for (const u of [-1.1, 0, 1.1]) finial(m, u, 3.9 + (u ? 0 : 1), 1.3, 0.4);
+  m.at(0, 0, -0.8, 0, () => shikhara(2.7, 2.7, 2.9, { bend: 3, shrink: 0.56, courses: 7, spurs: [[0.42, 0.1, 0.66]], tip: 0.6 })); void k;
+});
+shrine(62, 49.6, 0.9, 1); shrine(56.2, 58.6, 0.9, 2);
+m.at(58.2, FLOOR + 0.05, 53.2, 0.9, () => { m.box(3.4, 0.3, 3.4, 0, 0, 0, marble).box(3.9, 0.3, 3.9, 0, 1.75, 0, marble); for (const a of [-1, 1]) for (const b of [-1, 0, 1]) m.box(0.26, 1.5, 0.26, a * 1.5, 0.3, b * 1.5, marble); for (let i = 0; i < 3; i++) m.box(2.2 - i * 0.6, 0.28, 2.2 - i * 0.6, 0, 2.05 + i * 0.28, 0, carved); finial(m, 0, 2.9, 0, 0.7); m.rod([1.3, 2, 1.3], [1.3, 4.4, 1.3], 0.03, brass, 5); m.box(0.05, 0.5, 0.8, 1.3, 3.8, 1.7, mat(0xe8921f, "smooth", 0, 0.7)); });
+m.at(49, FLOOR + 0.05, 61.6, 0.5, () => { m.box(2.4, 2.3, 2.4, 0, 0, 0, marble).box(1.1, 1.2, 0.06, 0, 0.8, 1.21, dark).box(4, 0.16, 4, 0, 2.3, 0, marble); for (let i = 0; i < 5; i++) m.box(2.8 - i * 0.5, 0.26, 2.8 - i * 0.5, 0, 2.46 + i * 0.26, 0, i % 2 ? carved : marble); disc(0.42, 0.45, 0, 3.7, 0); finial(m, 0, 4.1, 0, 0.6); });
+/* ---- Lift tower with clocks and the footbridge to the top of the hill ---- */
+const DECK = 3;
+m.at(42.4, 0, 55, 0.26, () => {
+  m.box(3.3, 26.2, 3.3, 0, -16, 0, marble); for (let y = -9; y < 9; y += 2.6) m.box(3.36, 0.06, 3.36, 0, y, 0, shade);
+  m.box(3.3, 4.6, 1.7, 0, 5.6, -2.4, marble); for (const u of [-1.3, 1.3]) pillar(u, DECK, -3, 2.6, 0.17); m.box(1.5, 2.1, 0.08, 0, DECK, -1.68, dark);
+  m.at(0, 0, -0.85, 0, () => { m.cornice(3.4, 5.1, [[0, 0], [1, 0.25], [1, 0.42], [0, 0.95]], carved, 0, 10, 0); m.box(3.2, 1, 4.9, 0, 10, 0, marble); m.cornice(3, 3.4, [[0, 0], [0.3, 0.1], [0.3, 0.3], [0, 0.45]], carved, 0, 11, 0); m.box(2.8, 0.7, 3.2, 0, 10.9, 0, marble); });
+  for (const [t, z] of [[0, 1.68], [PI / 2, 1.68], [-PI / 2, 1.68]]) m.at(0, 0, 0, t, () => { const face = (q) => Array.from({ length: 24 }, (_, i) => [q * cos((i * PI) / 12), q * sin((i * PI) / 12)]); m.panel(face(0.92), [], 0.06, 0, 8.4, z, carved).panel(face(0.8), [], 0.05, 0, 8.4, z + 0.04, clock); for (let i = 0; i < 12; i++) { const a = (i * PI) / 6; m.box(0.07, 0.16, 0.03, 0.66 * sin(a), 8.32 + 0.66 * cos(a), z + 0.09, marble); } m.box(0.06, 0.55, 0.03, 0, 8.4, z + 0.1, dark).box(0.36, 0.06, 0.03, 0.18, 8.38, z + 0.1, dark); });
+  m.at(0, 11.6, -0.85, 0, () => { m.turn([[1.25, 0], [1.25, 0.8], [1.45, 0.95], [1.1, 1.3], [1.05, 1.9], [0.5, 2.4], [0.1, 2.5]], marble, { flutes: 8, depth: 0.09 }); finial(m, 0, 2.5, 0, 0.9); });
+});
+{ const [a, b] = [[41.6, 51.8], [37, 35.4]], l = Math.hypot(b[0] - a[0], b[1] - a[1]), t = -Math.atan2(b[1] - a[1], b[0] - a[0]); m.at((a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2, t, () => { m.box(l, 1.1, 1.5, 0, DECK - 1.15, 0, marble).box(l, 0.16, 2.7, 0, DECK - 0.1, 0, marble); for (const s of [-1, 1]) m.rail(l, 1.1, 0, DECK, s * 1.2, marble, 0.44, 2.6); m.box(1.1, 12, 1.6, l / 2 - 4.4, DECK - 13, 0, marble); }); block(34.4, 31.6, 39.4, 35.6, -4, DECK, rubble); }
+/* ---- Stair from the forecourt up to the gopuram, steel railings and the shelter at its foot ---- */
+const climb = [[69.6, 51, -12.2], [68.4, 46.6, -10.4], [66.8, 30, -9.6], [62, 14, -8.6], [54, 2, -7], [47.4, -3.4, -6.2]];
+for (let i = 1; i < climb.length; i++) { const [a, b] = [climb[i - 1], climb[i]], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(2, Math.round(abs(b[2] - a[2]) / 0.17)), t = -Math.atan2(b[1] - a[1], b[0] - a[0]); for (let k = 0; k < n; k++) { const u = (k + 0.5) / n; m.box(l / n + 0.05, 9, 5, a[0] + (b[0] - a[0]) * u, a[2] + ((b[2] - a[2]) * (k + 1)) / n - 9, a[1] + (b[1] - a[1]) * u, k % 2 ? tread : paving, t); } const s = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; for (const q of [-2.4, 2.4]) if (i > 1) parapet(a[0] + s[0] * q, a[1] + s[1] * q, b[0] + s[0] * q, b[1] + s[1] * q, a[2], b[2], q > 0 ? 6 : 0); else for (const h of [0.5, 1]) m.rod([a[0] + s[0] * q, a[2] + h, a[1] + s[1] * q], [b[0] + s[0] * q, b[2] + h, b[1] + s[1] * q], 0.045, tubes, 6); }
+m.at(65.6, -10.4, 45.4, 0.1, () => { m.box(4.6, 0.12, 3.6, -0.4, 2.8, 0.6, tin); for (const a of [-2.4, 1.6]) for (const b of [-0.9, 2.1]) m.box(0.09, 2.9, 0.09, a, 0, b, tubes); });
+for (const [x, z, y] of [[63.4, 27, -7.4], [60.6, 20, -6.6], [57, 12, -6], [52.6, 7, -4.6]]) { clump(m, 1.9, x - 1, y, z, leafy, x, 0.7); bloom(x - 0.6, y + 0.4, z + 1.6, 1.4, z + 3, x > 58 ? magenta : pinkish); }
+/* ---- Bare rock of the northern slope below the terraces ---- */
+[[27, -49, 8, 4.4, 5, 0.1, 31, 1], [12, -47, 7, 4, 4.4, -0.2, 32, 0], [-4, -45.4, 7, 4, 4.2, 0.2, 33, 1], [-19, -44, 7.4, 4.6, 4.4, 0, 34, 1], [-35, -43.4, 6.6, 4.6, 4, -0.3, 35, 0], [-49.4, -30, 4, 6.6, 4.4, 0.1, 36, 1], [-50, -16, 3.8, 6, 3.8, -0.1, 37, 0], [38.6, -46, 4, 4, 5, 0.4, 38, 2], [2, -52, 5, 3.4, 4, 0.5, 39, 2], [-24, -51, 6, 3.6, 4, -0.4, 40, 2]].forEach(([x, z, a, b, h, t, i, tone]) => boulder(x, z, G(x, z) - h * 0.45, a, b, h, t, i, tone));
+[[35.6, -44, 1.2], [36.4, -39, 1], [20, -45, 1.1], [6, -41.6, 1]].forEach(([x, z, q], i) => bloom(x, G(x, z) + 1.4, z, q, 50 + i));
 await m.finish({ edge: 3, reach: 7, rays: 28 });

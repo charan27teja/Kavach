@@ -14,7 +14,7 @@ import { cities, cityOf } from "../public/command-cities.js";
 // @ts-expect-error Browser code has no type file.
 import { scene } from "../public/practice.js";
 // @ts-expect-error Browser code has no type file.
-import { along, length, metres, route } from "../public/command-route.js";
+import { metres } from "../public/roads.js";
 
 const read = (path: string) => readFileSync(new URL("../public/" + path, import.meta.url), "utf8");
 const there = (path: string) => assert.ok(existsSync(new URL("../public/" + path, import.meta.url)), path + " is missing");
@@ -44,7 +44,7 @@ test("every Kavach has its logo, 3D models and icons", () => {
   const models = [...Object.values(kit).map((k: any) => k.model), ...["shelter", "station", "ground", "hospital"].map(placeModel), "closure", "epicentre"];
   for (const name of models) { there(`kavach/models/${name}.webp`); assert.ok(feet[name], name + " has no foot, so its marker would drift"); }
   assert.equal(new Set(Object.values(priorities).map((p: any) => p.icon)).size, 3, "every level needs its own icon");
-  const sprites = read("kavach/glyphs.svg") + read("icons.svg"), code = ["command", "command-map", "command-directory", "command-dash"].map((n) => read(n + ".js")).join("");
+  const sprites = read("kavach/glyphs.svg") + read("icons.svg"), code = ["command", "command-map", "command-directory", "command-dash", "command-reader"].map((n) => read(n + ".js")).join("");
   const used = [...code.matchAll(/icon\("(\w+)"/g)].map((m) => m[1]);
   const named = [...Object.values(layers), ...Object.values(priorities), ...Object.values(sources), ...Object.values(kit), ...Object.values(kavachs).map((k: any) => k.map)].map((x: any) => x.icon);
   for (const id of new Set([...used, ...named])) assert.ok(sprites.includes(`id="${id}"`), `icon ${id} is missing`);
@@ -107,17 +107,6 @@ test("every city has a made-up scene for every Kavach", () => {
 test("the server and the page make the same scene", async () => {
   const again = await import("../public/practice.js?again" as string);
   for (const { city, key, ...made } of scenes) assert.deepEqual(JSON.parse(JSON.stringify(again.scene(city, key, places, practice.cities))), JSON.parse(JSON.stringify(made)));
-});
-
-test("a crew follows the streets, and says so when they do not connect", () => {
-  const at = (x: number, y: number) => [77.2 + x / 97700, 28.6 + y / 110574], p = (x: number, y: number) => ({ lng: at(x, y)[0], lat: at(x, y)[1] });
-  const streets = [[at(0, 0), at(600, 0)], [at(600, -200), at(600, 500)], [at(0, 900), at(300, 900)]];
-  const way = route(streets, p(0, 5), p(600, 500));
-  assert.ok(Math.abs(length(way) - 1100) < 60, "around the corner, not across the block");
-  assert.ok(way.some((q: any) => metres(q, p(600, 0)) < 40));
-  assert.equal(route(streets, p(0, 0), p(0, 900)), null);
-  const half = along(way, length(way) / 2);
-  assert.ok(Math.abs(length(half.rest) - length(way) / 2) < 1);
 });
 
 // ---------- The practice server ----------

@@ -1,7 +1,14 @@
 import { h, mount, s } from "./dom.js";
+import { arrivalsPanel } from "./arrivals.js";
+import { clay, pigments } from "./pehara/clay.js";
+import { ageChart, glyph, incidentQueue, operatorShell } from "./pehara.js";
+import { queueMatches, totals } from "./desk-tools.js";
+import { networkStyle } from "./network-map.js";
 import { exerciseClient } from "./exercise-client.js";
-import { calm, ease, gauge, icon, picture, ping, relist } from "./command-art.js";
+import { calm, ease, gauge, icon, missingLocation, picture, ping, relist } from "./command-art.js";
 import { commandMonitor } from "./command-monitor.js";
+import { practiceSync } from "./practice-sync.js";
+import { breakdown, explanation, reconcile, reviewFields } from "./rescue-review.js";
 import { testMeters, exerciseDesk, openByHazard, profiles } from "./test-meters.js";
 import { riverView } from "./musi-water.js";
 import { watchPanel } from "./watch.js";
@@ -20,8 +27,12 @@ import { kmBetween, listed, pickCrews } from "./crew-plan.js";
 import { load } from "./command-loader.js";
 import { directory, finder } from "./command-directory.js";
 import { markers, names } from "./command-map.js";
-import { ahead, nextMove, send, trip } from "./command-crew.js";
-import { metres } from "./command-route.js";
+import { driven, forget, nextMove, send, tempo, trip, watch } from "./command-crew.js";
+import { metres } from "./roads.js";
+import { nextPace, pace } from "./tracks.js";
+import { banner, eta, minutes as mins } from "./ride.js";
+import { staff } from "./water-level.js";
+import { modelReader } from "./command-reader.js";
 
 const kavachs = desks;
 // The main desk. It holds every hazard at once, so it has no hazard, crew or scene of its own.
@@ -39,7 +50,13 @@ const button = (cls, name, text, onclick, props = {}) => h("button", { type: "bu
 const people = (n) => n + (n === 1 ? " person" : " people");
 const levels = Object.keys(priorities), LOST = 5 * 60000;
 const progress = { delivered: "To review", acknowledged: "Needs a crew", assigned: "Crew asked", accepted: "Crew coming", in_progress: "Crew on the way", rescued: "Everyone safe" };
-const tabs = { dashboard: ["Dashboard", "layers"], emergencies: ["Emergencies", "alarm"], messages: ["Messages", "sms"], fleet: ["Fleet", null], relief: ["Relief", "house"], activity: ["Activity", "log"] };
+const tabs = { dashboard: ["Queue"], emergencies: ["Reports"], fleet: ["Crews"], relief: ["Relief"],
+  messages: ["Messages"], activity: ["Activity"], monitoring: ["Monitoring"], analysis: ["Analysis"] };
+const filters = { scope:"open", query:"" };
+function rankedQueue() {
+  const all = cases().filter(open).sort(byNeed);
+  return { all, matches: all.filter(i => queueMatches(i,filters.scope,filters.query,place(i))) };
+}
 
 let switching = false, modeEpoch = 0;
 const emptyDesk = () => ({ incidents: [], links: [], units: [], tests: [] });
@@ -53,6 +70,33 @@ const declined = new Set(JSON.parse(sessionStorage.kavachDeclined || "[]")), lan
 
 // ---------- The desk's own connection ----------
 const session = sessionStorage.kavachSession ||= crypto.randomUUID().replaceAll("-", "");
+const team = document.body.dataset.team === "true";
+const localMaps = document.body.dataset.offline === "true";
+const deskLinks = $("teamLinks");
+if (team) deskLinks.querySelector("nav").append($("support"));
+document.addEventListener("click", e => {
+  if (!deskLinks.contains(e.target) || e.target.closest("a")) deskLinks.open = false;
+});
+deskLinks.onkeydown = e => {
+  if(e.key==="Escape") { deskLinks.open=false; deskLinks.querySelector("summary").focus(); }
+};
+function updateLinks(id, key) {
+  deskLinks.open = false;
+  deskLinks.hidden = !team;
+  if (deskLinks.hidden) return;
+  $("dutyDesk").href = id === "hyderabad" ? "/coordination.html" : "/coordination.html?region="+encodeURIComponent(id);
+  $("dutyDesk").textContent = id === "hyderabad" ? "Duty & dispatch" : "Officer alerts";
+  $("supportDesk").href = "/coordination?" + new URLSearchParams({ city:id, hazard:key });
+  const link = $("reportDesk");
+  link.hidden = true;
+  const epoch = modeEpoch;
+  request("command/team-entry").then(({origin}) => {
+    if (!origin || epoch !== modeEpoch || city?.id !== id || key !== shield) return;
+    const quick = key === "cyclone" || key === "landslide";
+    link.href = origin + (quick ? "/quick?" : "/resident?") + new URLSearchParams({ city:id, ...(quick ? {hazard:key} : {kavach:key==="all" ? "jal" : key}) });
+    link.hidden = false;
+  }).catch(() => { /* A missing phone listener must not block the exercise. */ });
+}
 const monitor = commandMonitor({
   render, locate(point) { on.add("live"); overlays(); draw(); setWide(false); map?.focus(point, 9); },
   async read(id, signal) {
@@ -71,10 +115,11 @@ async function request(path, body, again = true) {
   const result = await response.json();
   if (epoch !== modeEpoch) throw Error("The desk changed mode.");
   if (response.ok) return result;
-  if (response.status === 401 && again) { token = (await request("practice/open", {}, false)).token; return request(path, body, false); }
+  if (response.status === 401 && again && !body) { token = (await request("practice/open", {}, false)).token; return request(path, body, false); }
   throw Error(response.status === 409 && /stale/i.test(result.error) ? "This report changed a moment ago. Check it, then try again." : result.error || "That did not work. Try again.");
 }
 const api = exerciseClient({ request });
+const reads = modelReader({ request, say, changed: () => render() });
 
 /** `held` stays until somebody opens it or something else happens. Test news never replaces it. */
 function say(text, bad = false, open, held = false) {
@@ -109,6 +154,8 @@ function stopHere(id, key) {
 async function endTests(id, incidents) {
   const over = new Set();
   for (const k of Object.keys(kavachs)) if (!meters.get(id, k).active) {
+    // An idle observer must not end a drill loaded by a support desk.
+    if (team && !started.has(id + k)) continue;
     const theirs = new Set(scene(cityOf(id), k, places, written).reports.map((r) => r.report.clientReportId));
     if (incidents.some((i) => i.report.region === id && theirs.has(i.report.clientReportId))) over.add(k);
   }
@@ -117,6 +164,7 @@ async function endTests(id, incidents) {
     if (Date.now() - (asked.get(id + k) ?? 0) < 10000) continue;
     asked.set(id + k, Date.now());
     if ((await request("practice/end", { city: id, kavach: k })).ended) ended = true;
+    started.delete(id + k);
   }
   return ended;
 }
@@ -144,10 +192,13 @@ async function sync() {
     const snapshot = await fetchDesk(city.id, shield);
     if (n !== sequence) return;
     const next = take(snapshot, city.id, shield);
-    const changed = !data || offline || next.version !== data.version || JSON.stringify([next.units, next.links]) !== JSON.stringify([data.units, data.links]);
+    const changed = !data || offline || next.version !== data.version ||
+      JSON.stringify([next.units, next.links, next.processing, next.recommendations]) !==
+      JSON.stringify([data.units, data.links, data.processing, data.recommendations]);
     data = next;
     offline = false;
     if (changed) render();
+    void reads.sync();
     news();
     void advise();
   } catch (error) {
@@ -174,6 +225,7 @@ const inView = () => shield !== "all" ? [shield] : carded;
 const cases = () => here().filter((i) => !linked(i.id));
 const open = (i) => i.status !== "rescued";
 const rank = (i) => levels.indexOf(i.report.priority);
+let ranked = new Map();
 const crews = () => { const kinds = new Set(inView().map((k) => kavachs[k].crew)); return data.units.filter((u) => u.region === city.id && kinds.has(u.equipment)); };
 const short = (u) => u.name.replace(city.name + " ", "");
 const task = (u) => data.incidents.flatMap(runsOf).find((job) => job.unitId === u.id);
@@ -196,7 +248,9 @@ const rings = {
   located: ["Location", "pin", "Has a place on the map", (i) => !!point(i)],
   unlocated: ["No location", "nopin", "Still needs a place", (i) => !point(i)],
 };
-const byNeed = (a, b) => !open(a) - !open(b) || !!a.unitId - !!b.unitId || rank(a) - rank(b) || b.receivedAt.localeCompare(a.receivedAt);
+const byNeed = (a, b) => !open(a) - !open(b) || !!a.unitId - !!b.unitId ||
+  (ranked.get(a.id)?.order ?? Infinity) - (ranked.get(b.id)?.order ?? Infinity) ||
+  rank(a) - rank(b) || a.receivedAt.localeCompare(b.receivedAt);
 function twins(i) {
   if (linked(i.id) || !open(i) || i.unitId || !i.report.landmark) return [];
   return cases().filter((j) => j.id !== i.id && j.report.hazard === i.report.hazard && j.report.landmark === i.report.landmark && open(j) && !j.unitId && !data.links.some((l) => l.parent === j.id) && !declined.has([i.id, j.id].sort().join()));
@@ -208,7 +262,9 @@ function queue() {
 }
 
 // ---------- Pieces that several pages share ----------
-const tag = (i) => open(i) ? h("span", { class: "tag " + i.report.priority }, icon(priorities[i.report.priority].icon, 15), priorities[i.report.priority].label) : h("span", { class: "tag safe" }, icon("check", 15), "Safe");
+const priorityIcon = (level, size) => level === "safe" ? ping(level, size) :
+  h("span", { class:"ping severity " + level }, clay(level, size));
+const tag = (i) => open(i) ? h("span", { class: "tag " + i.report.priority }, clay(i.report.priority, 17), priorities[i.report.priority].label) : h("span", { class: "tag safe" }, icon("check", 15), "Safe");
 const waiting = (i) => i.outstanding === null ? "Number not known" : open(i) ? i.outstanding + " waiting" : i.rescued + " safe";
 function state(i) {
   if (!point(i)) return ["nopin", "No location"];
@@ -225,7 +281,9 @@ const fleetIcon = () => kit[kavach.crew]?.icon ?? "truck";
 /** A report in a list. On the dashboard the cards stand side by side, so the source and the state get a line of their own. */
 function card(i, tall) {
   const [sign, words] = state(i), now = h("span", { class: "now" + (sign === "warning" || sign === "cone" || sign === "nopin" ? " odd" : "") }, icon(sign, 16), words), crowd = h("span", {}, icon("people", 16), waiting(i));
-  return h("button", { type: "button", class: "card" + (tall ? " tall" : ""), "data-id": i.id, onclick: () => inspect(i.id) }, gauge(keyOf(i), known4(i).grade),
+  const grade = known4(i).grade;
+  const illustration = !grade && !point(i) ? missingLocation() : gauge(keyOf(i), grade);
+  return h("button", { type: "button", class: "card" + (tall ? " tall" : ""), "data-id": i.id, onclick: () => inspect(i.id) }, illustration,
     h("span", { class: "about" }, h("span", { class: "line" }, tag(i), !tall && origin(i), ago(i.receivedAt)), h("strong", {}, place(i)), h("span", { class: "line quiet" }, shield === "all" && kindTag(i), crowd, !tall && now, isMadeUp(i) && h("span", { class: "made" }, "Practice"))),
     tall && h("span", { class: "strip" }, origin(i), now));
 }
@@ -247,12 +305,11 @@ function reportChecks() {
     reviewed: "M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9Z M8 12l3 3 5-6",
     fresh: "M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9Z M12 7v5l3 2",
     located: "M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 0 1 16 0Z M15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
-    unlocated: "M4.5 7.2A8 8 0 0 0 4 10c0 5 8 12 8 12s2.2-2 4.4-4.8 M8 3a8 8 0 0 1 10.8 11.2 M2 2l20 20",
   };
   const status = (key) => {
     const [, , hint, has] = rings[key];
     const n = list.filter(has).length;
-    const mark = s("svg", {width:20, height:20, viewBox:"0 0 24 24", fill:"none", stroke:"currentColor",
+    const mark = key === "unlocated" ? icon("nopin",20) : s("svg", {width:20, height:20, viewBox:"0 0 24 24", fill:"none", stroke:"currentColor",
       "stroke-width":1.75, "stroke-linecap":"round", "stroke-linejoin":"round", "aria-hidden":true},
       s("path", {d: marks[key]}));
     return h("button", {type:"button", class:"check-filter " + key, "data-k": "ring-"+key,
@@ -279,7 +336,7 @@ function recent() {
 function note(i, newest) {
   const { icon: sign, label: name } = sources[i.report.channel], parent = parentOf(i), added = newest && i.events.some((e) => e.action === "update");
   return h("button", { type: "button", class: "note" + (i.status === "delivered" && !parent ? " fresh" : ""), "data-id": i.id, onclick: () => inspect(parent ?? i.id) }, h("i", {}, icon(sign, 19)),
-    h("span", {}, h("span", { class: "line" }, h("strong", {}, place(i)), ago(newest ? latestAt(i) : i.receivedAt)), h("q", {}, added ? i.report.details.split("\n").at(-1) : i.report.details),
+    h("span", {}, h("span", { class: "line" }, h("strong", {}, place(i)), ago(newest ? latestAt(i) : i.receivedAt)), h("q", {}, added ? i.report.details.split("\n").at(-1) : i.report.details), translated(i),
       h("span", { class: "line quiet" }, h("span", {}, i.post?.private ? "Direct message" : name), parent ? h("span", {}, icon("merge", 15), newest ? "Merged with an earlier report" : "Joined")
         : twins(i).length ? h("span", { class: "ask" }, icon("merge", 15), "Same people?") : added ? h("span", {}, icon("update", 15), "Added to this report") : null)));
 }
@@ -287,8 +344,8 @@ function note(i, newest) {
 function tiles(go, latest) {
   const list = cases().filter(open);
   return h("div", { class: "tiles", role: "group", "aria-label": "Open reports by priority" }, levels.map((key) =>
-    h("button", { type: "button", class: "tile " + key, "data-k": "tile-" + key, "aria-pressed": String(level === key), onclick: () => go(key) }, ping(key, 24), h("span", {}, h("strong", {}, String(list.filter((i) => i.report.priority === key).length)), h("em", {}, priorities[key].label)))),
-    latest && h("button", { type: "button", class: "tile recent", "data-k": "tile-recent", title: "The latest " + RECENT + " messages, newest first", "aria-pressed": String(level === "recent"), onclick: () => go("recent") }, h("span", { class: "ping" }, icon("again", 24)), h("span", {}, h("strong", {}, String(latest)), h("em", {}, "Recent"))));
+    h("button", { type: "button", class: "tile " + key, "data-k": "tile-" + key, "aria-pressed": String(level === key), onclick: () => go(key) }, priorityIcon(key, 24), h("span", {}, h("strong", {}, String(list.filter((i) => i.report.priority === key).length)), h("em", {}, priorities[key].label)))),
+    latest && h("button", { type: "button", class: "tile recent", "data-k": "tile-recent", title: "The latest " + RECENT + " messages, newest first", "aria-pressed": String(level === "recent"), onclick: () => go("recent") }, h("span", { class: "ping severity" }, clay("activity", 24)), h("span", {}, h("strong", {}, String(latest)), h("em", {}, "Recent"))));
 }
 const nothing = (model, text, more) => h("div", { class: "nothing", "data-id": "nothing" }, picture(model), h("p", {}, text), more);
 /** One list that only changes when what it shows changes. */
@@ -315,24 +372,35 @@ function pastTest(t) {
 }
 const event = ({ i, e, what: [text, sign] }) => h("button", { type: "button", class: "event", "data-id": i.id + e.revision + e.at, onclick: () => inspect(i.id) }, h("i", {}, icon(sign, 18)), h("span", {}, h("strong", {}, text), h("small", {}, place(i))), ago(e.at));
 
+/** The English of a message in another language, once our model has read it. */
+const translated = (i) => { const r = reads.of(i.id); return r && !/^english$/i.test(r.language) ? h("small", { class: "english" }, r.english) : null; };
+
 // ---------- Pages ----------
 const pages = {
   dashboard() {
-    const flow = crowdBar(), urgent = h("section"), came = h("section"), head = h("div", { class: "title" }), list = lister("cards beside"), now = live(), checks = h("section", { class: "checks" }), latest = lister("events"), feeds = monitor.readings(), ahead = outlookSection();
-    const node = h("div", { class: "page dash" }, h("div", { class: "row-of three first" }, flow.node, urgent, came), h("section", { class: "top" }, head, list.node), ahead.node, now.node,
-      h("div", { class: "row-of two" }, checks, h("section", {}, h("div", { class: "title" }, h("h2", {}, "Latest"), button("link", null, "All activity", () => { tab = "activity"; render(); })), latest.node)), feeds.node);
-    return { node, live: now.update, update() {
+    return incidentQueue({ rows:rankedQueue, filters, refresh:render, place, status:i=>state(i)[1], open:inspect,
+      ago, waiting, preview:highlightRow, offline:()=>offline, monitor:()=>navigate("monitoring") });
+  },
+  monitoring() {
+    return { node:h("div"), update() {} };
+  },
+  analysis() {
+    const flow = crowdBar(), urgent = h("section"), came = h("section"), ages = ageChart(), now = live(),
+      checks = h("section", { class:"checks" }), latest = lister("events"), feeds = monitor.readings(), ahead = outlookSection();
+    const node = h("div", {class:"page dash analysis-page"}, h("h1", {}, "Response analysis"),
+      h("div", {class:"analysis-grid"}, ages.node, flow.node, urgent, came),
+      now.node, h("div", { class:"row-of two" }, checks, h("section", {},
+        h("div", {class:"title"}, h("h2", {}, "Latest activity"), button("link", null, "All activity", ()=>navigate("activity"))), latest.node)),
+      ahead.node, feeds.node);
+    return { node, live: now.update, tick: () => ages.update(cases().filter(open)), update() {
       feeds.update();
       ahead.update(monitor.feeds, city.name);
       const active = cases().filter(open);
-      // On a quiet day the forecast comes first. As soon as somebody needs help, the people do.
-      node.classList.toggle("calm-day", !active.length);
-      const rows = [...active].sort(byNeed).slice(0, 4), news = events().slice(0, 4);
+      ages.update(active);
+      const news = events().slice(0,4);
       flow.update(cases(), open, fleetIcon());
       mount(urgent, "u" + sign(), () => [h("h2", {}, active.length + (active.length === 1 ? " open report" : " open reports")), tiles((key) => show({ level: key }))]);
       mount(came, "o" + sign(), () => [h("h2", {}, "How they reached us"), origins((key) => show({ via: key }), active)]);
-      mount(head, city.id + active.length, () => [h("h2", {}, "Most urgent"), active.length > rows.length && button("link", null, "All " + active.length + " reports", () => show({}))]);
-      list.fill(rows.map(stamp), (_, n) => card(rows[n], true), () => nothing(kavach.tale.at(-1), "Nobody is waiting for help."));
       mount(checks, "c" + sign(), reportChecks);
       latest.fill(news.map((x) => [x.i.id, x.e.revision, x.e.at]), (_, n) => event(news[n]), () => nothing(kavach.tale.at(-1), "Nothing has happened yet."));
     } };
@@ -345,8 +413,8 @@ const pages = {
       next_.hidden = newest || !!ring || scope === "closed";
       if (!next_.hidden) mount(next_, ...adviceBox());
       latest.node.hidden = !newest;
-      mount(top, sign() + JSON.stringify([scope, level, ring, via, term, fresh]), () => [
-        h("div", { class: "title" }, h("h1", {}, "Emergencies"), ring ? h("button", { type: "button", class: "filter", "data-k": "ring", "aria-label": "Stop filtering by " + rings[ring][0], onclick: () => { ring = ""; scope = "open"; render(); } }, icon(rings[ring][1], 15), rings[ring][0], icon("close", 14)) : null),
+      mount(top, sign() + JSON.stringify([scope, level, ring, via, term, fresh, reads.key()]), () => [
+        h("div", { class: "title" }, h("h1", {}, "Emergencies"), ring ? h("button", { type: "button", class: "filter", "data-k": "ring", "aria-label": "Stop filtering by " + rings[ring][0], onclick: () => { ring = ""; scope = "open"; render(); } }, icon(rings[ring][1], 15), rings[ring][0], icon("close", 14)) : reads.badge()),
         h("label", { class: "find" }, icon("search", 19), h("input", { id: "find", type: "search", "data-k": "find", value: term, placeholder: "Search place, message or crew", "aria-label": "Search reports", oninput: (e) => { term = e.target.value; render(); } })),
         !ring && h("div", { class: "scopes", role: "group", "aria-label": "Which reports" }, Object.entries(scopes).map(([key, [name, has]]) => h("button", { type: "button", "data-k": "scope-" + key, "aria-pressed": String(scope === key), onclick: () => { scope = key; render(); } }, name, h("b", {}, String(cases().filter(has).length))))),
         tiles((key) => { level = level === key ? "" : key; render(); }, String(fresh)),
@@ -356,24 +424,24 @@ const pages = {
         (term || level || ring || via || scope !== "open") && button("soft", null, "Show open reports", () => show({}))));
       const next = arrivals().length > 0;
       mount(more, JSON.stringify([next, data.incidents.length > 0]), () => [next && button("link", "add", "Let the next practice report come in", () => void another()),
-        data.incidents.length > 0 && button("link", null, "Clear all reports", clearReports)]);
+        !team && data.incidents.length > 0 && button("link", null, "Clear all reports", clearReports)]);
     } };
   },
   messages() {
     const top = h("div", { class: "stack" }), list = lister("notes");
     return { node: h("div", { class: "page" }, top, list.node), update() {
       const all = here().sort((a, b) => b.receivedAt.localeCompare(a.receivedAt)), rows = all.filter((i) => !via || i.report.channel === via), n = (key) => all.filter((i) => i.report.channel === key).length;
-      mount(top, JSON.stringify([via, shield, all.map((i) => i.report.channel)]), () => [h("h1", {}, "Messages"), h("div", { class: "origins", role: "group", "aria-label": "Messages by how they came in" }, Object.entries(sources).map(([key, { label, icon: sign, by }]) =>
+      mount(top, JSON.stringify([via, shield, all.map((i) => i.report.channel), reads.key()]), () => [h("div", { class: "title" }, h("h1", {}, "Messages"), reads.badge()), h("div", { class: "origins", role: "group", "aria-label": "Messages by how they came in" }, Object.entries(sources).map(([key, { label, icon: sign, by }]) =>
         h("button", { type: "button", class: "origin" + (n(key) ? "" : " empty"), title: "Received " + by, "data-k": "via-" + key, "aria-pressed": String(via === key), onclick: () => { via = via === key ? "" : key; render(); } }, h("i", {}, icon(sign, 21)), h("strong", {}, String(n(key))), h("span", {}, label))))]);
-      list.fill(rows.map((i) => [i.id, i.status === "delivered", linked(i.id), twins(i).length]), (_, n) => note(rows[n]), () => nothing(kavach.tale.at(-1), "No messages yet."));
+      list.fill(rows.map((i) => [i.id, i.status === "delivered", linked(i.id), twins(i).length, reads.of(i.id)?.english]), (_, n) => note(rows[n]), () => nothing(kavach.tale.at(-1), "No messages yet."));
     } };
   },
   fleet() {
     const list = lister("rows");
     return { node: h("div", { class: "page" }, h("div", { class: "title" }, h("h1", {}, "Fleet")), list.node), update() {
       const rows = crews();
-      list.fill(rows.map((u) => [u.id, u.paused, task(u) && stamp(task(u))]), (_, n) => {
-        const u = rows[n], job = task(u), text = job ? (isLost(job) ? "Lost contact" : progress[job.status]) : u.paused ? "Paused" : "Ready";
+      list.fill(rows.map((u) => [u.id, u.paused, u.onLoan, task(u) && stamp(task(u))]), (_, n) => {
+        const u = rows[n], job = task(u), text = job ? (isLost(job) ? "Lost contact" : progress[job.status]) : u.onLoan ? "On transfer" : u.paused ? "Paused" : "Ready";
         return h("button", { type: "button", class: "row", "data-id": u.id, onclick: () => job ? inspect(job.id) : map?.focus(u.point, 16) }, picture(kit[u.equipment].model),
           h("span", { class: "about" }, h("strong", {}, short(u)), h("small", {}, job ? "To " + place(job) : kit[u.equipment].label + ", " + u.capacity + " places")), h("span", { class: "tag " + (job ? "busy" : u.paused ? "standard" : "safe") }, text));
       }, () => nothing(kit[kavach.crew]?.model ?? "truck", "No crews in this city yet."));
@@ -422,7 +490,7 @@ function happened(i, e, n) {
 const steps = [["Received", null], ["Reviewed", "eye"], ["Crew", null], ["Safe", "house"]];
 const reached = { delivered: 1, acknowledged: 2, assigned: 2, accepted: 3, in_progress: 3, rescued: 4 };
 function heading(i, back, text) {
-  return [button("back", "prev", text, back), h("div", { class: "lead" }, ping(open(i) ? i.report.priority : "safe", 40), h("div", {}, h("h1", { tabindex: "-1" }, place(i)),
+  return [button("back", "prev", text, back), h("div", { class: "lead" }, priorityIcon(open(i) ? i.report.priority : "safe", 40), h("div", {}, h("h1", { tabindex: "-1" }, place(i)),
     h("div", { class: "tags" }, tag(i), shield === "all" && kindTag(i), origin(i), isMadeUp(i) && h("span", { class: "mini" }, "Practice"), i.verifiedPoint ? h("span", { class: "mini sure" }, icon("pin", 15), "Place confirmed") : point(i) ? h("span", { class: "mini" }, icon("pin", 15), "Place not confirmed") : i.report.landmark && h("span", { class: "mini" }, icon("nopin", 15), "No location"))))];
 }
 function crowd(i) {
@@ -436,6 +504,7 @@ const head = () => s("svg", { viewBox: "0 0 24 34", fill: "currentColor" }, s("c
 const quote = (i) => h("div", { class: "quote" }, h("i", {}, icon(i.resident?.recording || i.resident?.spoken ? "microphone" : sources[i.report.channel].icon, 21)),
   h("div", {}, h("span", { class: "line" }, h("strong", {}, i.resident?.recording || i.resident?.spoken ? "Voice report" : sources[i.report.channel].label), h("time", {}, clock(i.receivedAt))),
     h("q", {}, i.report.details),
+    data.processing?.[i.id]?.status==="manual" && h("small", {}, "Original saved · Manual review"),
     i.resident?.phone && h("small", {}, "Contact · " + i.resident.phone),
     i.post?.author && h("small", {}, i.post.url ? h("a", { href: i.post.url, target: "_blank", rel: "noopener noreferrer" }, "Open the post by @" + i.post.author + " on " + i.post.network) : (i.post.private ? "Direct message from @" : "Practice post by @") + i.post.author),
     i.resident?.recording && button("link", "play", "Listen to recording", async (event) => {
@@ -461,14 +530,15 @@ function casePage(id) {
   node.append(body, foot);
   return { node, update() {
     const i = chosen(), jobs = allRuns(i).map((job) => ({ job, u: data.units.find((x) => x.id === job.unitId) })).filter((x) => x.u), pair = twins(i)[0], { grade, facts: more } = known4(i);
-    const key = JSON.stringify([stamp(i), pair?.id, witnesses(i).length, jobs.map(({ job, u }) => [u.name, state(job)])]);
+    const moving = (job) => open(job) && !there(job) && !!trip.get(job.key), key = JSON.stringify([stamp(i), pair?.id, witnesses(i).length, jobs.map(({ job, u }) => [u.name, state(job), moving(job)]), data.processing?.[i.id], reads.key(i.id)]);
     mount(body, key, () => [heading(i, back, tabs[tab][0]), crowd(i),
+      point(i) && map && shell.ruler(point(i)),
       h("ol", { class: "track" }, steps.map(([name, sign], n) => h("li", { class: n < reached[i.status] ? "done" : n === reached[i.status] ? "now" : "" }, h("i", {}, icon(n < reached[i.status] ? "check" : n ? sign ?? kit[kindOf(i).crew].icon : sources[i.report.channel].icon, 16)), name))),
-      jobs.map(({ job, u }) => h("div", { class: "row still" }, picture(kit[u.equipment].model), h("span", { class: "about" }, h("strong", {}, short(u)), h("small", {}, i.runs ? "Takes " + people(job.report.people) : job.status === "assigned" ? "Waiting for their answer" : !open(job) ? "Back at base" : there(job) ? "Bringing people out" : job.lastPosition ? "Position updated live" : "Getting ready")), h("span", { class: "tag " + (open(job) ? "busy" : "safe") }, open(job) ? state({ ...job, runs: undefined })[1] : job.rescued + " safe"))),
+      jobs.map(({ job, u }) => h("div", { class: "row still" }, picture(kit[u.equipment].model), h("span", { class: "about" }, h("strong", {}, short(u)), h("small", {}, i.runs ? "Takes " + people(job.report.people) : job.status === "assigned" ? "Waiting for their answer" : !open(job) ? "Back at base" : there(job) ? "Bringing people out" : job.lastPosition ? "Position updated live" : "Getting ready")), moving(job) ? button("soft follow", "follow", "Follow", () => rideWith(u, job)) : h("span", { class: "tag " + (open(job) ? "busy" : "safe") }, open(job) ? state({ ...job, runs: undefined })[1] : job.rescued + " safe"))),
       pair && match(i, pair),
       i.resident?.remindedAt && h("strong", {}, "Still unresolved · reminder at " + clock(i.resident.remindedAt)),
       h("div", { class: "scenecard" }, gauge(keyOf(i), grade), h("dl", {}, [[kindOf(i).map.key, grade ? kindOf(i).map.steps[grade - 1] : "Not known"], ...more].map(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]))),
-      h("section", { class: "stack" }, h("h2", {}, "How it reached us", witnesses(i).length ? h("small", {}, witnesses(i).length + 1 + " reports, counted once") : null), [i, ...witnesses(i)].map(quote)),
+      h("section", { class: "stack" }, h("h2", {}, "How it reached us", witnesses(i).length ? h("small", {}, witnesses(i).length + 1 + " reports, counted once") : null), [i, ...witnesses(i)].map(quote), reads.card(i)),
       h("details", { class: "past" }, h("summary", {}, "History", icon("down", 15)), h("ul", {}, i.events.map((e, n) => [happened(i, e, n), e]).filter(([x]) => x).reverse().map(([[text], e]) => h("li", {}, text, ago(e.at)))))]);
     safeBefore = i.rescued;
     mount(foot, key, () => [i.status === "delivered" ? button("go wide", "check", "Review and choose a crew", async () => { if (await act(() => api.update(i, { action: "acknowledge" }))) plan(); })
@@ -477,40 +547,78 @@ function casePage(id) {
     foot.hidden = !foot.firstChild;
   } };
 }
+// Reuse the existing dialog and crew chooser. No dispatch happens on review,
+// rejection or change of selection. Only the final officer action can book a unit.
+function reviewCrew(item, unit) {
+  const box = $("modal");
+  const flags = { mobility:"Mobility assistance", rising:"Conditions worsening", blocked:"Access blocked" };
+  const checks = Object.keys(flags).map(k => h("input", {type:"checkbox", checked:item.flags?.[k]}));
+  const write = (action, fields) => {
+    box.close();
+    void act(() => request("command/reports/"+item.id+"/"+action, {...reviewFields(item),...fields}),
+      action === "reject" ? "Crew rejected. Review the remaining choices." : "Assessment saved.");
+  };
+  const canReject = (item.together.length ? item.team : item.choices).some(u => u.id === unit?.id);
+  const form = h("form", {method:"dialog"},
+    h("h2", {id:"ask"}, "Rescue review"),
+    h("p", {}, breakdown(item)), h("p", {}, explanation(item)),
+    h("p", {}, "Mark only confirmed factors. Map distances are straight lines. Verify the access route separately."),
+    Object.entries(flags).map(([,label],index) => h("label",{},checks[index]," ",label)),
+    canReject && button("soft",null,"Reject "+short(unit),() => write("reject",{unit:unit.id})),
+    h("div", {class:"pair"}, button("soft",null,"Back",() => box.close()),
+      button("go",null,"Save assessment",() => write("assessment",
+        Object.fromEntries(Object.keys(flags).map((key,index)=>[key,checks[index].checked]))))));
+  box.replaceChildren(form);
+  box.showModal();
+}
 function sendPage() {
   const node = h("div", { class: "page case" }), body = h("div", { class: "stack" }), foot = h("div", { class: "foot" });
   node.append(body, foot);
   return { node, update() {
-    const i = chosen(), at = sending.point, more = ["assigned", "accepted", "in_progress"].includes(i.status), waits = i.outstanding === null ? null : unseated(i);
-    const list = crews().filter((u) => u.equipment === kindOf(i).crew).map((u) => ({ u, no: unfit(i.report, null, u, !!task(u)), far: at ? kmBetween(u.point, at) : 0 })).sort((a, b) => !!a.no - !!b.no || a.far - b.far);
+    const i = chosen(), item = ranked.get(i.id)?.item, more = i.status !== "acknowledged", waits = i.outstanding === null ? null : unseated(i);
+    if (item && item.reviewId !== sending.reviewId) {
+      if (sending.picking) aim(false);
+      const first = sending.reviewId == null, asked = sending.units;
+      sending = { ...reconcile(sending, item, point(i) ?? null), units: first ? asked : [] };
+      if (sending.changed) say("Options changed. Select the crews and confirm access again.", true);
+    }
+    const at = sending.point, order_ = new Map((item?.choices ?? []).map((u, n) => [u.id, n])), allowed = item && new Set(item.team.map((u) => u.id));
+    const list = crews().filter((u) => u.equipment === kindOf(i).crew).map((u) => {
+      const no = u.onLoan ? "On transfer" : unfit(i.report, null, u, !!task(u)) || (item?.rejected.includes(u.id) ? "Rejected" : item && !allowed.has(u.id) ? "Unavailable" : "");
+      return { u, no, far: at ? kmBetween(u.point, at) : 0 };
+    }).sort((a, b) => !!a.no - !!b.no || (order_.get(a.u.id) ?? Infinity) - (order_.get(b.u.id) ?? Infinity) || a.far - b.far);
     const able = list.filter((x) => !x.no), best = able[0]?.u;
-    // The desk offers the fewest crews that can take everybody. The officer can change them.
-    sending.units = (sending.units ?? (at ? pickCrews(able.map(({ u, far }) => ({ id: u.id, capacity: u.capacity, km: far })), waits).map((c) => c.id) : [])).filter((id) => able.some((x) => x.u.id === id));
-    if (!at) sending.units = null;
+    // One crew that can take everybody comes first. For a bigger group the desk offers the fewest that can. The officer can change them.
+    const offer = () => item?.choices.length ? [item.choices[0].id] : pickCrews(able.map(({ u, far }) => ({ id: u.id, capacity: u.capacity, km: far })), waits).map((c) => c.id);
+    sending.units = at ? (sending.units ?? offer()).filter((id) => able.some((x) => x.u.id === id)) : null;
     const going = (sending.units ?? []).map((id) => data.units.find((u) => u.id === id)), places = going.reduce((n, u) => n + u.capacity, 0), short_ = waits === null || !going.length ? 0 : Math.max(0, waits - places), names = listed(going.map(short));
-    const pick = (id) => { const now = sending.units ?? []; sending.units = now.includes(id) ? now.filter((x) => x !== id) : waits === null ? [id] : [...now, id]; render(); };
-    const key = JSON.stringify([stamp(i), sending, list.map((x) => [x.u.id, x.no])]);
+    const pick = (id) => { const now = sending.units ?? []; if (item) sending.sure = false; sending.units = now.includes(id) ? now.filter((x) => x !== id) : waits === null ? [id] : [...now, id]; render(); };
+    const key = JSON.stringify([stamp(i), sending, item?.score, item?.reason, list.map((x) => [x.u.id, x.no, x.far])]);
     mount(body, key, () => [heading(i, () => { aim(false); sending = null; render(); }, "Back"),
       !more && h("section", { class: "stack tight" }, h("h2", {}, h("b", { class: sending.sure ? "ok" : "" }, sending.sure ? icon("check", 14) : "1"), at ? "Is the pin on the right place?" : "Where is it?"),
-        h("div", { class: "pair" }, at && button(sending.sure ? "soft chosen" : "soft", "check", sending.sure ? "Confirmed" : "Yes, it is", () => { sending.sure = !sending.sure; render(); }, { "data-k": "sure", "aria-pressed": String(sending.sure) }), button("soft", "center", at ? "Move the pin" : "Set it on the map", () => aim(true), { "data-k": "move" }))),
-      h("section", { class: "stack tight" }, h("h2", {}, !more && h("b", { class: sending.sure && going.length ? "ok" : "" }, sending.sure && going.length ? icon("check", 14) : "2"), "Who goes?", waits !== null && going.length ? h("small", {}, places + " places for " + people(waits)) : null),
+        h("div", { class: "pair" }, at && button(sending.sure ? "soft chosen" : "soft", "check", sending.sure ? "Confirmed" : item ? "Confirm pin and access" : "Yes, it is", () => { sending.sure = !sending.sure; render(); }, { "data-k": "sure", "aria-pressed": String(sending.sure) }), button("soft", "center", at ? "Move the pin" : "Set it on the map", () => aim(true), { "data-k": "move" }))),
+      h("section", { class: "stack tight" }, h("h2", {}, !more && h("b", { class: sending.sure && going.length ? "ok" : "" }, sending.sure && going.length ? icon("check", 14) : "2"),
+        item ? button("link", null, ["Who goes?", icon("down", 15)], () => reviewCrew(item, going.length === 1 ? going[0] : null),
+          { "aria-haspopup": "dialog", "aria-label": "Who goes? Review score, access and crew choice" }) : "Who goes?", waits !== null && going.length ? h("small", {}, places + " places for " + people(waits)) : null),
         list.map(({ u, no, far }) => { const on = going.includes(u); return h("button", { type: "button", class: "row pick", disabled: !!no, "data-k": u.id, "aria-pressed": String(on), onclick: () => pick(u.id) }, picture(kit[u.equipment].model),
-          h("span", { class: "about" }, h("strong", {}, short(u)), h("small", {}, no || u.capacity + " places")), on ? h("span", { class: "tag safe" }, icon("check", 14), "Going") : at && !no && u === best && h("span", { class: "tag" }, "Nearest"), at && h("span", { class: "far", title: "Straight line" }, far.toFixed(1) + " km")); }))]);
-    const missing = !at ? "Set the place on the map first." : !sending.sure ? "Confirm the place first." : !able.length ? (list.length ? "Every crew is busy or paused." : "This city has no crew for this kind of report.") : !going.length ? "Choose at least one crew." : "";
+          h("span", { class: "about" }, h("strong", {}, short(u)), h("small", {}, no || u.capacity + " places")), on ? h("span", { class: "tag safe" }, icon("check", 14), "Going") : at && !no && u === best && h("span", { class: "tag", title: item && explanation(item) }, order_.size ? "Suggested" : "Nearest"), at && h("span", { class: "far", title: "Straight line" }, far.toFixed(1) + " km")); }))]);
+    const missing = item && !able.length ? item.reason || "No available crew." : !at ? "Set the place on the map first." : !able.length ? (list.length ? "Every crew is busy or paused." : "This city has no crew for this kind of report.")
+      : !going.length ? "Choose at least one crew." : !more && !sending.sure ? "Confirm the place" + (item ? " and access" : "") + " first." : "";
     mount(foot, key, () => [button("go wide", "send", going.length ? "Send " + names : "Send a crew", async () => {
+      if (!sending || sending.reviewId !== item?.reviewId || (!more && !sending.sure)) return;
       const { point: verifiedPoint, units } = sending;
-      if (!(await act(() => order(i, units, verifiedPoint), names + (going.length > 1 ? " have" : " has") + " been asked."))) return;
+      if (!(await act(() => order(i, units, verifiedPoint, item), names + (going.length > 1 ? " have" : " has") + " been asked."))) return;
       sending = null; aim(false); render(); map?.fit([...going.map((u) => u.point), verifiedPoint]);
     }, { disabled: !!missing }), (missing || short_) && h("small", {}, missing || people(short_) + " will still wait. Choose another crew if one is free.")]);
   } };
 }
 /** Asks one or more crews to go. The server works out how many people each one takes. */
-async function order(i, units, verifiedPoint) {
+async function order(i, units, verifiedPoint, item) {
   let now = i;
   if (now.status === "delivered") now = await api.update(now, { action: "acknowledge" });
   if (now.status !== "acknowledged") return api.update(now, { action: "reinforce", units });
   const places = units.reduce((n, id) => n + data.units.find((u) => u.id === id).capacity, 0), [unitId, ...more] = units;
-  return api.update(now, { action: "dispatch", unitId, verifiedPoint, ...(more.length || (now.outstanding ?? 0) > places ? { more } : {}) });
+  return api.update(now, { action: "dispatch", unitId, verifiedPoint, ...(item ? { review: { id: item.reviewId, accessConfirmed: true } } : {}), ...(more.length || (now.outstanding ?? 0) > places ? { more } : {}) });
 }
 function plan(units = null) { const i = chosen(); sending = { point: point(i) ?? null, sure: !!i.verifiedPoint, units, picking: false }; render(); if (point(i)) map?.focus(point(i), 16.6); }
 
@@ -562,93 +670,214 @@ function aim(start) {
 }
 function inspect(id) {
   if (!data.incidents.some((i) => i.id === id)) return;
-  if (id !== selected) { aim(false); sending = null; }
+  inbox.read(id);
+  inbox.close();
+  highlightRow();
+  if (id !== selected) { shell.measure(false); aim(false); sending = null; }
   selected = id;
   popups.seen(id);
   const i = chosen(), u = open(i) && data.units.find((x) => x.id === i.unitId), goal = point(i), at = u && (i.lastPosition?.point ?? u.point);
   safeBefore = i.rescued;
   setWide(false);
-  if (tab === "dashboard") tab = "emergencies";
+  if (tab === "monitoring") tab = "dashboard";
   render();
   page.node.querySelector("h1")?.focus({ preventScroll: true });
-  if (at && metres(at, goal) > 150) map?.fit([at, goal]); else if (goal) map?.focus(goal, 16.4);
+  if (goal && at && metres(at, goal) > 150) map?.fit([at, goal]); else if (goal) map?.focus(goal, 16.4);
 }
 function back() { const id = selected; selected = ""; sending = null; aim(false); render(); document.querySelector(`[data-id="${id}"]`)?.focus({ preventScroll: true }); }
 function show(next) { selected = ""; sending = null; tab = "emergencies"; scope = next.scope ?? "open"; level = next.level ?? ""; ring = next.ring ?? ""; via = next.via ?? ""; term = ""; render(); }
-function visit(p) { setWide(false); map?.focus(p.point, 16.6); }
+function visit(p) { if (tab === "analysis") navigate("dashboard"); setWide(false); map?.focus(p.point, 16.6); }
+
+function navigate(next) {
+  if (!city || switching || busy || !Object.hasOwn(tabs,next)) return;
+  if (riding) leave();
+  if (tab !== next) { level = ring = via = term = ""; scope = "open"; }
+  highlightRow();
+  tab = next;
+  selected = "";
+  sending = null;
+  aim(false);
+  setWide(false);
+  render();
+  requestAnimationFrame(tidy);
+}
+// Only existing desk controls and authorized records are reachable. No input becomes a URL.
+function shortcuts() {
+  const items = [];
+  function add(group, label, caption, icon, run, aliases = "") {
+    items.push({group,label,caption,icon,aliases,type:"shortcut",run});
+  }
+  const mapAction = fn => () => {
+    if (["analysis","monitoring"].includes(tab)) navigate("dashboard");
+    fn();
+  };
+  const menu = node => {
+    node.open = true;
+    node.querySelector("summary")?.focus();
+  };
+  add("Desks","Report notifications","New arrivals in this city","bell",()=>inbox.show(),"inbox notifications alerts");
+  for (const [id,alias] of [["dutyDesk","duty dispatch approve alerts officer"],["supportDesk","transfers regional city state national"],
+      ["reportDesk","resident report public user website"],["support","support requests resources"]]) {
+    const link = $(id);
+    if (!link || link.closest("[hidden]") || !link.getAttribute("href")) continue;
+    add("Desks",link.textContent,link.target ? "Open desk in new tab" : "Open support", "external",()=>link.click(),alias);
+  }
+  add("Desks","Change city",city.name,"pin",()=>menu($("region")),"switch region Hyderabad");
+  for (const [key,label] of [["alone","Unassigned reports"],["closed","Closed reports"],["all","Report archive"]])
+    add("Reports",label,"Open filtered reports","emergencies",()=>{ setWide(false); show({scope:key}); });
+  for (const [key,{label}] of Object.entries(priorities))
+    add("Reports",label+" priority","Open matching incidents","dashboard",()=>{setWide(false); show({level:key});});
+  for (const key of ["unlocated","fresh"])
+    add("Reports",rings[key][0],rings[key][2],"search",()=>{setWide(false);show({ring:key});});
+  if (!map) return items;
+  add("Map","Map layers","Choose visible overlays","layers",mapAction(()=>menu($("layers"))));
+  add("Map","Full map",document.body.classList.contains("wide") ? "Exit full map" : "Expand the map","plan",mapAction(()=>fullMap.click()),"fullscreen");
+  add("Map","Go to coordinates","Enter latitude, longitude","target",null,"coordinates gps");
+  items.at(-1).type="prompt";
+  const explore = $("atlas").querySelector(".urban-menu");
+  if (explore?.offsetWidth && city.id==="hyderabad") add("Map","Explore city","Find landmarks and schools","pin",mapAction(()=>menu(explore)));
+  if (!river.button.hidden) add("Map","Water level","Flood depth tool","jal",mapAction(()=>river.button.click()),"gauge");
+  const musi = $("atlas").querySelector(".musi-key");
+  if (musi && !musi.hidden) add("Map","Musi river","Centre on Chaderghat","jal",mapAction(()=>musi.click()));
+  for (const button of $("layers").querySelectorAll("button[aria-pressed]")) {
+    const visible = button.getAttribute("aria-pressed")==="true";
+    add("Map",button.textContent.trim(),visible ? "Hide layer" : "Show layer","layers",mapAction(()=>button.click()),"layers");
+  }
+  for (const crew of crews()) {
+    if (task(crew)?.lastPosition?.point || crew.point) add("Crews",short(crew),"Locate on map","fleet",mapAction(()=>{
+      const current = crews().find(u=>u.id===crew.id);
+      if (!current) return say("Crew is no longer listed on this desk.",true);
+      if (!on.has("crews")) { on.add("crews"); overlays(); draw(); }
+      map.focus(task(current)?.lastPosition?.point ?? current.point,16.6);
+    }),"crew unit team");
+    if (team) add("Desks","Crew view · "+short(crew),"Open sign-in in new tab","external",
+      ()=>window.open("/crew-practice.html?name="+encodeURIComponent(crew.name),"_blank","noopener"),"team field");
+  }
+  for (const p of allPlaces()) if (p.point) {
+    add("Places",p.name,"Locate "+p.kind,"pin",mapAction(()=>{
+      const key = Object.keys(layers).find(k=>layers[k].kind===p.kind);
+      if (key && !on.has(key)) {on.add(key);overlays();draw();}
+      visit(p);
+    }),p.kind);
+  }
+  return items;
+}
+// Keep a network reference fixed across refreshes. A different case must never silently take its place.
+let networkCase = "";
+function execute({type,value,run}) {
+  if (!city || busy || switching || sending?.picking || riding) return;
+  if (type === "shortcut") return run();
+  if (type === "page") return navigate(value);
+  if (type === "alert") {
+    if (shield === value) return navigate("monitoring");
+    void selectDesk(city.id,value).then(ok => { if (ok) navigate("monitoring"); });
+    return;
+  }
+  if (type === "hazard") {
+    const previous = tab;
+    if (value !== shield) void selectDesk(city.id,value).then(ok => {
+      if (ok && ["analysis","monitoring"].includes(previous)) navigate(previous);
+    });
+    return;
+  }
+  if (!map) return say("Map unavailable.", true);
+  if (tab === "analysis" || tab === "monitoring") navigate("dashboard");
+  if (type === "go") map.focus(value, 17);
+  if (type === "fit") fitReports();
+  if (type === "map") {
+    const rows = tab === "emergencies" ? queue() : rankedQueue().matches;
+    const reference = chosen() ?? rows.find(i => open(i) && point(i) && (!only || only === i.report.priority));
+    const focus = reference && point(reference);
+    if (!map.setView(value, focus ?? map.center())) say("This view is unavailable while the camera is in use.", true);
+    else {
+      networkCase = value === "network" && focus && open(reference) && !sending &&
+        (!only || only === reference.report.priority) ? reference.id : "";
+      map.networkPin(networkCase ? focus : null);
+    }
+    shell.mapChanged();
+  }
+}
 
 // ---------- Drawing the desk ----------
 let depth = 0;
 function render() {
   if (switching || !data || !city) return;
-  // The report on screen can leave with its test. Step back to the whole city.
-  if (selected && !chosen()) { selected = ""; sending = null; aim(false); requestAnimationFrame(frame); }
+  ranked = new Map(data.recommendations?.map((item,order) => [item.id,{item,order}]));
+  if (selected && !chosen()) selected = "";
+  if (sending && (!chosen() || (chosen().status !== "acknowledged" && !(reached[chosen().status] > 1 && unseated(chosen()))) || linked(selected))) {
+    aim(false);
+    sending = null;
+    if (linked(selected)) selected = "";
+  }
   const key = selected ? (sending ? "2:send:" : "1:case:") + selected : "0:" + tab, box = $("panel");
-  document.body.dataset.tab = tab;
-  $("nav").replaceChildren(...Object.entries(tabs).map(([id, [name, sign]]) => { const urgent = id === "emergencies" && cases().filter(scopes.alone[1]).length;
-    return h("button", { type: "button", "aria-current": tab === id ? "page" : null, "aria-label": name + (urgent ? ", " + urgent + " without a crew" : ""), title: name, onclick: () => { const same = tab === id && !selected; if (tab !== id) { level = ring = via = term = ""; scope = "open"; } tab = id; selected = ""; sending = null; aim(false); setWide(false); render(); menu(false); if (!same) requestAnimationFrame(frame); } }, icon(sign ?? fleetIcon(), 21), h("span", {}, name), urgent ? h("b", { title: "Reports without a crew" }, String(urgent)) : null); }));
+  const display = selected ? "case" : tab;
+  document.body.dataset.tab = display;
+  mount($("nav"), tab, () => Object.entries(tabs).map(([id,[name]]) =>
+    h("button", { type:"button", "data-k":id, "aria-current":tab === id ? "page" : null,
+      onclick:()=>navigate(id) }, clay(id), h("span",{},name))));
+  const hazards = ["all",...carded];
+  const pending = profiles.filter(({ key }) => {
+    const meter = meters.get(city.id,key);
+    return meter.active && !meter.acknowledged;
+  });
+  shell.update(display, shield, hazards, team, staged().length > 0, pending);
+  const announcement = $("queueCount");
+  if (announcement) {
+    const active = cases().filter(open), summary = totals(active);
+    const text = city.name + ", " + signs[shield].name + ". " + active.length + " open. " +
+      people(summary.people) + " waiting." + (summary.unknown ? " Headcount missing on " + summary.unknown + "." : "");
+    if (announcement.textContent !== text) announcement.textContent = text;
+  }
   if (page?.key !== key) {
     const next = +key[0], forward = next === depth ? 0 : next > depth ? 1 : -1;
     page = { key, ...(selected ? (sending ? sendPage() : casePage(selected)) : pages[tab]()) };
     box.replaceChildren(page.node);
     $("desk").scrollTop = 0;
     depth = next;
-    if (!calm.matches) page.node.animate([{ opacity: 0, transform: forward ? `translateX(${forward * 34}px)` : "translateY(10px)" }, { opacity: 1, transform: "none" }], { duration: 380, easing: ease });
+    if (!calm.matches) page.node.animate([{ opacity: 0, transform: forward ? `translateX(${forward * 12}px)` : "translateY(10px)" }, { opacity: 1, transform: "none" }], { duration: 200, easing: ease });
   }
   page.update();
-  const list = cases(), fleet = crews(), ready = fleet.filter((u) => !task(u) && !u.paused).length;
-  const rows = list.filter(open);
-  const waitingCount = rows.reduce((n,i) => n + (i.outstanding ?? 0), 0);
-  const test = staged().length > 0;
   showMode();
-  document.title = (unseen ? "(" + unseen + " new) " : "") + (test ? "Test response · " : "") + kavach.danger + " · " + city.name + " | Pehara";
-  // The large number always covers every disaster. One disaster alone must never look like the whole city.
-  const total = Object.values(counts).reduce((n, c) => n + c.waiting, 0);
-  $("queueCount").replaceChildren(h("small",{},shield !== "all" ? signs[shield].name + (total === waitingCount ? "" : ": " + waitingCount + " of") : test ? "Test response" : "Report queue"),
-    h("strong",{},total + (total === 1 ? " person waiting" : " people waiting")));
-  $("handle").classList.toggle("hot", list.some(scopes.alone[1]));
+  document.title = (unseen ? "(" + unseen + " new) " : "") + kavach.danger + " · " + city.name + " | Pehara";
   $("link").hidden = !offline;
   watches.update(city, shield, monitor.feeds,
     Object.fromEntries(Object.entries(kavachs).map(([k, v]) => [k, counts[v.hazard]])));
-  showCounts();
-  // The totals, for when the numbers of the dashboard are not on screen.
-  mount($("brief"), JSON.stringify([shield, ready, fleet.length, list.map((i) => [i.status, i.rescued, i.outstanding, i.report.priority])]), () => [
-    h("span", {}, h("strong", {}, String(list.filter(open).reduce((n, i) => n + (i.outstanding ?? 0), 0))), "waiting"),
-    h("span", {}, levels.map((k) => h("span", { title: priorities[k].label }, ping(k, 15), h("b", {}, String(list.filter((i) => open(i) && i.report.priority === k).length))))),
-    h("span", {}, icon(fleetIcon(), 20), h("strong", {}, ready + " of " + fleet.length), "ready"),
-    h("span", { class: "ok" }, icon("check", 17), h("strong", {}, String(list.reduce((n, i) => n + i.rescued, 0))), "safe")]);
   draw();
 }
 /** Any new report in this city reaches the officer, whichever hazard is on screen. The first look at a city is only the start. */
 function news() {
-  if (!city) return;
+  if (!city || offline) return;
+  inbox.update(city.id, inCity); // the bell keeps every unread report
   const fresh = known ? newReports(inCity, known, isMadeUp) : [], real = fresh.filter((i) => !isMadeUp(i)).length;
   known = new Set(inCity.map((i) => i.id));
   if (document.hidden && real) { unseen += real; document.title = "(" + unseen + " new) " + document.title.replace(/^\(\d+ new\) /, ""); }
   popups.update(fresh.map((i) => i.id));
 }
 const popups = reportPopups({
-  icon,
+  icon: (name, size) => levels.includes(name) ? clay(name, size) : icon(name, size),
   describe(id) {
     const i = inCity.find((x) => x.id === id);
     if (!i || (!open(i) && !linked(id))) return null;
-    const { icon: sign, label } = priorities[i.report.priority], added = i.events.some((e) => e.action === "update"), from = i.post?.private ? "Direct message" : i.resident?.spoken || i.resident?.recording ? "Voice report" : sources[i.report.channel].label;
-    return { priority: i.report.priority, sign, label, kind: (linked(id) ? "New message" : added ? "Report updated" : "New report") + " · " + from, title: point(i) || i.report.landmark ? place(i) : "Location needed", held: !isMadeUp(i) && i.report.priority === "critical",
+    const { label } = priorities[i.report.priority], added = i.events.some((e) => e.action === "update"), from = i.post?.private ? "Direct message" : i.resident?.spoken || i.resident?.recording ? "Voice report" : sources[i.report.channel].label;
+    return { priority: i.report.priority, sign: i.report.priority, label, kind: (linked(id) ? "New message" : added ? "Report updated" : "New report") + " · " + from, title: point(i) || i.report.landmark ? place(i) : "Location needed", held: !isMadeUp(i) && i.report.priority === "critical",
       meta: [signs[keyOf(i)].name, i.report.people === null ? "Number not known" : people(i.report.people), i.report.depth && i.report.depth !== "unknown" && "Water: " + i.report.depth, isMadeUp(i) && "Practice", "#" + id.slice(0, 6).toUpperCase()], detail: added ? i.report.details.split("\n").at(-1) : i.report.details };
   },
   open(id) { const i = inCity.find((x) => x.id === id); if (i) void openReport(data.links.find((l) => l.witness === id)?.parent ?? id, keyOf(i)); },
 });
 async function openReport(id, key) {
   for (let n = 0; busy && n < 20; n++) await new Promise((done) => setTimeout(done, 150));
-  if (key === shield || shield === "all" || await selectDesk(city.id, commandKey(key))) inspect(id);
+  if (key !== shield && shield !== "all" && !await selectDesk(city.id, commandKey(key))) return false;
+  if (!data.incidents.some(i=>i.id===id)) return false;
+  inspect(id);
+  return true;
 }
-let arriving = false, turn = 0, unseen = 0;
+let arriving = false, arrivalIndex = 0, unseen = 0;
 /** Lets one made-up report come in, from each running test in turn. It never blocks what the officer is doing. */
 async function another() {
   const from = arrivals();
   if (arriving || switching || !from.length) return;
   arriving = true;
-  const id = city.id, key = from[turn++ % from.length];
+  const id = city.id, key = from[arrivalIndex++ % from.length];
   try {
     if ((await request("practice/fill", { city: id, kavach: key, next: true, since: started.get(id + key) })).stopped) stopHere(id, key);
     await sync();
@@ -683,41 +912,135 @@ function updateRiver(focus = false) {
 }
 function draw() {
   if (!data || !city) return;
-  if (tab === "dashboard") page?.live?.({ shield, kavach, crews: crews().map((u) => ({ u, name: short(u), ride: kit[u.equipment].model, job: task(u) })), cases: cases().filter(open), grade: (i) => known4(i).grade, places: allPlaces(), trip: trip.get, there, lost: isLost, place, inspect, visit });
+  if (tab === "analysis") page?.live?.({ ride: (u,i) => { navigate('fleet'); rideWith(u,i); }, shield, kavach, crews: crews().map((u) => ({ u, name: short(u), ride: kit[u.equipment].model, job: task(u) })), cases: cases().filter(open), grade: (i) => known4(i).grade, places: allPlaces(), trip: trip.get, there, lost: isLost, place, inspect, visit });
   if (!map || switching) return;
+  const map3d = !!$("map").dataset.fleet;
   updateRiver();
   // Closed roads and the epicentre are part of a made-up disaster. A quiet city shows neither.
   const staging = staged().map(sceneOf), closures = on.has("closures") ? staging.flatMap((s) => s.closures) : [], quakes = on.has("quakes") ? staging.flatMap((s) => s.quakes) : [];
   const shown = (key) => on.has(key), kinds = Object.entries(layers).filter(([k, l]) => l.kind && shown(k)).map(([, l]) => l.kind);
-  const reports = [], units = [];
+  const reports = [], units = [], convoy = [];
   for (const i of cases()) {
     if (!point(i) || !(open(i) || i.id === selected || Date.now() - Date.parse(i.events.at(-1).at) < 90000)) continue;
-    const job = runsOf(i)[0], u = job && data.units.find((x) => x.id === job.unitId);
-    for (const { key, lastPosition } of runsOf(i)) if (lastPosition && metres(lastPosition.point, i.verifiedPoint) < 25 && !landed.has(key)) landed.set(key, Date.now() + (heat ? 3700 : 0)); // let the vehicle finish its last stretch
-    const arrived = u && landed.get(job.key) < Date.now();
+    const jobs = open(i) ? runsOf(i) : [], job = jobs[0], u = job && data.units.find((x) => x.id === job.unitId);
+    for (const { key, lastPosition } of jobs) if (lastPosition && metres(lastPosition.point, i.verifiedPoint) < 25 && !landed.has(key)) landed.set(key, Date.now());
+    const arrived = u && atPickup(job);
     reports.push({ item: i, kind: keyOf(i), point: point(i), place: place(i), crew: arrived ? u : null, coming: u && !arrived ? u.equipment : null, via: cameBy(i), grade: known4(i).grade, state: state(i), waiting: waiting(i), ago });
   }
   for (const u of crews()) {
-    const job = task(u), t = job && job.status !== "assigned" ? trip.get(job.key) : null, there = job && landed.get(job.key) < Date.now();
-    if (there || (!job && !shown("crews"))) continue;
-    const from = job?.lastPosition?.point ?? u.point, close = job && landed.has(job.key);
-    units.push({ unit: u, task: job, point: from, way: t?.onRoads ? ahead(t) : undefined, to: job && job.status !== "assigned" && !close ? job.verifiedPoint : null });
+    const job = task(u), track = job && job.status !== "assigned" ? trip.get(job.key)?.track : null, key = "unit:" + u.id, arrived = job && atPickup(job);
+    if (!job && !shown("crews")) continue;
+    const point = track ? track.where() : job?.lastPosition?.point ?? u.point;
+    if (track || !arrived) convoy.push({ id: key, kind: u.equipment, point, track, parked: arrived });
+    if (arrived && riding?.key !== key) continue; // its picture stands beside the report
+    units.push({ unit: u, task: job, point, live: track ? (now) => track.where(now) : null, leg: arrived || !track ? null : way(key, track, job.verifiedPoint, map3d) });
   }
-  const { list, legs } = markers({ mixed: shield === "all", reports, units, selected, draft: sending?.point && sending.picking === false && !sending.sure ? null : sending?.point, color: getComputedStyle(document.body).getPropertyValue("--hue").trim(),
-    places: allPlaces().filter((p) => kinds.includes(p.kind)), closures, quakes,
-    short, act: { report: (i) => inspect(i.id), unit: (u, job) => job ? inspect(job.id) : (tab = "fleet", selected = "", render()), place: visit } });
+  const { list, legs } = markers({ mixed: shield === "all", reports, units, selected, riding: riding?.key, draft: sending?.point && sending.picking === false && !sending.sure ? null : sending?.point, color: getComputedStyle(document.body).getPropertyValue("--hue").trim(),
+    places: allPlaces().filter(p => kinds.includes(p.kind)), closures, quakes, priorityIcon,
+    short, under: river.wet, act: { report: (i) => inspect(i.id), unit: (u, job) => job && trip.get(job.key) && !there(job) ? rideWith(u, job) : job ? inspect(job.id) : (tab = "fleet", selected = "", render()), place: visit } });
   if (shown("live")) list.push(...monitor.pins());
-  const signature = JSON.stringify([city.id, shield, list.map((p) => [p.key, p.signature, p.point]), legs]);
-  if (signature !== drawn) { drawn = signature; map.pins(list, legs); }
-  for (const { unit: u, task: job } of units) if (job) { const node = $("map").querySelector(`[data-unit="${CSS.escape(u.id)}"] .name small`), m = toGo(u, job, trip.get, there); if (node) node.textContent = m === null ? "" : distance(m); }
+  if (river.open) void river.look();
+  const signature = JSON.stringify([city.id, shield, list.map((p) => [p.key, p.signature, p.live ? "live" : p.point]), legs, [...trips()]]);
+  if (signature !== drawn) { drawn = signature; map.pins(list, legs); map.convoy?.(convoy); }
+  for (const { unit: u, task: job } of units) if (job) { const node = $("map").querySelector(`[data-unit="${CSS.escape(u.id)}"] .name small`), m = toGo(u, job, trip.get, there), t = trip.get(job.key); if (node) node.textContent = m === null ? "" : t ? mins(t.track.left().seconds) + " min" : distance(m); }
   // What the desk is filtered to stands out, everything else steps back.
-  const match = tab === "emergencies" && !selected && (level || ring || via || term) ? new Set(queue().map((i) => i.id)) : null;
+  const match = tab === "dashboard" && !selected && (filters.scope !== "open" || filters.query) ? new Set(rankedQueue().matches.map(i=>i.id)) :
+    tab === "emergencies" && !selected && (level || ring || via || term) ? new Set(queue().map((i) => i.id)) : null;
   for (const node of $("map").querySelectorAll(".pin.report")) { const i = data.incidents.find((x) => x.id === node.dataset.case); node.classList.toggle("dim", !!i && ((only && i.report.priority !== only) || (!!match && !match.has(i.id)))); }
+  if (map.viewMode() === "network") {
+    if (selected) networkCase = selected;
+    const ref = reports.find(r => r.item.id === networkCase && open(r.item));
+    const visible = ref && !sending && !riding && (!match || match.has(networkCase)) && (!only || ref.item.report.priority === only);
+    map.networkPin(visible ? ref.point : null);
+  }
   tidy();
   const cells = shown("heat") ? cases().filter((i) => open(i) && point(i) && known4(i).grade).map((i) => ({ ...point(i), id: i.id, level: known4(i).grade, count: 1, size: Math.min(1, (i.outstanding ?? 4) / 12) })).sort((a, b) => a.level - b.level) : [];
   const danger = JSON.stringify([city.id, shield, cells, quakes.length]);
   if (heat !== danger) { heat = danger; if (!map.danger?.(cells, shield === "all" ? "jal" : artOf(shield), quakes.map((q) => q.point))) map.heat(cells, cells.length ? "depth" : "off", 44); }
 }
+/** Whether a crew stands at its report: it said so, and its vehicle has finished the last stretch on the map. */
+function atPickup(job) {
+  const at = landed.get(job.key);
+  return at !== undefined && (Date.now() - at > 7000 || (trip.get(job.key)?.track.read().done ?? true));
+}
+/** Which trips are on the map, so a new way is drawn at once. */
+let numbers = new WeakMap(), number = 0;
+const trips = () => cases().flatMap(runsOf).map((job) => trip.get(job.key)?.track).filter(Boolean).map((t) => numbers.get(t) ?? (numbers.set(t, ++number), number));
+/** The line of a trip for a map that cannot draw it on the street, and the dotted last steps from the street to the people. */
+function way(key, track, goal, solid) {
+  const { trip: t } = track, n = t.s.length, at = (i) => ({ lat: t.lat[i], lng: t.lng[i] });
+  if (t.straight) return { key, points: [at(0), goal] };
+  if (solid) return t.gap.to > 14 ? { color: "#1966fa", points: [at(n - 1), goal] } : null;
+  return { key, points: [...Array.from({ length: Math.ceil(n / 5) }, (_, i) => at(i * 5)), goal] };
+}
+
+// Use desk artwork only on the operations map. Shared maps keep their own icons.
+const mapIcon = (name, size) => clay(name === "map-shelter" ? "relief" : name, size) ?? icon(name, size);
+
+// ---------- The river ----------
+const river = staff({
+  buttonIcon: mapIcon("map-staff", 20),
+  set: (level) => map?.water(level),
+  things: () => ({ reports: data && city ? cases().filter((i) => open(i) && point(i)).map((i) => ({ id: i.id, point: point(i) })) : [], relief: city ? allPlaces().filter((p) => p.kind === "shelter") : [] }),
+  show: () => draw(),
+  arrive: (past) => { const at = map?.center?.(); if (at && Math.min(...past.map((p) => metres(at, p))) > 5000) map.river(); },
+  reduced: calm.matches,
+});
+/** Only the ground of Hyderabad is known well enough, and only JalKavach asks for it. */
+const gauged = () => city?.id === "hyderabad" && shield === "jal";
+
+// ---------- Riding along ----------
+let riding = null;
+const turn = banner(), left_ = eta(), who = h("button", { type: "button", class: "who", title: "Open the report" }), speed = h("button", { type: "button", class: "tool", title: "Speed of the crews", onclick: () => { nextPace(); tempo(); rideTick(); } });
+const card_ = h("div", { class: "trip" }, who, left_.node, speed,
+  h("button", { type: "button", class: "tool", title: "Open the driver's screen", "aria-label": "Open the driver's screen", onclick: () => { const u = data.units.find((x) => x.id === riding?.unit); if (u) window.open("/drive.html#" + encodeURIComponent(u.name), "kavach-drive", "popup,width=430,height=860"); } }, icon("wheel", 23)),
+  h("button", { type: "button", class: "tool quiet", title: "Stop following", "aria-label": "Stop following", onclick: () => leave() }, icon("close", 19)));
+const backTo = h("button", { type: "button", class: "back-to", hidden: true, onclick: () => { const u = data.units.find((x) => x.id === riding?.unit), i = u && task(u); if (i) rideWith(u, i); } }, icon("follow", 18), h("span"));
+const rideBox = h("div", { id: "ride", hidden: true }, turn.node, backTo, card_);
+/** The camera rides behind a crew, the way a passenger watches a ride arrive. */
+function rideWith(u, i) {
+  const t = trip.get(i.key);
+  if (!map || !t || !$("map").dataset.fleet) {
+    $("desk").scrollTop = 0;
+    return void map?.focus(t?.track.where() ?? u.point, 16.4);
+  }
+  riding = { key: "unit:" + u.id, unit: u.id, job: i.id };
+  document.body.classList.add("riding");
+  document.body.classList.remove("loose");
+  $("desk").scrollTop = 0;
+  who.replaceChildren(picture(kit[u.equipment].model), h("span", {}, h("strong", {}, short(u)), h("small")));
+  who.onclick = () => { const id = riding.job; leave(true); inspect(id); };
+  backTo.lastChild.textContent = "Back to " + short(u);
+  rideBox.hidden = false;
+  drawn = "";
+  draw();
+  map.follow(riding.key, { loose() { document.body.classList.add("loose"); rideTick(); } });
+  rideTick();
+}
+function rideTick() {
+  if (!riding) return;
+  const i = data.incidents.flatMap(runsOf).find((job) => job.id === riding.job && job.unitId === riding.unit), t = i && trip.get(i.key);
+  if (!t) return leave();
+  const loose = document.body.classList.contains("loose"), now = performance.now();
+  turn.update(t.track, now);
+  left_.update(t.track, now);
+  backTo.hidden = !loose;
+  speed.textContent = pace() + "×";
+  const line = who.querySelector("small"), text = i.accessBlocked ? "Road blocked, taking another way" : there(i) ? waiting(i) : "To " + place(i);
+  if (line.textContent !== text) line.textContent = text;
+}
+function leave(quiet) {
+  if (!riding) return;
+  riding = null;
+  rideBox.hidden = true;
+  document.body.classList.remove("riding", "loose");
+  map?.follow(null);
+  drawn = "";
+  draw();
+  if (!quiet) frame();
+}
+setInterval(rideTick, 350);
+document.addEventListener("trip", () => render());
 let tidying;
 /** Chooses which names are written on the map, once everything has found its place. */
 function tidy() {
@@ -726,16 +1049,12 @@ function tidy() {
 }
 function frame() {
   if (!map || !data) return;
-  if (map.musi && city?.id === "hyderabad" && (shield === "jal" ||
-      (shield === "all" && meters.get(city.id,"jal").value > 0)) && tab === "dashboard" && !selected) {
-    map.pad({top:0,bottom:0});
-    return map.musi.focus();
-  }
+  // Start with reports and crew positions. River detail is available on the map.
   fitReports();
 }
 function fitReports() {
   if (!map || !data) return;
-  map.pad({ top: 62, bottom: 66 }); // markers stand up from their point, names hang below it
+  map.pad({ top: 66, bottom: 66 }); // markers stand up from their point, names hang below it
   const spots = [...cases().filter(open).map(point), ...crews().map((u) => task(u)?.lastPosition?.point ?? u.point)].filter(Boolean);
   if (spots.length < 2) return map.home();
   // As close as the reports and crews allow, with room for their signs and names.
@@ -748,15 +1067,17 @@ function overlays() {
   const { map: m, layers: own } = kavach, menu = $("layers"), shut = (d) => { d.open = false; d.querySelector("summary").focus(); };
   $("region").replaceChildren(h("summary", { "aria-label": "Change city. Now " + city.name }, icon("map-city", 21), city.name, icon("map-chevron", 16)), h("div", { class: "drop cities" }));
   $("region").ontoggle = () => { if ($("region").open) { const list = finder({ plain: true, wears, current: city.id, open: (id) => { shut($("region")); void travel(id); } }); $("region").lastChild.replaceChildren(list.node); list.focus(); } };
-  const items = [["heat", m.layer, m.icon], ["crews", kavach.fleet, fleetIcon()], ...own.filter((k) => k !== "crews").map((k) => [k, layers[k].label, layers[k].icon]), ["live", "Live readings", "pin"]];
-  const now = signs[shield], choices = ["all", ...carded];
-  menu.replaceChildren(h("summary", { "aria-label": "Change disaster. Now " + now.name }, hazardSign(shield, 21), now.name, icon("map-chevron", 16)), h("div", { class: "drop" },
-    h("div", { class: "switch", role: "group", "aria-label": "Disaster" }, choices.map((key) => h("button", { type: "button", "data-desk": key, "aria-current": String(key === shield), style: { "--ink": signs[key].hue },
-      onclick: () => { shut(menu); if (key !== shield) void selectDesk(city.id, key); } }, hazardSign(key, 21), signs[key].name, h("b")))),
+  const impactIcon = shield === "all" ? m.icon : shield;
+  const crewIcon = shield === "jal" ? "map-boat" : "fleet";
+  const items = [["heat", shield === "all" ? "Reported severity" : m.layer, impactIcon],
+    ["crews", kavach.fleet, crewIcon],
+    ...own.filter((k) => k !== "crews").map((k) => [k, layers[k].label, layers[k].icon]),
+    ...(localMaps ? [] : [["live", "Live readings", "monitoring"]])];
+  menu.replaceChildren(h("summary", { "aria-label": "Map layers" }, clay("map-layers",20), h("span",{},"Layers"), glyph("down",15)), h("div", { class: "drop" },
     h("small", { class: "drop-title" }, "Show on the map"), items.map(([key, name, sign]) => h("button", { type: "button", "aria-pressed": String(on.has(key)), onclick: (e) => { on.has(key) ? on.delete(key) : on.add(key); e.currentTarget.setAttribute("aria-pressed", String(on.has(key))); $("legend").classList.toggle("nokey", !on.has("heat")); draw();
     const spots = key === "live" && on.has(key) ? monitor.pins().map((p) => p.point) : [];
-    if (spots.length) map?.fit([city.center, ...spots]); } }, icon(sign, 21), name, h("i", {}, icon("check", 14))))));
-  $("legend").replaceChildren(h("span", { class: "chip" }, icon("info", 15), "Simulated reports"), h("span", { class: "grade", role: "group", "aria-label": "Show one level on the map" }, levels.map((k) => h("button", { type: "button", "aria-pressed": "false", title: "Show only " + priorities[k].label, onclick: (e) => { only = only === k ? "" : k; for (const b of e.currentTarget.parentNode.children) b.setAttribute("aria-pressed", String(b === e.currentTarget && !!only)); draw(); } }, ping(k, 14), priorities[k].label))),
+    if (spots.length) map?.fit([city.center, ...spots]); } }, mapIcon(sign, 21), name, h("i", {}, icon("check", 14))))));
+  $("legend").replaceChildren(h("span", { class: "chip" }, icon("info", 15), "Simulated reports"), h("span", { class: "grade", role: "group", "aria-label": "Show one level on the map" }, levels.map((k) => h("button", { type: "button", "data-level": k, "aria-pressed": "false", title: "Show only " + priorities[k].label, onclick: (e) => { only = only === k ? "" : k; for (const b of e.currentTarget.parentNode.children) b.setAttribute("aria-pressed", String(b === e.currentTarget && !!only)); draw(); } }, clay(k, 20), priorities[k].label))),
     // Steps such as knee or waist only mean something for one hazard.
     m.stepIcons ? h("span", { class: "key" },
       h("strong", {}, icon(m.icon, 19), m.key),
@@ -765,20 +1086,19 @@ function overlays() {
         label))) : "");
   $("legend").classList.remove("nokey");
 }
-/** People waiting, beside each disaster in the menu. */
-function showCounts() {
-  for (const node of $("layers").querySelectorAll("[data-desk]")) {
-    const key = node.dataset.desk, list = key === "all" ? Object.values(counts) : [counts[kavachs[key].hazard]];
-    node.lastChild.textContent = list.reduce((n, c) => n + (c?.waiting ?? 0), 0) || "";
-  }
+function highlightRow(id) {
+  const previous = $("map").querySelector(".pin.preview");
+  previous?.classList.remove("preview");
+  if (id) $("map").querySelector('[data-case="' + CSS.escape(id) + '"]')?.classList.add("preview");
 }
 let starting;
 /** Starts the map once. It is heavy, so it waits until the first loading screen is over and works while a city is chosen. */
 const openMap = () => starting ??= makeMap().catch((error) => { console.error(error); $("map").append(h("p", { class: "nomap" }, "The map did not load. Everything else still works.")); });
 async function makeMap() {
   const { createMap } = await import("./map.js");
-  map = await createMap($("map"), { riverView, mode() {}, select() {}, pick(p) { if (sending?.picking) { Object.assign(sending, { point: p, sure: true }); aim(false); render(); } } });
-  map.settled(tidy);
+  map = await createMap($("map"), { plan:true, networkStyle, mapIcon, position:()=>shell.positionChanged(), riverView, localOnly: localMaps, mode() {}, select() {}, pick(p) { if (sending?.picking) { Object.assign(sending, { point: p, sure: !sending.reviewId }); aim(false); render(); } } });
+  map.settled(() => { tidy(); shell.mapChanged(); });
+  shell.mapChanged();
 }
 
 // ---------- Cities ----------
@@ -807,7 +1127,6 @@ async function selectDesk(id, key) {
   $("stage").setAttribute("aria-busy","true");
   $("toast").hidden = true;
   $("toast").replaceChildren();
-  menu(false);
   aim(false);
   setWide(false);
   for (const d of menus()) d.open = false;
@@ -830,10 +1149,12 @@ async function selectDesk(id, key) {
   }
   // The timer below tries again until the desk answers.
   offline = !!error;
+  inbox.close();
   known = error ? null : new Set(inCity.map(i => i.id));
   popups.reset();
   landed.clear();
   enter(id,key);
+  if (!error) news();
   if (error) say("Could not load the reports. Trying again. " + error.message, true);
   return !error;
 }
@@ -865,16 +1186,12 @@ async function setMeter(key, value) {
 }
 /** Live means only real data. A slider above zero is already a test, even before it reaches its limit. */
 function showMode(moving = false) {
-  const now = !moving && meters.idle(city.id) && !inCity.some(isMadeUp), current = carded.every((k) => monitor.feeds[k].feed.status === "fresh");
+  const now = !moving && meters.idle(city.id) && !inCity.some(isMadeUp);
   document.body.dataset.mode = now ? "monitor" : "test";
-  $("liveButton").setAttribute("aria-pressed", String(now));
-  $("liveButton").classList.toggle("stale", !current);
-  $("liveButton").title = (now ? "Showing live data" : "End the test and show live data") + (current ? "" : ". Some feeds are not current.");
 }
 /** The dashboard of the desk on screen, from the top. */
 function home() {
   setWide(false);
-  menu(false);
   aim(false);
   selected = "";
   sending = null;
@@ -894,17 +1211,23 @@ async function goLive() {
   updateRiver();
   clearInterval(drill);
   while (arriving) await new Promise((done) => setTimeout(done, 60));
-  try { for (const kavach of running) await request("practice/end", { city: id, kavach, all: true }); }
+  try {
+    for (const kavach of running) {
+      await request("practice/end", { city: id, kavach, all: true });
+      started.delete(id + kavach);
+    }
+  }
   catch (error) { return say("Could not end the test. " + error.message, true); }
   void monitor.refresh();
   if (shield === "all") { await sync(); home(); } else if (!await selectDesk(city.id, "all")) return;
-  watches.show();
-  say("Live monitoring" + (running.length || touched ? " · The test has ended" : ""));
+  navigate("monitoring");
+  say((localMaps ? "Practice desk · Feeds off" : "Live monitoring") + (running.length || touched ? " · The test has ended" : ""));
 }
 /** Puts a city on the desk, wearing one of the Kavachs. */
 function enter(id, key) {
   previewRise = null;
   const moved = city?.id !== id;
+  leave(true);
   city = cityOf(id);
   shield = key;
   kavach = deskOf(key);
@@ -914,37 +1237,42 @@ function enter(id, key) {
   const inScene = (k) => scene(city, k, places, written).reports.map((r) => [r.report.clientReportId, r]);
   facts = new Map(Object.keys(kavachs).flatMap(inScene));
   madeUp = new Set(facts.keys());
+  updateLinks(id,key);
   const url = new URL(location.href);
   url.searchParams.delete("practice");
   url.searchParams.set("city", id);
   url.searchParams.set("hazard", key);
   history.replaceState(null, "", url);
+  $("support").href = "/support" + url.search;
   document.body.dataset.kavach = key === "all" ? "kavach" : key;
   document.body.dataset.view = "desk";
   // One hazard has its monitoring above the map. All of them together have it beside the map.
   document.body.dataset.one = String(key !== "all");
   document.body.dataset.city = id;
   $("directory").replaceChildren();
-  $("workspace").textContent = city.name + " · " + kavach.danger;
+  $("workspace").textContent = localMaps ? "Feeds off" : "";
 
   selected = ""; sending = null; tab = "dashboard"; scope = "open"; level = ring = via = only = term = ""; page = null; depth = 0; drawn = heat = "";
-  on = new Set(["heat", ...kavach.layers]);
+  networkCase = "";
+  filters.scope = "open"; filters.query = "";
+  on = new Set(kavach.layers.filter(key => ["crews","closures","quakes"].includes(key)));
+  river.close(true);
+  river.button.hidden = !gauged();
   overlays();
   if (moved) { map?.setCity({ center: city.center, radiusKm: 45, name: city.name }); map?.home(true); }
   render();
   draw();
   frame();
-  setTimeout(frame, 90); // once the map has its new size
+  setTimeout(() => { if (!selected && !switching && id===city?.id && key===shield) frame(); }, 90);
   rehearse();
-  if (moved && !sessionStorage.kavachMenu) { sessionStorage.kavachMenu = "seen"; menu(true); closing = setTimeout(() => menu(false), 1900); } // once, so everybody sees where the menu lives
 }
 async function travel(id, key = shield) {
   if (document.body.dataset.view === "desk" && city?.id === id) return;
   const next = cityOf(id);
-  const art = artOf(key);
-  await load({ changingCity: true, tale: deskOf(key).tale.slice(0, 2).map((m) => [art, m]), ready: async () => { await openMap(); await selectDesk(id,key); }, text: "Opening " + next.name + "…" });
+  await load({ ready: async () => { await openMap(); await selectDesk(id,key); }, text: "Opening " + next.name + "…" });
 }
 function choose() {
+  leave(true);
   aim(false);
   clearInterval(drill);
   $("toast").hidden = true;
@@ -958,8 +1286,20 @@ function choose() {
   selected = ""; city = null;
 }
 // ---------- Start ----------
+document.body.prepend(pigments());
+document.querySelector("link[rel=icon]").href = "/pehara/icon.svg";
+$("top").prepend(h("button", {type:"button", class:"brand", "aria-label":"Pehara · Return to queue", onclick:()=>navigate("dashboard")},
+  h("img", {src:"/pehara/wordmark.svg", alt:"Pehara",width:129,height:36})));
+const available = ()=>!!city && !busy && !switching && !sending?.picking && !riding;
+const shell = operatorShell({
+  navigate, execute, map:()=>map, available, shortcuts,
+  goal:()=>selected && !sending && !riding && chosen() ? point(chosen()) : null,
+  reports:()=>inCity.filter(i=>!linked(i.id)).sort(byNeed).map(i=>({id:i.id,place:place(i),key:keyOf(i)})),
+  openReport,
+});
+const inbox = arrivalsPanel({open:openReport, place, waiting, keyOf, simulated:isMadeUp, ago, available, popup:false});
 const watches = watchPanel({
-  request, say, meters, setMeter, moving(value, key) {
+  request, say, meters, setMeter, localMaps, acknowledged:render, endTests: goLive, moving(value, key) {
     showMode(value > 0);
     if (key !== "jal" || !city) return;
     const focus = !(previewRise ?? meters.get(city.id,key).value) && value > 0;
@@ -968,46 +1308,20 @@ const watches = watchPanel({
   },
   switchTo: async key => {
     if (switching || busy || !city) return false;
-    if (key !== shield) return selectDesk(city.id,key);
-    home();
+    if (key !== shield && !await selectDesk(city.id,key)) return false;
+    navigate("monitoring");
     return true;
   },
-  locate: point => { map?.focus(point, 15); },
+  locate: point => { if (tab === "monitoring" && shield === "all") navigate("dashboard"); map?.focus(point, 15); },
   reports: async (key) => { if (key !== shield && !(await selectDesk(city.id, key))) return; selected = ""; sending = null; aim(false); setWide(false);
     level = ring = via = term = ""; scope = "open"; tab = "emergencies"; render(); },
 });
-// The menu lives behind the left edge. It comes when the mouse touches the edge and leaves with it.
-const narrow = matchMedia("(max-width:760px)");
-let closing;
-function menu(open) {
-  clearTimeout(closing);
-  closing = 0;
-  document.body.classList.toggle("menu", open);
-  $("handle").setAttribute("aria-expanded", String(open));
-  $("drawer").inert = !open && !narrow.matches; // on a phone it is the bar at the bottom
-}
-$("handle").append(icon("next", 17));
-$("handle").setAttribute("aria-label", "Open the menu");
-$("handle").onclick = () => { menu(true); $("nav").querySelector("[aria-current]")?.focus({ preventScroll: true }); };
-$("handle").onpointermove = (e) => { if (e.pointerType === "mouse" && !e.buttons && (e.movementX || e.movementY)) menu(true); }; // not when it slides back under a mouse at rest
-$("drawer").onfocusout = (e) => { if (e.relatedTarget && !$("drawer").contains(e.relatedTarget)) menu(false); };
-narrow.onchange = () => menu(false);
-menu(false);
-document.addEventListener("pointermove", (e) => {
-  if (e.pointerType !== "mouse" || narrow.matches || document.body.dataset.view !== "desk") return;
-  const shown = document.body.classList.contains("menu"), box = $("drawer").getBoundingClientRect();
-  if (!shown) { if (e.clientX <= 6 && !e.buttons && e.clientY > box.top) menu(true); return; }
-  if (e.clientX < box.width + 18) { clearTimeout(closing); closing = 0; } else closing ||= setTimeout(() => menu(false), 260);
-});
-document.documentElement.addEventListener("pointerleave", () => { if (document.body.classList.contains("menu") && !narrow.matches) closing ||= setTimeout(() => menu(false), 900); });
 $("link").append(icon("warning", 16), "Offline, last saved view");
 $("citiesButton").append(icon("cities", 19), h("span", {}, "All cities"));
 $("citiesButton").onclick = choose;
-$("liveButton").append(h("i"), "Live");
-$("liveButton").onclick = () => void goLive();
 const mapTool = (sign, name, onclick) => h("button", {
   type: "button", "aria-label": name, onclick,
-}, icon(sign, 22));
+}, mapIcon(sign, 22));
 const fullMap = mapTool("map-expand", "Full map", () => {
   setWide(!document.body.classList.contains("wide"));
   $("desk").scrollTop = 0;
@@ -1017,7 +1331,7 @@ function setWide(wide) {
   if (document.body.classList.contains("wide") === wide) return;
   document.body.classList.toggle("wide", wide);
   fullMap.setAttribute("aria-label", wide ? "Exit full map" : "Full map");
-  fullMap.replaceChildren(icon(wide ? "map-collapse" : "map-expand", 22));
+  fullMap.replaceChildren(mapIcon(wide ? "map-collapse" : "map-expand", 22));
 }
 const fitMap = mapTool("map-fit", "Fit reports and crews", fitReports);
 $("mapTools").append(
@@ -1026,30 +1340,55 @@ $("mapTools").append(
   mapTool("map-minus", "Zoom out", () => map?.zoom(-1)),
   fitMap,
 );
-$("atlas").querySelector(".credits summary").replaceChildren(icon("map-info", 21));
+$("atlas").querySelector(".credits summary").replaceChildren(mapIcon("map-info", 21));
+$("atlas").append(rideBox, river.button, river.node);
 $("picking").append("Tap the place on the map", button("soft", null, "Cancel", () => { aim(false); render(); }));
-document.addEventListener("pointerdown", (e) => { if (!$("drawer").contains(e.target) && !$("handle").contains(e.target)) menu(false); for (const d of menus()) if (!d.contains(e.target)) d.open = false; });
+document.addEventListener("pointerdown", (e) => { for (const d of menus()) if (!d.contains(e.target)) d.open = false; });
 document.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape" || $("modal").open || !city) return;
+  if (e.key !== "Escape" || document.querySelector("dialog[open]") || e.defaultPrevented || !city) return;
   const list = menus().find((d) => d.open);
-  if (list) { list.open = false; list.querySelector("summary").focus(); } else if (document.body.classList.contains("menu")) { menu(false); $("handle").focus(); } else if (sending?.picking) { aim(false); render(); } else if (sending) { sending = null; render(); } else if (selected) back(); else setWide(false);
+  if (list) { list.open = false; list.querySelector("summary").focus(); } else if (riding) leave(); else if (river.open) { river.close(); river.button.focus(); } else if (sending?.picking) { aim(false); render(); } else if (sending) { sending = null; render(); } else if (selected) back(); else setWide(false);
 });
 
 const params = new URLSearchParams(location.search);
 const saved = cityOf(params.get("city")) || cityOf(sessionStorage.kavachCity) || cityOf("hyderabad");
 const first = commandKey(params.get("hazard"));
-const artwork = artOf(first);
 async function connect() {
   const file = (name) => fetch("/kavach/" + name, { signal: AbortSignal.timeout(12000) }).then((r) => r.json());
   [places, written] = await Promise.all([file("places.json"), file("practice.json").then((f) => f.cities), openMap()]);
   await selectDesk(saved.id, first);
 }
 
-await load({ tale: deskOf(first).tale.slice(0, 2).map((m) => [artwork, m]), ready: connect, text: "Opening the control room…", last: artwork });
+let stopSync;
+function followSimulation() {
+  const indicator = $("syncStatus");
+  indicator.hidden = false;
+  stopSync = practiceSync({
+    path:"/api/command/live", since:data.cursor,
+    headers:()=>({"x-session-id":session, authorization:"Bearer "+token}),
+    reload:async changes=>{
+      if (switching || busy) return false;
+      await sync();
+      if (offline) throw Error("Desk offline");
+    },
+    status:label=>{
+      indicator.textContent = indicator.title = label;
+      indicator.dataset.ready = String(label==="Connected");
+    },
+  });
+}
+await load({ ready:connect, text:"Opening the control room…" });
+if (team) followSimulation();
+// Age still changes on a quiet desk with no server events.
+setInterval(() => {
+  if (document.hidden || !city || switching) return;
+  for (const node of document.querySelectorAll("[data-age]")) node.textContent = age(node.dataset.age);
+  page?.tick?.();
+}, 15000);
 if (data) void openMap();
-follow(async () => { const r = await fetch("/api/v1/seismograph", { cache: "no-store", signal: AbortSignal.timeout(9000) }); return r.ok ? r.json() : null; });
+if (!localMaps) follow(async () => { const r = await fetch("/api/v1/seismograph", { cache: "no-store", signal: AbortSignal.timeout(9000) }); return r.ok ? r.json() : null; });
 // The desk keeps watch while its tab is in the background. Browsers slow this down to about once a minute there.
-setInterval(() => { if (!switching && data && city && !busy) void sync(); }, 3000);
+setInterval(() => { if (!team && !switching && data && city && !busy) void sync(); }, 3000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { unseen = 0; if (data && city) render(); } });
 /** Tells the server which tests this window runs, so another window does not end them. */
 setInterval(() => {
@@ -1059,19 +1398,33 @@ addEventListener("pagehide", () => {
   if (city && profiles.some(({ key }) => testing(key))) void fetch("/api/practice/leave", { method: "POST", keepalive: true, headers: { "x-session-id": session, "content-type": "application/json" }, body: "{}" }).catch(() => {});
 });
 /** The made-up crews of the city on screen take their next step. */
+const stepped = new Map();
+let stepping = false;
 setInterval(async () => {
-  if (switching || !data || !city || !map || document.hidden || offline) return;
+  if (switching || !data || !city || !map || document.hidden || offline || stepping) return;
+  stepping = true;
   const epoch = modeEpoch;
-  const at = city, ours = new Set(inView().flatMap(k => sceneOf(k).crews.map(c => c.name)));
-  for (const i of data.incidents.filter((x) => x.report.region === at.id && open(x) && x.unitId)) {
-    if (epoch !== modeEpoch) break;
-    // The crews of one report answer one after the other, each on what the last one changed.
-    let revision = i.revision;
-    for (const job of runsOf(i)) {
-      const u = data.units.find((x) => x.id === job.unitId);
-      if (!u || !ours.has(u.name)) continue;
-      const move = nextMove(job, u, job.status === "assigned" ? null : trip(job, u, map.streets), known4(i).blocked);
-      if (move) revision = (await send({ ...job, revision }, u, move).catch((error) => void console.warn(error.message)))?.revision ?? revision;
+  try {
+    const at = city, ours = new Set(inView().flatMap((k) => sceneOf(k).crews.map((c) => c.name)));
+    for (const i of data.incidents.filter((x) => x.report.region === at.id && open(x) && x.unitId)) { // also those of a Kavach that is not on screen
+      if (epoch !== modeEpoch) break;
+      // The crews of one report answer one after the other, each on what the last one changed.
+      let revision = i.revision;
+      for (const job of runsOf(i)) {
+        const u = data.units.find((x) => x.id === job.unitId);
+        if (!u) continue;
+        if (team) {
+          // Follow crew reports without simulating acceptance, positions or pickups.
+          if (job.lastPosition && i.verifiedPoint && job.status !== "assigned") watch(job, u);
+          continue;
+        }
+        if (!ours.has(u.name) || driven(u.name)) { if (job.status !== "assigned") watch(job, u); continue; } // somebody else drives, the desk watches
+        if (stepped.get(job.key) === i.revision) continue;
+        const move = nextMove(job, u, known4(i).blocked), done = move && (await send({ ...job, revision }, u, move).catch((error) => console.warn(error.message)));
+        if (done) { stepped.set(job.key, i.revision); revision = done.revision ?? revision; }
+      }
     }
+  } finally {
+    stepping = false;
   }
 }, 3500);

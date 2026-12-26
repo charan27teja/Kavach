@@ -5,8 +5,9 @@ export const calm = matchMedia("(prefers-reduced-motion: reduce)");
 export const ease = "cubic-bezier(.22,1,.36,1)";
 
 // Icons come from the JalKavach set. The rescue vehicles and earthquakes are our own additions.
-const added = new Set(["boat", "engine", "truck", "ambulance", "digger", "station", "ground", "stairs", "wall", "grid", "cities", "cone", "later", "again", "cube", "signal", "apartment", "crack", "help", "hazard", "hourglass", "alarm", "mobile", "plane", "social", "radio"]);
+const added = new Set(["boat", "engine", "truck", "ambulance", "digger", "station", "ground", "stairs", "wall", "grid", "cities", "cone", "later", "again", "cube", "signal", "apartment", "crack", "help", "hazard", "hourglass", "alarm", "mobile", "plane", "social", "radio", "follow", "wheel", "staff"]);
 export function icon(name, size = 20) {
+  if (name === "nopin") return s("svg", {class:"i",width:size,height:size,viewBox:"0 0 24 24","aria-hidden":"true"}, missingPin());
   return s("svg", { class: "i", width: size, height: size, viewBox: "0 0 256 256", fill: "currentColor", "aria-hidden": "true" },
     s("use", { href: (added.has(name) ? "/kavach/glyphs.svg#" : "/icons.svg#") + name }));
 }
@@ -16,6 +17,25 @@ export const ping = (level, size = 20) => h("span", { class: "ping " + level }, 
 export const portrait = (id) => s("svg", { class: "portrait", viewBox: "0 0 120 100", "aria-hidden": "true" },
   s("use", { href: (drawn.has(id) ? "/cities.svg#" : "/kavach/cities/portraits.svg#") + id }));
 const drawn = new Set(["hyderabad", "mumbai", "bengaluru", "chennai", "kolkata", "delhi"]); // already in the JalKavach set
+
+/** The same open question inside a pin at list and illustration sizes. */
+function missingPin() {
+  return s("g",{stroke:"currentColor","stroke-width":1.9,fill:"none","stroke-linecap":"round","stroke-linejoin":"round"},
+    s("path",{d:"M20 10c0 5-5.6 10-8 12-2.4-2-8-7-8-12a8 8 0 1 1 16 0Z"}),
+    s("path",{d:"M9.6 8.3a2.45 2.45 0 1 1 3.6 2.2Q12 11 12 12"}),
+    s("circle",{cx:12,cy:15,r:1.05,stroke:"none",fill:"currentColor"}));
+}
+
+export function missingLocation(size=76) {
+  return s("svg",{class:"gauge missing-location",width:size,height:size,viewBox:"0 0 64 64","aria-hidden":"true"},
+    s("rect",{width:64,height:64,rx:14,fill:"#f2f5f8"}),
+    s("g",{"stroke-linejoin":"round",stroke:"#8199ae","stroke-width":1.6},
+      s("path",{d:"M12 37l14-4 13 4 13-4 5 19-15 4-18-4-17 4Z",fill:"#e0e9f1"}),
+      s("path",{d:"M26 33l-2 19 18 4-3-19Z",fill:"#c4d4e2"})),
+    s("path",{d:"M14 49q1-7 8-6l7 2q10 4 19-3",fill:"none",stroke:"#587086","stroke-width":2,"stroke-linecap":"round","stroke-dasharray":"2 4"}),
+    s("g",{transform:"translate(12.2 4) scale(1.65)",color:"#405d78"},
+      s("circle",{cx:12,cy:10,r:8,fill:"#fff"}),s("path",{d:"M5 12h14l-7 10Z",fill:"#fff"}),missingPin()));
+}
 
 // ---------- The name: one shield and one word that change together ----------
 export const face = (key) => "/kavach/marks/" + key + ".svg";
@@ -46,8 +66,39 @@ const scaleOf = (node) => node.offsetWidth ? node.getBoundingClientRect().width 
 
 // ---------- How bad it is, as a small picture: water on a person, cracks in a house ----------
 let made = 0;
+/** A common facade makes cracked walls, partial damage and collapse comparable. */
+function quakeGauge(grade,size) {
+  const ink="#48465f", slate="#71688e", paper="#fcfbff", stone="#bbb8cc";
+  const shape=(d,fill="none",stroke=ink,width=2)=>s("path",{d,fill,stroke,"stroke-width":width,"stroke-linejoin":"round","stroke-linecap":"round"});
+  const windowAt=(x,y)=>s("rect",{x,y,width:7,height:8,rx:1,fill:slate});
+  const house=grade===4 ? [
+    shape("M9 48V33l13-8 11 7 4 15Z",paper),
+    shape("M6 33 22 21l14 9-3 5-11-8-13 10Z",slate),
+    windowAt(16,34),
+    shape("m27 47 5-14 19 4 3 11Z",stone),
+    shape("m27 32 22-9 9 10-27 5Z",slate),
+    shape("m38 34 4-6 4 5", "none",paper,1.6),
+    shape("M10 50l8-7 8 3 5-8 9 5 6-3 11 10Z",stone),
+    shape("M25 46l3 4m12-7-4 7", "none",ink,1.6)
+  ] : [
+    shape(grade===3?"M12 50V28l20-15-1 15-6 7 6 4-3 11Z":"M12 50V28l20-15 20 15v22Z",paper),
+    shape(grade===3?"M7 28 32 9l-1 8-21 16Z":"M7 28 32 9l25 19-3 5-22-16-22 16Z",slate),
+    windowAt(17,32),
+    grade<2 && windowAt(40,32),
+    grade===1 && shape("m34 20-5 10 6 4-6 8 4 8"),
+    grade===2 && shape("M32 50l4-7-3-6 9-9 10 5v17Z",stone),
+    grade===3 && shape("m32 39 18-11 7 6-22 10Z",slate),
+    grade>=2 && shape("M28 50l8-8 5 3 6-6 10 11Z",stone),
+    grade>=2 && shape("m41 45-3 5")
+  ];
+  return s("svg",{class:"gauge bhu",width:size,height:size,viewBox:"0 0 64 64","aria-hidden":"true"},
+    s("rect",{width:64,height:64,rx:14,fill:"#f2f1f7"}),
+    ...house,shape("M5 50h21l5 3-2 5 8-8h22","none",ink,2.2),
+    !grade && s("text",{x:51,y:19,"text-anchor":"middle"},"?"));
+}
 export function gauge(kavach, grade, size = 76) {
   if (kavach === "jal") return depthFigure(grade || null, size);
+  if (kavach === "bhu") return quakeGauge(grade,size);
   const id = "gauge" + ++made, known = grade > 0, kids = [];
   const p = (d, cls) => s("path", { d, class: cls });
   kids.push(p("M0 53h64v11H0z", "soil"));

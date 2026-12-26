@@ -5,10 +5,12 @@ import { artOf, carded, desks, keyFor, residentKey } from "./hazard-desks.js";
 import { hazardSign, signs } from "./hazard-signs.js";
 import { safetyCard } from "./resident-outlook.js";
 import { vessel } from "./vessel.js";
-import { metres } from "./command-route.js";
+import { metres } from "./roads.js";
 import { residentMap } from "./resident-map.js";
 import { voiceNote } from "./resident-voice.js";
-import { client, deliver, discard, listen, pending, request } from "./resident-client.js";
+import { client, deliver, discard, listen, pending, request, residentHeaders } from "./resident-client.js";
+import { practiceSync } from "./practice-sync.js";
+import { incidentTimeline } from "./exercise-client.js";
 
 const $ = id => document.getElementById(id);
 const btn = (text, symbol, onclick, cls = "soft") => h("button", { type: "button", class: cls, onclick }, symbol && icon(symbol), text);
@@ -39,6 +41,8 @@ function notify(message, bad = false) {
 }
 // The same public forecast as the control room, and whether a practice test runs in this city.
 const safety = safetyCard();
+// The separate entry for phones serves reports only. It has no forecast, no list of tests and no live voice.
+const entry = !!document.querySelector('a[href="/quick"]');
 let tests = [];
 function showTests() {
   const running = tests.map(k => signs[k]?.name).filter(Boolean);
@@ -47,6 +51,7 @@ function showTests() {
   safety.test(running);
 }
 async function forecast() {
+  if (entry) return;
   const where = city;
   const snapshot = await request("v1/environment/" + where.id).catch(() => null);
   if (where !== city) return;
@@ -55,6 +60,7 @@ async function forecast() {
   safety.update(snapshot, city.name);
 }
 async function checkTests() {
+  if (entry) return;
   const where = city;
   const answer = await request("v1/tests/" + where.id).catch(() => null);
   if (where !== city || !answer) return;
@@ -67,8 +73,8 @@ const atlas = residentMap({ notify, changeCity, onPin: setPoint, nearby: message
 } });
 const brandOf = k => artOf(k) === k ? k : "kavach";
 const logo = brand(brandOf(key));
-document.querySelector(".emergency").prepend(icon("call", 18));
-document.querySelector(".end .plain").prepend(icon("shield", 19));
+document.querySelector(".emergency")?.prepend(icon("call", 18));
+document.querySelector(".end .plain")?.prepend(icon("shield", 19));
 function header() {
   document.body.dataset.kavach = key;
   document.title = "Kavach · " + words[key][0];
@@ -110,6 +116,7 @@ function render(next, ...children) {
   atlas.collapse();
   page = next;
   $("resident").replaceChildren(connection, ...children.flat().filter(Boolean));
+  status();
   $("panel").scrollTop = 0;
   $("resident").querySelector("h1")?.focus({ preventScroll: true });
 }
@@ -176,7 +183,7 @@ function home() {
   const model = key === "jal" ? vessel(64, 218) : picture(desks[key].ride, true);
   render("home",
     h("div", { class: "scene", "aria-hidden": "true" }, h("div", { class: "sky on", "data-kavach": artOf(key) }), model),
-    safety.node,
+    !entry && safety.node,
     heading(words[key][0]), locationBox(),
     h("button", { class: "speak", type: "button", onclick: speak },
       h("i", {}, icon("microphone", 27)), h("span", {}, "Speak to report", h("small", {}, "తెలుగు, हिन्दी, English"))),
@@ -190,12 +197,12 @@ function home() {
 function refreshLink() {
   if (page !== "home") return;
   $("mineLink").replaceChildren(btn("My reports" + (reports.length ? " (" + reports.length + ")" : ""), "reports", mine, "link"),
-    outbox.length ? h("small", {}, outbox.length + " waiting to send") : disconnected ? h("small", {}, "Desk offline") : "");
+    outbox.length ? h("small", {}, outbox.length + " waiting to send") : h("small", {}, disconnected ? "Desk offline" : deskStatus));
 }
 
 /** Talks to Gemini, as in JalKavach: it asks the questions and the report fills in on screen. Without it there is still the recording. */
 async function speak() {
-  const line = navigator.onLine && await request("v1/voice").catch(() => null);
+  const line = !entry && navigator.onLine && await request("v1/voice").catch(() => null);
   if (!line?.on) { notify("Live voice is unavailable. Record a message or write instead."); return reportForm(false, true); }
   const { talk } = await import("./voice.js"), { spokenReport } = await import("./voice-report.js"), id = crypto.randomUUID();
   if (!point) locate(); // asks for the position now, so that it is there when the caller agrees to share it
@@ -223,6 +230,7 @@ async function speak() {
 }
 /** `facts` is what somebody already told the voice line. */
 function reportForm(rescue, voice = false, facts = null) {
+  const clientReportId = crypto.randomUUID();
   const reportKey = key, info = desks[key].map;
   const title = heading(voice ? "Speak to report" : rescue ? "Request rescue" : words[key][1]);
   const person = h("input", { type: "number", name: "people", min: 1, max: 999, inputmode: "numeric", value: 1 });
@@ -262,7 +270,7 @@ function reportForm(rescue, voice = false, facts = null) {
     if (point && metres(city.center, point) > 45000 && !confirm("This pin is outside " + city.name + ". Send it to this desk anyway?")) return;
     const grade = Number(fields.grade);
     const report = {
-      clientReportId: crypto.randomUUID(), region: city.id, hazard: desks[reportKey].hazard,
+      clientReportId, region: city.id, hazard: desks[reportKey].hazard,
       channel: clip.audio ? "voice" : "app", priority: fields.priority,
       people: rescue ? Number(fields.people) : null,
       details: [rescue ? "Rescue requested." : "Resident observed " + words[reportKey][3] + ".",
@@ -314,19 +322,25 @@ function reportForm(rescue, voice = false, facts = null) {
 
 // Report receipts and progress belong to this resident browser only.
 const connection = h("div", { id: "connection", role: "status" });
-let offlineWarning = "", storageError = false, generation = 0;
+let offlineKit = "Preparing offline access…", offlineUnavailable = false, storageError = false, generation = 0;
+let deskStatus = "Connecting…";
 function status() {
   const offline = disconnected || !navigator.onLine;
   const failed = outbox.filter(row => row.failed).length;
+  const attention = offline || storageError || outbox.length > 0 || offlineUnavailable;
+  connection.hidden = !attention && page !== "mine";
+  connection.classList.toggle("attention", attention);
   connection.textContent = [
-    offline && "Desk offline. Live updates unavailable.",
-    storageError ? "Cannot read saved reports." : offlineWarning,
+    offline ? "Desk offline. Live updates unavailable." : deskStatus,
+    storageError ? "Cannot read saved reports." : offlineKit,
     outbox.length && (outbox.length + " unconfirmed on this device."),
     failed && (failed + " need review in My reports."),
     outbox.length > failed && "Keep this page open or reopen it online to retry.",
   ].filter(Boolean).join(" ");
 }
 async function prepare() {
+  if(document.querySelector('a[href="/quick"]'))
+    navigator.serviceWorker?.register("/mobile-shell.js",{scope:"/quick"}).catch(()=>{});
   try {
     const registration = await navigator.serviceWorker.register("/resident-sw.js", { scope: "/resident" });
     const worker = registration.installing || registration.waiting;
@@ -338,10 +352,12 @@ async function prepare() {
       worker.addEventListener("statechange", check);
       check();
     });
+    offlineKit = "Offline access ready";
   } catch {
-    offlineWarning = "Offline reopening unavailable. Keep this page open.";
-    status();
+    offlineUnavailable = true;
+    offlineKit = "Offline reopening unavailable. Keep this page open.";
   }
+  status();
 }
 async function refresh() {
   const ticket = ++generation;
@@ -400,8 +416,10 @@ function refreshList() {
       }))));
   for (const item of reports) {
     const cached = document.getElementById("report-" + item.id);
-    const version = [item.revision, item.status, item.rescued, item.outstanding].join("/");
+    const version = [item.revision, item.status, item.rescued, item.outstanding, item.accessBlocked].join("/");
     const section = cached?.dataset.version === version ? cached : receipt(item);
+    if (cached && cached!==section && cached.querySelector("details[open]"))
+      section.querySelector("details").open=true;
     section.dataset.version = version;
     entries.push(section);
   }
@@ -418,6 +436,7 @@ async function change(item, action, pin) {
 function receipt(item) {
   const { report, resident, status } = item;
   const k = keyFor(report.hazard), info = desks[k] ?? desks.bhu, where = cityOf(report.region);
+  const hazardName = signs[k]?.name ?? "Emergency";
   const pin = item.verifiedPoint ?? report.point ?? resident?.addedPoint;
   const closed = resident?.withdrawnAt || status === "rescued";
   const focus = () => {
@@ -452,8 +471,8 @@ function receipt(item) {
   }
   const date = new Date(item.receivedAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
   return h("article", { id: "report-" + item.id },
-    h("small", { class: "receipt-info" }, icon(info.map.icon), where.name, " · ", date, " · #", item.id.slice(0, 6)),
-    h("h2", {}, report.landmark || info.map.name + " report"),
+    h("small", { class: "receipt-info" }, icon(info?.map.icon ?? "reports"), where.name, " · ", date, " · #", item.id.slice(0, 6)),
+    h("h2", {}, report.landmark || hazardName + " report"),
     h("strong", { class: "progress" }, resident?.withdrawnAt ? "Withdrawn" : state[status]),
     report.people && !closed && h("ol", { class: "journey", "aria-label": "Rescue progress" },
       ["Sent", "Reviewed", "Assigned", "Accepted", "Rescuing", "Safe"].map((label, n) => {
@@ -461,9 +480,11 @@ function receipt(item) {
         return h("li", { class: n <= stage ? "reached" : "", "aria-current": n === stage ? "step" : null },
           h("i", {}, n <= stage && icon("check", 12)), label);
       })),
-    report.people && h("p", {}, report.people + " requested · " + item.rescued + " rescued"),
+    report.people && h("p", {}, report.people + " requested · " + item.rescued + " rescued · " + item.outstanding + " remaining"),
     item.accessBlocked && h("strong", {}, "Crew access blocked"),
     h("p", {}, report.details),
+    h("details",{},h("summary",{},"Incident history"),
+      h("ol",{},incidentTimeline(item.events).map(line=>h("li",{},line)))),
     resident?.recording && btn("Play recording", "play", async e => {
       const target = e.currentTarget;
       try {
@@ -489,9 +510,11 @@ void refresh().then(() => { if (outbox.length) void retry(); });
 window.addEventListener("online", () => retry());
 window.addEventListener("offline", refresh);
 window.addEventListener("pagehide", () => links.forEach(url => URL.revokeObjectURL(url)));
-setInterval(() => {
-  if (!document.hidden && !sending && !retrying) {
-    if (outbox.some(row => !row.failed) && navigator.onLine) void retry();
-    else void refresh();
-  }
-}, 6000);
+practiceSync({path:"/api/v1/live", headers:residentHeaders,
+  status:label=>{ deskStatus=label; status(); refreshLink(); },
+  reload:async()=>{
+    if (sending || retrying) return false;
+    if (outbox.some(row=>!row.failed) && navigator.onLine) await retry();
+    else await refresh();
+    if (disconnected) throw Error("Desk offline");
+  }});

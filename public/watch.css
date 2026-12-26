@@ -90,19 +90,26 @@ body[data-role=admin] :is(.chips,.city-row .seal) {display:none}
   #watch.unfold {top:98px;width:min(315px,calc(100% - 24px))}
 }
 
-#queueCount {display:grid;align-content:center;padding:0 14px;line-height:1.24;font-variant-numeric:tabular-nums}
-#queueCount small {color:var(--muted);font-size:12px}
-#queueCount strong {font-size:15px;white-space:nowrap}
-#liveButton {display:flex;align-items:center;gap:8px;min-height:42px;padding:0 14px;border-radius:12px;font-weight:700;color:#3f5669;background:#fff;box-shadow:inset 0 0 0 1.5px #c5d2dd;white-space:nowrap}
-#liveButton:hover {box-shadow:inset 0 0 0 1.5px #0f7d5f;color:#0b6249}
-#liveButton i {width:9px;height:9px;border-radius:50%;background:#9aabb9;flex:none}
-#liveButton[aria-pressed=true] {background:#e3f6ee;color:#0b6249;box-shadow:none}
-#liveButton[aria-pressed=true] i {background:#009c78;animation:watching 2s ease-out infinite}
-#liveButton[aria-pressed=true].stale i {background:#d68500;animation:none}
-@media(prefers-reduced-motion:reduce){#liveButton[aria-pressed=true] i {animation:none}}
-[data-mode=test] #queueCount {background:#fff0e9;color:#9f371c;border-radius:9px}
-[data-mode=test] #queueCount small {color:inherit;font-weight:720}
-[data-mode=test] #top {box-shadow:inset 0 -3px #db6228}
+#teamLinks {position:relative}
+#syncStatus {font-size:13px;color:var(--muted);white-space:nowrap}
+#syncStatus::before {content:"";display:inline-block;background:#b67a19;width:7px;height:7px;border-radius:50%;margin-right:6px}
+#syncStatus[data-ready=true] {display:none}
+@media(max-width:920px) {
+  #syncStatus {font-size:0}
+  #syncStatus::before {margin-right:0}
+}
+#teamLinks summary {list-style:none;cursor:pointer;font-size:14px;padding:0 12px}
+#teamLinks summary::-webkit-details-marker {display:none}
+#teamLinks summary::after {content:"";width:6px;height:6px;border-right:2px solid;border-bottom:2px solid;transform:translateY(-2px) rotate(45deg)}
+#teamLinks nav {display:grid;position:absolute;right:0;top:calc(100% + 8px);background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);width:207px;padding:5px}
+#teamLinks a {display:flex;align-items:center;padding:0 12px;min-height:45px;color:var(--ink);text-decoration:none;font-size:15px;border-radius:7px;font-weight:610}
+#teamLinks a:hover,#teamLinks a:focus-visible {background:var(--tint);color:var(--deep)}
+#teamLinks[hidden],#teamLinks a[hidden] {display:none}
+#top #queueCount, #top #citiesButton {display:none}
+#liveButton {display:none}
+[data-mode=test] #watch #liveButton {display:block;min-height:40px;padding:6px 12px;border:1px solid #d5dfe8;border-radius:9px;color:#81401d;background:#fff;font-size:14px;font-weight:620;text-align:center}
+#watch #liveButton:is(:hover,:focus-visible) {background:#fff5ed}
+#watch .level:is(.Unavailable,.Cached,.Loading) {color:#674914;background:#fff3db}
 #stage[aria-busy=true] {opacity:.72}
 #watch .watch-card {padding:10px 12px}
 #watch .feed-select {display:grid;width:100%;gap:3px}
@@ -211,8 +218,6 @@ body[data-role=admin] :is(.chips,.city-row .seal) {display:none}
   #workspace {overflow:hidden;text-overflow:ellipsis}
 }
 @media(max-width:760px){
-  #queueCount {padding:0 7px}
-  #queueCount strong {font-size:13px}
   #top .end {gap:4px}
   #top .end button {padding-inline:8px}
   .feed-row {grid-template-columns:minmax(0,1fr)}
@@ -224,13 +229,19 @@ body[data-role=admin] :is(.chips,.city-row .seal) {display:none}
   :is(#region,#layers) summary {font-size:14px;gap:6px;padding-inline:10px}
 }
 @media(max-width:500px){
-  /* The Live button and the orange line say the same in less room. */
-  [data-view=desk] #top::after {display:none}
-  #top .end #liveButton {padding-inline:9px;gap:6px;min-height:38px}
   #top {padding:0 10px;gap:4px}
   #top .brand {width:40px}
   #loader .brand {width:84px}
   #top .end button {padding-inline:6px}
+}
+@media(max-width:420px) {
+  [data-view=desk] #top {display:grid;grid-template-columns:32px minmax(0,1fr) auto auto;grid-template-rows:1fr 1fr;gap:1px 5px;padding-inline:7px}
+  [data-view=desk] #top .end {display:contents}
+  #top .brand {grid-area:1/1/3/2}
+  [data-view=desk] #top #workspace {grid-area:1/2/3/3;max-width:none;white-space:nowrap}
+  #top #syncStatus {grid-area:1/3/3/4}
+  #top :is(#teamLinks,#support) {grid-area:1/4/3/5}
+  #top #teamLinks summary {padding-inline:9px}
 }
 .feed-pin{width:17px;height:17px;border:3px solid white;background:var(--hue);border-radius:50%;box-shadow:0 0 0 8px color-mix(in srgb,var(--hue) 16%,transparent),0 2px 6px #1e395355}
 .feed-pin span{position:absolute;left:50%;transform:translateX(-50%);bottom:25px;background:var(--hue);padding:6px 11px;border-radius:8px;color:white;white-space:nowrap;font-weight:700;box-shadow:var(--shadow)}

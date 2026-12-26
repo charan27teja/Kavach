@@ -23,9 +23,13 @@ export const reportInput = z.strictObject({
   // Omit coordinates unless the resident has consented.
   point: point.optional(),
 }).refine(r => !r.depth || r.hazard === "flood", "Depth is only valid for a flood.");
+// Existing manual exercise commands still name a unit and a verified pin. The
+// recommendation workflow additionally binds approval to the reviewed choices.
+const dispatchReview = z.strictObject({ id: z.uuid(), accessConfirmed: z.literal(true) });
+export type DispatchReview = z.infer<typeof dispatchReview>;
 export const command = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("acknowledge") }),
-  z.strictObject({ action: z.literal("dispatch"), unitId: z.string().min(1).max(100), verifiedPoint: point,
+  z.strictObject({ action: z.literal("dispatch"), unitId: z.string().min(1).max(100), verifiedPoint: point, review: dispatchReview.optional(),
     // Further crews for a group that is too big for one. An empty list means that some people will still wait.
     more: z.array(z.string().min(1).max(100)).max(5).optional() }),
   z.strictObject({ action: z.literal("reinforce"), units: z.array(z.string().min(1).max(100)).min(1).max(5) }),
@@ -54,6 +58,12 @@ export interface IncidentEvent {
   accessBlocked: boolean;
 }
 export interface Incident {
+  /** Fictional adapter metadata. The original text is kept in report.details. */
+  simulation?: {
+    channel: "sms" | "telegram" | "phone"; deliveryId: string;
+    sender?: string;
+    call?: { interrupted: boolean; seconds: number };
+  };
   /** Only when more than one crew is needed. The fields below are then the sum of these. See shared/crews.ts. */
   runs?: { unitId: string; seats: number; status: "assigned" | "accepted" | "in_progress" | "done"; rescued: number;
     accessBlocked: boolean; lastPosition: { point: Point; at: string } | null }[];

@@ -80,3 +80,7 @@ The fixed example is historical. A valid fresh gateway batch is tagged live. Inv
 - **Teja #3** owns routes and shared types. The [integrated drill](../README.md#run-the-integrated-reporting-drill) connects Gemini and written reports to v1. The separate legacy voice demo retains its original desk. Medical features remain waitlisted.
 
 Run `npm run test:contracts` for HTTP checks and `npm run check` plus `npm test` for regressions.
+
+## Several crews and the officer review
+
+A recommendation in `GET /api/command` lists in `choices` the crews that can each take the whole group. When no single crew can, `choices` is empty, `team` lists every free crew that may help and `together` names the fewest that have room for everybody. The officer approves them in one decision: the `dispatch` command carries the first crew in `unitId`, the others in `more` and the same `review`. A crew that was rejected for a report cannot return as one of several. Suggestions from Gemini leave out rejected crews, crews on loan and reports whose access is marked as blocked.

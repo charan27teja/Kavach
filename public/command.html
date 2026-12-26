@@ -3,44 +3,50 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#ffffff">
+  <meta name="theme-color" content="#e9f3f1">
   <title>Pehara control room</title>
   <link rel="icon" href="/pehara/icon.svg" type="image/svg+xml">
+  <link rel="preload" href="/pehara/wordmark.svg" as="image">
   <link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/vendor/maplibre/maplibre-gl.css">
   <link rel="stylesheet" href="/city.css">
   <link rel="stylesheet" href="/command.css">
+  <link rel="stylesheet" href="/ride.css">
   <link rel="stylesheet" href="/flood-desk.css">
   <link rel="stylesheet" href="/report-alerts.css">
   <link rel="stylesheet" href="/watch.css">
+  <link rel="stylesheet" href="/pehara.css">
   <script type="module" src="/command.js"></script>
 </head>
 <body data-role="admin" data-mode="monitor" data-schools="off" data-kavach="jal" data-view="loading">
   <div id="loader" role="status" data-kavach="jal"></div>
+  <div id="queueCount" role="status" aria-atomic="true" class="queue-announcement"></div>
   <header id="top">
-    <picture class="brand">
-      <source media="(max-width: 500px)" srcset="/pehara/flag.svg">
-      <img src="/pehara/wordmark.svg" alt="Pehara">
-    </picture>
     <span id="workspace">Control room</span>
     <span id="link" role="status" hidden></span>
+    <span id="syncStatus" role="status" hidden></span>
     <div class="end">
-      <button type="button" id="liveButton" aria-pressed="false"></button>
-      <div id="queueCount" role="status" title="People waiting in the open reports of this hazard. Practice only."></div>
+      <a id="support" class="plain" href="/support">Support desks</a>
+      <details id="teamLinks" hidden>
+        <summary class="soft">Desks</summary>
+        <nav aria-label="Other desks">
+          <a id="dutyDesk" href="/coordination.html" target="_blank" rel="noopener">Duty &amp; dispatch</a>
+          <a id="supportDesk" href="/coordination" target="_blank" rel="noopener">Regional support</a>
+          <a id="reportDesk" target="_blank" rel="noopener" hidden>Resident report</a>
+        </nav>
+      </details>
       <button type="button" id="citiesButton" class="soft" aria-label="All cities"></button>
     </div>
   </header>
   <section id="directory" aria-label="Choose your city"></section>
   <div id="stage">
-  <button type="button" id="handle" aria-controls="drawer" aria-expanded="false"></button>
-  <aside id="drawer"><nav id="nav" aria-label="Control room"></nav><div id="others" aria-label="Other open desks"></div></aside>
+  <aside id="drawer"><nav id="nav" aria-label="Control room"></nav></aside>
   <main id="desk">
     <section id="panel" aria-label="Rescue desk"></section>
     <div id="atlas">
       <div id="map" aria-label="Map"></div>
       <details id="region"></details>
       <details id="layers"></details>
-      <div id="brief" aria-label="Totals"></div>
       <div id="legend"></div>
       <div id="mapTools" role="group" aria-label="Map controls"></div>
       <div id="picking" role="status" hidden></div>
@@ -52,7 +58,9 @@
       </details>
     </div>
   </main>
-  <aside id="watch" aria-label="Hazard monitoring"></aside>
+  <aside id="watch" aria-label="Hazard monitoring">
+    <button type="button" id="liveButton"></button>
+  </aside>
   </div>
   <dialog id="modal" aria-labelledby="ask"></dialog>
   <div id="toast" role="status" hidden></div>

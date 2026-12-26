@@ -12,12 +12,16 @@ Microsoft      a second detection from other pictures, used as a witness and for
 5. A hand-drawn outline and a satellite roof of like size that only half meet are one building. It is drawn once.
 6. Every satellite roof without a hand-drawn counterpart joins, if a second source or its confidence supports it.
 
-7. The hand-checked corrections in fixes/*.json come last. Each has a place, an action and a reason.
+7. The hand-checked corrections in fixes/*.json come last, file by file. Each has a place, an action and a reason.
+   clear    drops everything whose middle lies in a ring, such as the sheds of a building site
+   outline  adds an outline or replaces those it covers, with name, floors and a checked height where given
+   height   sets a height    drop  removes the outline at the place
 
-Writes tmp/m-{x}-{y}, vector tiles with the fields of the Overture ones in tmp/b-{x}-{y}.
+Writes tmp/m-{x}-{y}, vector tiles with the fields of the Overture ones in tmp/b-{x}-{y}. KAVACH_MERGED names another
+folder for a trial.
 """
 
-import collections, functools, gzip, json, math, pathlib, pickle, sys
+import collections, functools, gzip, json, math, os, pathlib, pickle, sys
 import numpy as np
 import shapely
 from shapely import STRtree
@@ -391,12 +395,19 @@ def correct(out, x, y, count):
             continue
         at = shapely.Point(u, v)
         hit = [n for n, (_, g, _) in enumerate(out) if g.distance(at) == 0]
-        if f["do"] == "outline":
-            new = shapely.make_valid(shapely.Polygon([(u + e / k, v + s / k) for e, s in f["ring"]]))
+        ring = f.get("ring") and shapely.make_valid(shapely.Polygon([(u + e / k, v + s / k) for e, s in f["ring"]]))
+        if f["do"] == "clear":
+            out = [q for q in out if not ring.contains(q[1].centroid)]
+        elif f["do"] == "outline":
+            new = ring
             old = [n for n, (_, g, _) in enumerate(out) if g.intersects(new) and g.intersection(new).area > 0.5 * g.area]
-            tags = dict(out[max(old, key=lambda n: out[n][1].area)][0]) if old else {"id": f"fix-{name}"}
+            tags = dict(out[max(old, key=lambda n: out[n][1].area)][0]) if old else {"id": f.get("id") or f"fix-{name}"}
+            tags.update({key: f[field] for key, field in (("@name", "name"), ("num_floors", "floors")) if f.get(field)})
             if f.get("height"):
                 tags["height"] = float(f["height"])
+            if f.get("checked"):
+                # The code of massing.py for the height's source. It also wins over a neighbour that overlaps.
+                tags.update({"@checked": f["checked"], "@sure": 1})
             out = [q for n, q in enumerate(out) if n not in old] + [(tags, new, "OpenStreetMap")]
         elif not hit:
             count["corrections that found nothing"] += 1
@@ -446,7 +457,7 @@ def write(pair):
                 setattr(item, "string_value" if isinstance(v, str) else "double_value" if isinstance(v, float) else "uint_value", v)
             f.tags.extend([keys[key], values[type(v), v]])
         count[source] += 1
-    pathlib.Path(f"tmp/m-{x}-{y}").write_bytes(gzip.compress(t.SerializeToString(), 5, mtime=0))
+    pathlib.Path(os.environ.get("KAVACH_MERGED", "tmp"), f"m-{x}-{y}").write_bytes(gzip.compress(t.SerializeToString(), 5, mtime=0))
     return count
 
 

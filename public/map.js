@@ -2,6 +2,7 @@ import { h, icon, model, s } from "./dom.js";
 import { vessel } from "./vessel.js";
 import { shade } from "./flood-map.js";
 import { dangerLayer } from "./danger-map.js";
+import { sheet } from "./water-level.js";
 import { urgency, categories } from "./emergency-data.js";
 import { buildings } from "./buildings.js";
 
@@ -47,8 +48,8 @@ function onlineLayers() {
   return [
     { id: "world-park", type: "fill", ...from, "source-layer": "park", paint: { "fill-color": "#d3e8d8" } },
     { id: "world-green", type: "fill", ...from, "source-layer": "landcover", filter: ["match", ["get", "class"], ["grass", "wood"], true, false], paint: { "fill-color": "#d3e8d8", "fill-opacity": 0.75 } },
-    { id: "world-water", type: "fill", ...from, "source-layer": "water", paint: { "fill-color": "#93cdf5" } },
     { id: "world-river", type: "line", ...from, "source-layer": "waterway", paint: { "line-color": "#68b7ed", "line-width": ["interpolate", ["exponential", 1.6], ["zoom"], 10, ["match", ["get", "class"], "river", 2, 0.4], 14, ["match", ["get", "class"], "river", 13, 2.5], 18, ["match", ["get", "class"], "river", 60, 10]] } },
+    { id: "world-water", type: "fill", ...from, "source-layer": "water", paint: { "fill-color": "#93cdf5" } },
     { id: "world-building", type: "fill", ...from, "source-layer": "building", minzoom: 15, paint: { "fill-color": "#d5dee7", "fill-opacity": ["interpolate", ["linear"], ["zoom"], 15, 0, 15.8, 1] } },
     line("path", ["path", "track"], "#ffffff", 0.9, 15),
     line("minor", minor, "#ffffff", 2.6, 12.5),
@@ -74,7 +75,7 @@ const onlineText = () => [
 ];
 
 export async function createMap(box, on) {
-  let map, GL, depth, detailPoint,
+  let map, GL, depth, cartography, detailPoint,
     cells = [],
     heatMode = "off",
     least = 24,
@@ -163,8 +164,7 @@ export async function createMap(box, on) {
     }
     return points.slice(best);
   }
-  let living;
-  let musi;
+  let living, rising, musi;
   function redraw() {
     musi?.redraw();
     if (arcs.length) trace();
@@ -220,6 +220,7 @@ export async function createMap(box, on) {
     await new Promise((resolve) => map.once("load", resolve));
     map.on("click", (e) => pick(e.lngLat));
     map.on("move", redraw);
+    if (on.position) map.on("move", on.position);
     map.on("zoom", sizes);
     // Boats are drawn at fixed headings, so they turn with the map.
     map.on("rotate", () => {
@@ -238,11 +239,13 @@ export async function createMap(box, on) {
       ["direction", "plan", "#1056b9", 3, [2, 2]],
     ])
       map.addLayer({ id, type: "line", source: "legs", filter: ["==", ["get", "kind"], filter], layout: { "line-cap": dash ? "butt" : "round", "line-join": "round" }, paint: { "line-color": color, "line-width": width, ...(dash ? { "line-dasharray": dash } : {}) } });
+    cartography = on.networkStyle?.(map);
     depth = buildings(map, GL, box, heat, reduced, () => {
       const firstMatch = matching && [...matching].find((id) => marks.has("case:" + id));
       const target = matching ? marks.get("case:" + firstMatch)?.at : detailPoint;
       return target && xy(target);
-    });
+    }, cartography, on.mapIcon);
+    if (on.plan) depth.setView("plan");
     if (!on.localOnly) void goOnline();
   } catch (error) {
     console.warn("Using the simple map:", error.message);
@@ -252,8 +255,11 @@ export async function createMap(box, on) {
       redraw();
       moved();
       sizes();
+      on.position?.();
     });
     GL = null;
+    cartography = null;
+    depth = null;
   }
   box.append(heat);
   if (on.riverView) musi = on.riverView(map, GL, box, depth, reduced);
@@ -272,6 +278,7 @@ export async function createMap(box, on) {
       for (const l of onlineLayers()) map.addLayer(l, "grounds");
       depth.online();
       for (const l of onlineText()) map.addLayer(l);
+      stack();
       // Where an online tile is missing, the bundled streets underneath still show.
       map.on("error", (e) => {
         if (e.sourceId !== "world") console.error(e.error?.message);
@@ -293,6 +300,7 @@ export async function createMap(box, on) {
   }
   function focus(p, zoom = 16.9) {
     if (!p) return;
+    release();
     collapse();
     map.easeTo({ center: xy(p), zoom, pitch: depth?.pitch(zoom), duration: reduced.matches ? 0 : 900 });
     if (!GL) moved();
@@ -383,9 +391,18 @@ export async function createMap(box, on) {
     m.glide = { path, lengths, total, start: performance.now() };
     if (!frame) frame = requestAnimationFrame(sail);
   }
+  // Without motion the map still tells the truth: it moves in steps, once a second.
+  const later = (run) => (reduced.matches ? setTimeout(() => run(performance.now()), 1000) : requestAnimationFrame(run));
   function sail(now) {
     frame = 0;
     for (const m of marks.values()) {
+      if (m.live) {
+        const q = m.live(now);
+        if (metres(m.at, q) > 0.05) { m.at = q; m.move(q); }
+        if (m.turned) face(m, q.heading);
+        frame ||= later(sail);
+        continue;
+      }
       const g = m.glide;
       if (!g) continue;
       const t = Math.min(1, (now - g.start) / (POLL + 250)),
@@ -401,7 +418,90 @@ export async function createMap(box, on) {
       if (t >= 1) m.glide = null;
       else if (!frame) frame = requestAnimationFrame(sail);
     }
+    if (chase) steer(now);
     if (arcs.length) trace();
+  }
+
+  // ---------- Vehicles in 3D, and riding along with one ----------
+  let fleet = null, riding = [], chase = null;
+  /** Shows the vehicles as models on the street. Until they are ready, and where they cannot be drawn, the markers keep their pictures. */
+  function convoy(list) {
+    riding = list;
+    if (!GL) return;
+    if (fleet) return fleet.show(list);
+    if (fleet === false || !list.length) return;
+    fleet = false; // asked once
+    import("./fleet-layer.js").then(({ fleetLayer }) => {
+      let works = true;
+      const f = fleetLayer(map, reduced, () => { works = false; });
+      map.addLayer(f.route);
+      if (!works) return map.removeLayer(f.route.id);
+      map.addLayer(f.cars);
+      fleet = f;
+      stack();
+      box.dataset.fleet = "3d";
+      f.show(riding);
+      f.choose(chase?.key ?? "");
+    }).catch((error) => console.warn("Vehicles are shown as pictures.", error.message));
+  }
+  /** Routes lie under the street names, vehicles stand on top of everything. */
+  function stack() {
+    if (!fleet) return;
+    map.moveLayer("fleet-routes", map.getStyle().layers.find((l) => l.type === "symbol")?.id);
+    map.moveLayer("fleet");
+  }
+  const swing = (a, b) => ((b - a + 540) % 360) - 180;
+  const view = () => ({ center: map.getCenter(), zoom: map.getZoom(), pitch: map.getPitch(), turn: map.getBearing(), top: map.getPadding().top });
+  /** Rides behind a vehicle. `loose` hears when somebody moves the map by hand, so the page can offer the way back.
+   *  `low` tells how many pixels at the bottom are covered, so the vehicle always stays above a card. */
+  function follow(key, { loose, low = () => 0, zoom = 18.05 } = {}) {
+    if (!GL || !key) {
+      if (!chase) return;
+      chase = null;
+      map.scrollZoom.enable();
+      map.setPadding(pads);
+      depth.hold(false);
+      return fleet && fleet.choose("");
+    }
+    chase = { key, loose, low, zoom: chase?.zoom ?? zoom, from: view(), start: performance.now(), last: 0, free: false };
+    map.stop();
+    map.scrollZoom.disable();
+    depth.hold(true);
+    if (fleet) fleet.choose(key);
+    frame ||= later(sail);
+  }
+  function release() {
+    if (!chase || chase.free) return;
+    chase.free = true;
+    map.scrollZoom.enable();
+    chase.loose?.();
+  }
+  function steer(now) {
+    frame ||= later(sail);
+    const at = marks.get(chase.key)?.live?.(now);
+    if (!at || chase.free) return;
+    const dt = chase.last ? Math.min(0.12, (now - chase.last) / 1000) : 0, from = chase.from, tall = box.clientHeight;
+    chase.last = now;
+    chase.turn = chase.turn === undefined ? at.heading : chase.turn + swing(chase.turn, at.heading) * (1 - Math.exp(-dt * 2.4));
+    if (now - (chase.asked ?? 0) > 350) { // the detailed streets of Hyderabad are fetched ahead of the vehicle
+      chase.asked = now;
+      const reach = 130, a = (at.heading * Math.PI) / 180;
+      box.dispatchEvent(new CustomEvent("ride", { detail: { lng: at.lng + (Math.sin(a) * reach) / MX, lat: at.lat + (Math.cos(a) * reach) / MY } }));
+    }
+    const room = Math.max(0, Math.min(tall * 0.34, tall - 2 * chase.low() - 190)); // the vehicle sits low, so the road ahead has the room
+    chase.top = chase.top === undefined ? room : chase.top + (room - chase.top) * (1 - Math.exp(-dt * 5));
+    const t = reduced.matches ? 1 : Math.min(1, (now - chase.start) / 1700), u = t * t * (3 - 2 * t), mix = (a, b) => a + (b - a) * u;
+    map.jumpTo({ center: [mix(from.center.lng, at.lng), mix(from.center.lat, at.lat)], zoom: mix(from.zoom, chase.zoom), pitch: mix(from.pitch, 50), bearing: from.turn + swing(from.turn, chase.turn) * u,
+      padding: { ...pads, top: mix(from.top ?? 0, chase.top), bottom: 0 } });
+  }
+  if (GL) {
+    for (const gesture of ["dragstart", "rotatestart", "pitchstart"]) map.on(gesture, (e) => e.originalEvent && release());
+    box.addEventListener("wheel", (e) => {
+      if (!chase || chase.free) return;
+      e.preventDefault();
+      e.stopPropagation();
+      chase.zoom = Math.max(14.8, Math.min(19, chase.zoom - e.deltaY * 0.0022));
+    }, { capture: true, passive: false });
   }
 
   function sweep() {
@@ -420,9 +520,11 @@ export async function createMap(box, on) {
     detailPoint = (list.find((p) => p.chosen) ?? list.find((p) => p.fit))?.point;
     for (const p of list) {
       const was = marks.get(p.key);
-      const m = mark(p.key, p.signature, p.glide ? was?.at ?? p.point : p.point, p.build, p.cls, true);
+      const m = mark(p.key, p.signature, p.live ? p.live() : p.glide ? was?.at ?? p.point : p.point, p.build, p.cls, true);
       m.el.style.zIndex = Math.round((90 - p.point.lat) * 10000); // what is nearer to the viewer stands in front
       if (was && was !== m) Object.assign(m, { at: was.at, angle: was.angle, glide: was.glide });
+      m.live = p.live;
+      if (p.live) { m.glide = null; m.turned = p.turned; if (!frame) frame = later(sail); continue; }
       if (!p.glide) continue;
       m.turned = p.turned;
       if (was && was !== m && was.turn !== undefined) p.turned?.(m.el, (m.turn = was.turn));
@@ -433,16 +535,6 @@ export async function createMap(box, on) {
     if (GL) arch(legs);
     else map.routes(legs);
   }
-  /** Every street line the map has loaded, for finding a way along them. */
-  function streets() {
-    const parts = sources.flatMap((g) => g.features).filter((f) => ["minor", "medium", "major"].includes(f.properties.kind)).flatMap((f) => f.geometry.coordinates);
-    if (!GL || !map.getSource("world")) return parts;
-    const road = new Set(["primary", "secondary", "tertiary", "trunk", "minor", "service", "residential"]);
-    for (const f of map.querySourceFeatures("world", { sourceLayer: "transportation" }))
-      if (road.has(f.properties.class)) parts.push(...(f.geometry.type === "LineString" ? [f.geometry.coordinates] : f.geometry.coordinates));
-    return parts;
-  }
-
   function update(data, point, selected, info) {
     seen = new Set();
     items = [];
@@ -517,9 +609,17 @@ export async function createMap(box, on) {
   }
   return {
     musi,
+    hasDepth: !!GL,
+    viewMode: () => depth?.mode() ?? "plan",
+    networkPin: (point) => cartography?.pin?.(point),
+    setView: (mode, point) => depth?.setView(mode, point && xy(point)) ?? false,
+    zoomLevel: () => map.getZoom(),
     update,
     pins,
-    streets,
+    convoy,
+    follow,
+    /** Whether the camera is riding along right now. */
+    riding: () => !!chase && !chase.free,
     pad(next) {
       pads = { ...pads, ...next };
       if (GL) map.setPadding(pads);
@@ -539,6 +639,7 @@ export async function createMap(box, on) {
     river: () => focus(river, Math.min(14, Math.max(12.8, Math.log2((box.clientWidth * 360) / (512 * 0.047))))),
     zoom: (d) => {
       collapse();
+      if (chase && !chase.free) return void (chase.zoom = Math.max(14.8, Math.min(18.8, chase.zoom + d / 2)));
       const zoom = map.getZoom() + d;
       map.easeTo({ zoom, pitch: depth?.pitch(zoom), duration: reduced.matches ? 0 : 200 });
     },
@@ -556,6 +657,12 @@ export async function createMap(box, on) {
       cells = next;
       heatMode = value;
       redraw();
+    },
+    /** Lets the Musi stand some metres above its usual level. Only Hyderabad has the ground for it. */
+    water(level) {
+      if (!GL) return;
+      if (!rising && level) rising = sheet(map);
+      rising?.(level);
     },
     /** The Kavach room's moving heat. False when this browser cannot draw it. */
     danger(next, kind, quakes) {

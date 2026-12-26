@@ -2,7 +2,8 @@
 // dome, two lesser towers, and domed kiosks on every corner. Plan measured from Open Buildings 2.5D heights.
 import { Model, PI, arch, cos, dark, dome, mat, sin } from "./kit.mjs";
 import { rosette } from "./deccan.mjs";
-const wall = mat(0xeed0ae, "plaster", 0.34), trim = mat(0xfbf4e8, "plaster", 0.3), inner = mat(0xdcbd9b, "plaster", 0.35), shell = mat(0xc9b59a, "stucco", 0.55), base = mat(0xd3bb9c, "stucco", 0.45), pane = mat(0x5d5a55, "smooth", 0, 0.35), roof = mat(0xcfc6b5, "concrete", 0.55), shade = mat(0xab9781, "concrete", 0.55), frame = mat(0x9c8f7d, "smooth", 0, 0.6);
+import { bark, leafDark, leafMid, rosette as fronds, tree } from "./snist-kit.mjs";
+const wall = mat(0xdcc6a6, "plaster", 0.46), trim = mat(0xebe2d2, "plaster", 0.42), inner = mat(0xdcbd9b, "plaster", 0.35), shell = mat(0xc9b59a, "stucco", 0.55), base = mat(0xd3bb9c, "stucco", 0.45), pane = mat(0x5d5a55, "smooth", 0, 0.35), roof = mat(0xcfc6b5, "concrete", 0.55), shade = mat(0xab9781, "concrete", 0.55), frame = mat(0x9c8f7d, "smooth", 0, 0.6);
 const m = new Model("ogh"), H = 16.2, LOW = 13.4, side = (fn) => [-1, 1].forEach(fn);
 
 /** Rounded battlements with a white inset, broken by small domed pinnacles where bays meet. */
@@ -46,7 +47,7 @@ function drum(r, h, y, { win = 0.42, lattice = true, plinth = 0.3 } = {}) {
   m.ring(8, () => m.box(f * 0.17, h, f * 0.1, 0, y, r * 0.985, trim), PI / 8);
   m.turn([[r * 0.98, -0.5], [r * 1.22, -0.14], [r * 1.24, 0], [r * 1.0, 0.22]], shade, { seg: 8, y: y + h, crisp: true });
 }
-const kiosk = (x, y, z, r, h) => m.at(x, y, z, 0, () => { drum(r * 1.06, h, 0); m.cyl(r * 1.05, r * 1.05, 0.5, 0, h + 0.2, 0, wall, 8); m.at(0, h + 0.68, 0, 0, () => cupola(r, 0.1, 24)); });
+const kiosk = (x, y, z, r, h) => m.at(x, y, z, 0, () => { drum(r * 1.06, h, 0); m.cyl(r * 1.05, r * 1.05, 0.5, 0, h + 0.2, 0, wall, 8); m.at(0, h + 0.68, 0, 0, () => cupola(r, 0.1, 24, { tip: 0.7 })); });
 
 /** One bay of the main fronts, `w` wide: basement windows below, two floors gathered under a tall arch above. */
 function bay(w, kind, x, top) {
@@ -113,7 +114,7 @@ front(53.7, B, PI, [S(4.6), ...Array(10).fill(W(7.87))], { tops: false }); front
 const range = (x0, z0, x1, z1, faces) => { block(x0, z0, x1, z1, LOW); const n = (l) => Array(Math.max(1, Math.round(l / 6.5))).fill(0).map((_, i, a) => W(l / a.length)); for (const f of faces) f === "n" ? front((x0 + x1) / 2, z0, PI, n(x1 - x0), { top: LOW }) : f === "s" ? front((x0 + x1) / 2, z1, 0, n(x1 - x0), { top: LOW }) : f === "w" ? front(x0, (z0 + z1) / 2, -PI / 2, n(z1 - z0), { top: LOW }) : front(x1, (z0 + z1) / 2, PI / 2, n(z1 - z0), { top: LOW }); };
 range(-12, -40, 12, B, ["n", "w", "e"]); range(-55.5, -36, -48.5, B, ["w", "e"]); range(-55.5, -52, -10.5, -36, ["n", "s", "w", "e"]); range(11, -53, 52.5, -35, ["n", "s", "e", "w"]); range(58.5, -51, 80.5, -35, ["n", "s", "w", "e"]);
 m.box(7, 8.5, 9, 55.5, 0, -43, wall).box(7.2, 0.3, 9.4, 55.5, 8.5, -43, roof);
-for (const [x, z] of [[-35, -49.4], [-27, -49.4], [61.2, -48.4], [61.2, -37.6]]) kiosk(x, LOW + 0.1, z, 1.55, 2.4);
+for (const [x, z] of [[-50.4, -49.4], [-53, -38.4], [61.2, -48.4], [61.2, -37.6]]) kiosk(x, LOW + 0.1, z, 1.55, 2.4);
 m.box(9, 3.1, 7, -4, LOW, -30, wall).box(9.6, 0.25, 7.6, -4, LOW + 3.1, -30, roof).box(5, 2.8, 5, 7, LOW, -21, wall).box(5.5, 0.25, 5.5, 7, LOW + 2.8, -21, roof);
 
 /** Upper storey of a tower block: 1–3–1 arched lights a side, eave, battlements and paired pinnacles. */
@@ -127,14 +128,17 @@ function upper(w, d, h, y, groups) {
   for (const a of [-1, 1]) for (const b of [-1, 1]) { pinnacle((a * w) / 2 - a * 0.5, y + h + 0.1, (b * d) / 2 - b * 0.5, 1.2); pinnacle(a * w * 0.27, y + h + 0.1, (b * d) / 2 - b * 0.4, 0.95); pinnacle((a * w) / 2 - a * 0.4, y + h + 0.1, b * d * 0.27, 0.95); }
 }
 side((s) => m.at(s * P, 0, 0, 0, () => {
-  upper(13.4, 13.4, 5.9, H, (l) => [[0, 2.5, 3.9], [-l * 0.385, 1.15, 3.1], [l * 0.385, 1.15, 3.1]]);
-  drum(2.95, 4.6, H + 6.1, { win: 0.4 }); m.cyl(2.95, 2.95, 0.7, 0, H + 10.9, 0, wall, 8);
-  m.at(0, H + 11.6, 0, 0, () => cupola(2.45, 0.1, 32, { rise: 1.34, neck: 1, tip: 0.95 }));
+  // Measured on the drone picture (tmp/ref/ogh/aer2.jpg, fitted camera): 9.7 m square and 6.4 m high, dome tip near 37 m.
+  upper(9.7, 9.7, 6.4, H, (l) => [[0, 2.1, 3.9], [-l * 0.36, 0.95, 3], [l * 0.36, 0.95, 3]]);
+  drum(3.0, 5.0, H + 6.6, { win: 0.4 }); m.cyl(3.0, 3.0, 0.7, 0, H + 11.8, 0, wall, 8);
+  m.at(0, H + 12.5, 0, 0, () => cupola(2.6, 0.1, 32, { rise: 1.34, neck: 0.95, tip: 0.8 }));
 }));
 m.at(0, 0, -0.5, 0, () => {
   upper(27, 19, 5.5, H, (l) => (l > 20 ? [[0, 1.6, 3.3], [-2.5, 1.35, 2.9], [2.5, 1.35, 2.9], [-9.4, 1.4, 2.9], [9.4, 1.4, 2.9]] : [[0, 1.6, 3.3], [-2.4, 1.35, 2.9], [2.4, 1.35, 2.9], [-7, 1.4, 2.9], [7, 1.4, 2.9]]));
-  for (const a of [-1, 1]) for (const b of [-1, 1]) kiosk(a * 10.6, H + 5.6, b * 6.7, 1.95, 3.4);
+  for (const a of [-1, 1]) for (const b of [-1, 1]) kiosk(a * 10.6, H + 5.6, b * 6.7, 1.95, 4.1);
 });
+// Stair hall against the back of the middle block, half of it under blue sheet, and the lean-to beside it.
+m.box(13, 6.6, 7.4, -7.2, LOW, -13.6, wall).box(13.4, 0.2, 7.8, -7.2, LOW + 6.6, -13.6, roof).box(6.6, 0.16, 6.4, -10.4, LOW + 6.85, -13.8, mat(0x7f9db4, "smooth", 0.3, 0.45, 0.2));
 // Central tower: square shaft with a great arched light on each side, balcony, octagon and dome.
 const T = H + 5.5, C = T + 7.4;
 m.box(9.9, 7.4, 9.9, 0, T, 0, wall);
@@ -149,4 +153,7 @@ for (const a of [-1, 1]) for (const b of [-1, 1]) m.at(a * 4.7, C, b * 4.7, 0, (
 drum(4.65, 5.0, C + 0.1, { win: 0.32, lattice: false, plinth: 0.34 });
 m.cyl(4.62, 4.62, 1.1, 0, C + 5.25, 0, wall, 8).turn([[4.6, 0], [4.85, 0.1], [4.85, 0.24], [4.5, 0.3]], shade, { seg: 8, y: C + 6.3, crisp: true }); m.ring(8, () => m.ball(0.34, 0, C + 6.9, 4.62, shell, 1.3, 8), PI / 8);
 m.at(0, C + 6.55, 0, 0, () => cupola(4.45, 0.2, 44, { rise: 1.2, neck: 0.68, tip: 0.72 }));
+// Trees of the closed western court, seen over the roofs on the drone picture.
+for (const [x, z, h, q] of [[-41, -17, 15, 4.4], [-35, -26, 17, 4.6], [-44, -28, 14, 4], [-29, -29, 17.5, 4.2], [-19, -20, 14, 3.8], [-30, -16, 13, 3.6]]) tree(m, x, z, h, q, x * -1);
+for (const [x, z, h] of [[-24, -24.5, 19], [-20, -30.5, 18]]) { m.rod([x, 0, z], [x + 0.4, h - 1, z], 0.2, bark, 6, 0.13); fronds(m, x + 0.4, z, 3.2, 1.6, leafMid, 18, h - 1.6); fronds(m, x + 0.4, z, 2.4, 2.4, leafDark, 10, h - 1.4); }
 await m.finish({ edge: 8.5, reach: 7, rays: 24 });

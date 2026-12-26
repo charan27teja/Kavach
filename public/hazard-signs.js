@@ -3,7 +3,7 @@ import { s } from "./dom.js";
 /** One name, colour and sign for each hazard, the same on the cards, the map and the reports. */
 export const signs = {
   jal: { name: "Flood", hue: "#0872cd", path: "M2 8q2.5-3 5 0t5 0t5 0t5 0M2 13q2.5-3 5 0t5 0t5 0t5 0M2 18q2.5-3 5 0t5 0t5 0t5 0" },
-  bhu: { name: "Earthquake", hue: "#8554ca", path: "M1 12h5l2-6 3 14 3-17 3 12 2-3h4" },
+  bhu: { name: "Earthquake", hue: "#70569b", path: "M2 11 12 3l10 8M5 10v10h4m10-10v10h-5M13 9l-3 5h4l-3 7" },
   cyclone: { name: "Cyclone", hue: "#078579", path: "M20 4C7 2 3 12 8 16c5 4 12-1 9-6S6 7 6 13s6 9 14 6M12 12h.1" },
   landslide: { name: "Landslide", hue: "#b86920", path: "M2 20 10 4l5 10 3-5 5 11ZM7 10l3 2 2-3" },
   other: { name: "Other", hue: "#5a6b7a", path: "M12 3a9 9 0 1 0 .1 0M12 8v5M12 16.500h.1" },

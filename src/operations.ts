@@ -5,6 +5,10 @@ import type { AlertFeed, Escalation } from "./shared/alerts.ts";
 import { exerciseApi } from "./exercise-api.ts";
 import { commandApi, type Advise } from "./command-api.ts";
 import { residentApi } from "./resident-api.ts";
+import { practiceIntake } from "./practice-intake.ts";
+import { coordination } from "./coordination.ts";
+import { directory as practiceCities } from "./shared/desk-store.ts";
+import { reportQueue, type PracticeReaders } from "./report-queue.ts";
 import { commandDatabase, decisionActor, SqliteIncidents } from "./shared/sqlite-incidents.ts";
 import { region } from "./shared/contracts.ts";
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from "node:crypto";
@@ -159,7 +163,7 @@ function check(ok: unknown, message: string, status = 409): asserts ok {
 }
 
 // Single server, serialized synchronous mutations. Persist before making any write visible.
-export function operations(options: { file: string; exercise?: boolean; commandFile?: string; environment?: (region: string) => object | null; advice?: Advise; alerts?: AlertFeed; escalation?: Escalation; adminKey?: string; localSetup?: boolean; ai?: AiGateway | null; reader?: AiGateway | null; exerciseReader?: AiGateway | null; voice?: { key: string; get?: typeof fetch } | null; random?: () => number; showcase?: { phoneOrigin: string | null }; remoteAdmin?: boolean; shared?: Share }) {
+export function operations(options: { file: string; exercise?: boolean; commandFile?: string; practiceClock?: () => number; alertPolicy?: typeof import("./duty-alerts.ts").defaultPolicy; practiceReaders?: PracticeReaders; environment?: (region: string) => object | null; advice?: Advise; alerts?: AlertFeed; escalation?: Escalation; adminKey?: string; localSetup?: boolean; ai?: AiGateway | null; reader?: AiGateway | null; exerciseReader?: AiGateway | null; voice?: { key: string; get?: typeof fetch } | null; random?: () => number; showcase?: { phoneOrigin: string | null }; remoteAdmin?: boolean; shared?: Share }) {
   if (options.commandFile && (!options.exercise || options.shared || options.adminKey || options.remoteAdmin || options.voice || options.ai || options.reader || options.exerciseReader))
     throw Error("Command storage is for isolated exercises only.");
   if (options.exercise && (options.file !== ":memory:" || options.showcase || options.shared))
@@ -217,7 +221,11 @@ export function operations(options: { file: string; exercise?: boolean; commandF
   const app = express();
   app.disable("x-powered-by");
   app.locals.demo = () => demo;
+  let processing: ReturnType<typeof reportQueue> | undefined;
+  let desks: ReturnType<typeof coordination> | undefined;
   app.locals.close = () => {
+    desks?.close();
+    processing?.close();
     demo.stop();
     db.close();
   };
@@ -359,15 +367,69 @@ export function operations(options: { file: string; exercise?: boolean; commandF
   const incidents = options.exercise && !options.commandFile ? new SqliteIncidentStore(db) : null;
   if (options.exercise) {
     const crew = (id: string) => state.units.find(u => u.city === home.id && u.id === id);
-    const store = options.commandFile ? new SqliteIncidents(db,crew) : undefined;
+    // Called inside the same BEGIN IMMEDIATE transaction as a dispatch reservation.
+    const store = options.commandFile ? new SqliteIncidents(db, id =>
+      db.prepare("SELECT 1 FROM practice_loans WHERE unit=?").get(id) ? undefined : crew(id)) : undefined;
     if (store) {
-      app.locals.incidents = store;
+      app.locals.incidents = store; // the support desks and the tagged posts work on the same exercise
       api.use((req,res,next) => {
         if (!/^\/(access|login|logout|desk|units|command|v1)(\/|$)/.test(req.path))
           return res.status(404).json({error:"Unavailable in the command exercise."});
         decisionActor.run(res.locals.staff ? res.locals.token : res.locals.owner, next);
       });
-      api.use("/command", commandApi(store,home.id,()=>state,options.environment,options.advice));
+      processing = reportQueue(store, options.practiceReaders);
+      app.locals.reviewState = processing.summary;
+      const command = commandApi(store,home.id,()=>state,options.environment,options.advice);
+      desks = coordination(store, () => state, home.id, token => (sessions.get(token)?.until ?? 0) > Date.now(), options.alertPolicy, options.practiceClock);
+      app.locals.coordination = desks;
+      const live = desks.live;
+      const authorized = (token: string) => (sessions.get(token)?.until ?? 0) > Date.now();
+      api.use((req,res,next)=>{
+        if (res.locals.staff?.role==="admin" && app.locals.regional) {
+          const bound=desks?.seatFor(res);
+          res.locals.officerRegion=bound?.region;
+          if (bound && (bound.region!==home.id || bound.seat==="state" || bound.seat==="national") &&
+              !/^\/command\/coordination(\/|$)/.test(req.path))
+            return res.status(403).json({error:"Use your selected practice desk."});
+        }
+        next();
+      });
+      command.get("/live", (req,res) => {
+        const token = res.locals.token;
+        live.open(req,res,{role:"command"},()=>authorized(token));
+      });
+      api.post(["/v1/reports","/v1/resident/reports"], (req,res,next) => {
+        if (!app.locals.regional) return next();
+        const officer = res.locals.staff?.role==="admin";
+        if (res.locals.staff && !officer) return res.status(403).json({error:"Use the resident practice entry."});
+        const resident = req.path==="/v1/resident/reports";
+        const report = resident ? req.body?.report : req.body;
+        // The officer's preset loader supplies synthetic channels. The public
+        // text endpoint must not impersonate messaging or recorded submissions.
+        if (!resident && !officer && report?.channel!=="app")
+          return res.status(400).json({error:"Use the simulated intake adapter."});
+        if (!["flood","earthquake","cyclone","landslide"].includes(report?.hazard) || !practiceCities.some(c=>c.id===report?.region))
+          return res.status(400).json({error:"Select a supported practice city and hazard."});
+        next();
+      });
+      api.use(["/v1/incidents","/v1/live"], (req,res,next) => {
+        // An expired crew session must never silently turn into a resident view.
+        if (req.get("authorization") && req.get("authorization")!=="Bearer" && !res.locals.staff)
+          return res.status(401).json({ error:"Reopen the practice session." });
+        next();
+      });
+      api.get("/v1/live", (req,res) => {
+        const staff = res.locals.staff, token = res.locals.token;
+        if (!staff) return live.open(req,res,{role:"resident",owner:res.locals.owner},()=>true);
+        if (staff.role!=="operator" || !staff.unitId || staff.city!==home.id)
+          return res.status(403).json({error:"Use your own desk."});
+        const paired = res.locals.paired;
+        live.open(req,res,{role:"crew",unit:staff.unitId},()=>authorized(token) && (!paired || paired()));
+      });
+      desks.review.mount(command, res => desks?.seatFor(res)?.region);
+      command.use("/coordination", desks.router);
+      command.use("/intake", practiceIntake(store, processing));
+      api.use("/command", command);
       api.use("/v1/resident", residentApi(store,home.id));
     }
     if (options.environment) {
