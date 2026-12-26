@@ -1,0 +1,99 @@
+import { test, type TestContext } from "node:test";
+import assert from "node:assert/strict";
+import { replay } from "../src/forecast.ts";
+// @ts-expect-error Shared browser model.
+import { series } from "../public/live-series.js";
+// @ts-expect-error Shared browser model.
+import { testMeters } from "../public/test-meters.js";
+
+// Just enough of the browser to build the panel. Like a real page, any child that
+// is not a node becomes text, so a stray array or object shows up in the output.
+class Node {
+  tag: string; children: (Node | string)[] = []; events: Record<string, () => unknown> = {};
+  className = ""; dataset: Record<string, string> = {}; disabled = false; value = "";
+  style = { setProperty() {} };
+  classList = { toggle: () => false, contains: () => false, remove() {} };
+  constructor(tag: string) { this.tag = tag; }
+  append(...kids: unknown[]) { this.children.push(...kids.map(k => k instanceof Node ? k : String(k))); }
+  replaceChildren(...kids: unknown[]) { this.children = []; this.append(...kids); }
+  before() {}
+  attrs: Record<string, string> = {};
+  setAttribute(key: string, value: string) { this.attrs[key] = value; }
+  addEventListener(name: string, run: () => unknown) { this.events[name] = run; }
+  querySelector() { return null; }
+  querySelectorAll() { return []; }
+  set textContent(text: string) { this.children = [text]; }
+  get textContent(): string { return this.children.map(c => typeof c === "string" ? c : c.textContent).join(" "); }
+  buttons(): Node[] { return this.children.flatMap(c => typeof c === "string" ? [] : [...(c.tag === "button" ? [c] : []), ...c.buttons()]); }
+}
+
+async function watchFixture(t: TestContext) {
+  const root = new Node("aside");
+  Object.assign(globalThis, { matchMedia: () => ({ matches: false }), requestAnimationFrame: () => 0, document: { activeElement: null, getElementById: () => root,
+    createElement: (tag: string) => new Node(tag), createElementNS: (_: string, tag: string) => new Node(tag) } });
+  t.after(() => { for (const name of ["document", "matchMedia", "requestAnimationFrame"]) Reflect.deleteProperty(globalThis, name); });
+  const { watchPanel } = await import(new URL("../public/watch.js", import.meta.url).href);
+  return { root, watchPanel };
+}
+
+test("the flood slider tracks the latest flow without treating discharge as a test rise", async t => {
+  const { root, watchPanel } = await watchFixture(t);
+  const meters = testMeters(), city = { id: "hyderabad", name: "Hyderabad" };
+  const panel = watchPanel({ meters, setMeter: async (key: string, rise: number) => {
+    meters.set(city.id, key, rise);
+    return true;
+  } });
+  const display = (flow: number, status = "fresh", key = "jal") => {
+    const feeds = series(null);
+    feeds.jal.feed = { status, data: { dischargeM3s: [flow] } };
+    feeds.jal.value = flow + " m³/s";
+    panel.update(city, key, feeds);
+  };
+  display(0.05, "fresh", "all");
+  assert.match(root.textContent, /Live · 0\.05 m³\/s/);
+  display(15);
+  assert.match(root.textContent, /Live · 15 m³\/s/);
+  assert.equal(meters.idle(city.id), true);
+  meters.set(city.id, "jal", 4.1);
+  display(27);
+  assert.equal(meters.get(city.id, "jal").value, 4.1);
+  assert.match(root.textContent, /4\.1 m\s+Test · river rise/);
+  const reset = root.buttons().find(b => b.attrs["aria-label"] === "Reset Flood test");
+  assert.ok(reset);
+  await reset.events.click();
+  assert.equal(meters.idle(city.id), true);
+  assert.match(root.textContent, /Live · 27 m³\/s/);
+  display(0, "cached");
+  assert.match(root.textContent, /Cached · 0 m³\/s/);
+  display(17, "unavailable");
+  assert.match(root.textContent, /Flow unavailable/);
+  assert.doesNotMatch(root.textContent, /Live · 17 m³\/s/);
+});
+
+test("the flood replay lists each area as a working button and marks the peak", async t => {
+  const { root, watchPanel } = await watchFixture(t);
+  const frames = JSON.parse(JSON.stringify(replay())), visited: object[] = [], meters = testMeters();
+  meters.set("hyderabad", "jal", 5);
+  const panel = watchPanel({ meters, request: async () => ({ frames }), locate: (p: object) => visited.push(p),
+    say: (text: string) => assert.fail(text), switchTo: async () => true, reports() {}, setMeter: async () => true });
+  panel.update({ id: "hyderabad", name: "Hyderabad" }, "jal", series(null));
+  const press = async (label: RegExp) => {
+    const button = root.buttons().find(b => label.test(b.textContent));
+    assert.ok(button, "No button " + label);
+    await button.events.click();
+  };
+  assert.match(root.textContent, /5 m\s+Test · river rise/, "the number follows the slider");
+  assert.match(root.textContent, /Real reading now: —/);
+  await press(/Replay September 2025/);
+  assert.doesNotMatch(root.textContent, /\[object|undefined|NaN/);
+  for (const zone of frames[0].zones) {
+    await press(new RegExp(zone.name));
+    assert.deepEqual(visited.at(-1), zone.point);
+  }
+  await press(/^Next$/);
+  await press(/^Next$/);
+  assert.match(root.textContent, /2025-09-27.*10\.5 mm rain · 164\.96 m³\/s/);
+  await press(/Simulate \+850/);
+  assert.match(root.textContent, /evacuate/);
+  assert.doesNotMatch(root.textContent, /\[object|undefined|NaN/);
+});

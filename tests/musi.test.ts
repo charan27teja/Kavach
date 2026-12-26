@@ -3,13 +3,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 // @ts-expect-error Browser rendering helpers.
 import { localProjection, readGrid, riverReading } from "../public/musi-grid.js";
+// @ts-expect-error Shared exercise meter.
+import { testMeters } from "../public/test-meters.js";
 
 const bytes = readFileSync(new URL("../public/geo/musi.bin",import.meta.url));
 const grid = readGrid(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));
 
 test("live flow, delayed data and manual rise cannot be confused", () => {
   const data = {dischargeM3s:[9000], flow:[0,0,0,0,0,0,2]};
-  assert.deepEqual(riverReading(0,{status:"fresh",data}), {flow:9000,rise:0,trend:1,cached:false});
+  assert.deepEqual(riverReading(0,{status:"fresh",data}), {flow:9000,rise:0,spill:0,trend:1,cached:false});
   assert.equal(riverReading(0,{status:"cached",data}).cached,true);
   assert.equal(riverReading(0,{status:"unavailable",data}).flow,null);
   assert.equal(riverReading(4.3,undefined).rise,4.3);
@@ -17,10 +19,33 @@ test("live flow, delayed data and manual rise cannot be confused", () => {
   assert.equal(riverReading(12,undefined).rise,8);
 });
 
-test("Musi preview has increasing wet land on both sides of the exercise threshold", () => {
-  assert.equal(grid.area(0),0);
-  assert.ok(grid.area(1)>0 && grid.area(1)<grid.area(3.9));
-  assert.ok(grid.area(3.9)<grid.area(4) && grid.area(4)<grid.area(8));
+test("Musi rises within its banks until the flood meter activates and recedes below the limit", () => {
+  const meters = testMeters();
+  for (const rise of [0, 0.1, 1, 3, 3.9, 3.999, 4, 4.1, 5.2, 8, 4, 3.9, 0]) {
+    const { active } = meters.set("hyderabad", "jal", rise);
+    const reading = riverReading(rise);
+    assert.equal(reading.rise, rise);
+    assert.equal(reading.spill > 0, active);
+    assert.equal(grid.area(rise) > 0, active, "land at +" + rise + " m");
+  }
+  assert.equal(grid.area(3.9),0);
+});
+
+test("overflow starts at the lowest banks, then grows through the remaining slider range", () => {
+  assert.equal(riverReading(4).spill, 0.1);
+  assert.ok(grid.area(4) > 0 && grid.area(4) < 0.01);
+  assert.ok(grid.area(4.1) < 0.05 && grid.area(4.2) < 0.1);
+  for (let i=40; i<=80; i++) {
+    const rise = i/10, previous = (i-1)/10;
+    const step = riverReading(rise).spill - riverReading(previous).spill;
+    assert.ok(step > 0 && step <= 0.201, "small spill step at +" + rise + " m");
+    assert.ok(grid.area(rise) > grid.area(previous), "growing footprint at +" + rise + " m");
+  }
+  assert.equal(riverReading(8).spill, 8);
+  assert.ok(grid.area(8) > 4.5);
+});
+
+test("Musi grid produces valid geometry at the expected location", () => {
   assert.ok(grid.indices.length>0 && grid.indices.length%3===0);
   assert.ok(grid.indices.every((i:number)=>i<grid.vertices.length/5));
   assert.ok(grid.vertices.every(Number.isFinite));

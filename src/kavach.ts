@@ -9,6 +9,7 @@ import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { operations } from "./operations.ts";
+import { seismograph } from "./seismograph.ts";
 import { region, reportInput } from "./shared/contracts.ts";
 // The page and the server make the same practice scene from the same file, so it is never sent between them.
 // @ts-expect-error Browser code has no type file.
@@ -24,9 +25,11 @@ const file = (name: string) => JSON.parse(readFileSync(new URL("../public/kavach
 const places = file("places.json"), written = file("practice.json").cities;
 
 const ask = z.strictObject({ crew: z.string().max(100).optional() });
-const fill = z.strictObject({ city: region.refine((id) => cityOf(id), "There is no desk for this city."), kavach: z.enum(["cyclone", "landslide", ...shields]), next: z.boolean().optional() });
+const test = z.strictObject({ city: region.refine((id) => cityOf(id), "There is no desk for this city."), kavach: z.enum(["cyclone", "landslide", ...shields]) });
+const since = z.number().optional(); // when the window started this test
+const fill = test.extend({ since, next: z.boolean().optional(), only: z.literal("crews").optional() });
 
-export function kavach(options: { file: string; key: string; environment?: ReturnType<typeof environmentMonitor>; storms?: ReturnType<typeof cycloneMonitor> }) {
+export function kavach(options: { file: string; key: string; environment?: ReturnType<typeof environmentMonitor>; storms?: ReturnType<typeof cycloneMonitor>; ground?: ReturnType<typeof seismograph> }) {
   mkdirSync(dirname(options.file), { recursive: true });
   if (!existsSync(options.key)) writeFileSync(options.key, randomBytes(32).toString("hex"), { mode: 0o600 });
   const key = readFileSync(options.key, "utf8").trim();
@@ -77,25 +80,57 @@ export function kavach(options: { file: string; key: string; environment?: Retur
     if (!desk.units.some((u: any) => u.name === name)) return void res.status(404).json({ error: "That is not a practice crew." });
     res.json(await call(req, "login", { role: "operator", name, password: secret("crew:" + name) }));
   });
-  /** Puts the made-up crews and first reports of one city and Kavach on the desk, or lets its next report come in. */
+  /** Puts the made-up crews and first reports of one city and Kavach on the desk, its crews alone, or lets its next report come in. */
   let line = Promise.resolve();
-  app.post("/api/practice/fill", async (req, res) => {
-    // One at a time, so two open windows never put the same crew on the desk twice.
+  // One at a time, so two open windows never put the same crew on the desk twice.
+  const inTurn = (run: (req: express.Request, res: express.Response) => Promise<void>): express.RequestHandler => async (req, res) => {
     const before = line;
     let done = () => {};
     line = new Promise((free) => (done = free));
     await before;
-    try { await put(req, res); } finally { done(); }
-  });
+    try { await run(req, res); } finally { done(); }
+  };
+  // Which windows run which test. A hidden window reports only about once a minute, so wait a little longer than that.
+  const LEFT_MS = 75_000, running = new Map<string, Map<string, number>>();
+  const windows = (city: string, key: string) => { const id = city + ":" + key; if (!running.has(id)) running.set(id, new Map()); return running.get(id)!; };
+  // Going live in one window stops a test everywhere. The others hear about it on their next call.
+  const stopped = new Map<string, number>();
+  function keep(req: express.Request, { city, kavach: key, since }: { city: string; kavach: string; since?: number }) {
+    if (since !== undefined && since <= (stopped.get(city + ":" + key) ?? 0)) return false;
+    windows(city, key).set(req.get("x-session-id")!, Date.now());
+    return true;
+  }
+  app.post("/api/practice/keep", (req, res) => { res.json({ stopped: !keep(req, test.extend({ since }).parse(req.body)) }); });
+  /** A window that closes or reloads no longer runs anything. */
+  app.post("/api/practice/leave", (req, res) => { for (const open of running.values()) open.delete(req.get("x-session-id")!); res.json({ ok: true }); });
+  /** Ends a test and takes its made-up reports off the desk, unless another window still runs it. `all` ends it there too. */
+  app.post("/api/practice/end", inTurn(async (req, res) => {
+    const { city, kavach: key, all } = test.extend({ all: z.literal(true).optional() }).parse(req.body), open = windows(city, key);
+    open.delete(req.get("x-session-id")!);
+    if (all) { open.clear(); stopped.set(city + ":" + key, Date.now()); }
+    for (const [id, at] of open) if (Date.now() - at >= LEFT_MS) open.delete(id);
+    if (open.size) return void res.json({ ended: false });
+    const { reports } = practice.parse(scene(cityOf(city), key, places, written));
+    const { test: record } = await call(req, "command/archive", { region: city, hazard: reports[0].report.hazard, receipts: reports.map((r) => r.report.clientReportId) }, await officerToken(req));
+    res.json({ ended: !!record });
+  }));
+  app.post("/api/practice/fill", inTurn(put));
   async function put(req: express.Request, res: express.Response) {
-    const { city, kavach: key, next } = fill.parse(req.body), token = await officerToken(req), { crews, reports } = practice.parse(scene(cityOf(city), key, places, written));
+    const { city, kavach: key, next, only, since } = fill.parse(req.body);
+    if (next && !keep(req, { city, kavach: key, since })) return void res.json({ stopped: true });
+    const token = await officerToken(req), { crews, reports } = practice.parse(scene(cityOf(city), key, places, written));
     const state = await call(req, "command", undefined, token);
     const names = new Set(state.units.map((u: any) => u.name)), known = new Set(state.incidents.map((i: any) => i.report.clientReportId));
     const waiting = () => reports.filter((r) => !known.has(r.report.clientReportId));
     if (!next) for (const c of crews) if (!names.has(c.name)) await call(req, "units", { ...c, region: city, password: secret("crew:" + c.name) }, token);
-    for (const { report } of next ? waiting().slice(0, 1) : waiting().filter((r) => !r.later)) { await call(req, "v1/reports", report, token, secret("resident")); known.add(report.clientReportId); }
+    for (const { report } of only ? [] : next ? waiting().slice(0, 1) : waiting().filter((r) => !r.later)) { await call(req, "v1/reports", report, token, secret("resident")); known.add(report.clientReportId); }
     res.json({ left: waiting().length });
   }
+  // Public sensor data. It is only shown, never compared with a limit.
+  app.get("/api/v1/seismograph", (_req, res) => {
+    if (!options.ground) return void res.status(404).json({ error: "No ground sensor on this server." });
+    res.set("Cache-Control", "no-store").json(options.ground.snapshot());
+  });
   app.use("/api/practice", ((error, _req, res, _next) => {
     res.status(error instanceof z.ZodError ? 400 : error.status ?? 500).json({ error: error instanceof z.ZodError ? "Check the request." : error.message });
   }) as express.ErrorRequestHandler);
@@ -108,8 +143,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const locations = cities.map(({ id, center }: { id: string; center: { lat: number; lng: number } }) => ({ id, ...center }));
   const environment = environmentMonitor(fetch, Date.now, locations);
   const storms = cycloneMonitor();
+  const ground = seismograph();
   storms.start();
   environment.start();
-  kavach({ environment, storms, file: "var/kavach-exercise.sqlite", key: "var/kavach-exercise.key" })
-    .listen(port, "127.0.0.1", () => console.log("Kavach control room: http://127.0.0.1:" + port + "/admin")).on("close", () => { environment.stop(); storms.stop(); });
+  kavach({ environment, storms, ground, file: "var/kavach-exercise.sqlite", key: "var/kavach-exercise.key" })
+    .listen(port, "127.0.0.1", () => console.log("Kavach control room: http://127.0.0.1:" + port + "/admin")).on("close", () => { environment.stop(); storms.stop(); ground.stop(); });
 }

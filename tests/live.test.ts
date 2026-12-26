@@ -65,6 +65,18 @@ test("earthquake bins account for the whole catalogue exactly once, including bo
   assert.deepEqual(bins, [2, 1, ...Array(21).fill(0), 1]);
 });
 
+test("the earthquake card keeps today's count separate from the last nearby event", () => {
+  const view = (data: object) => series({ feeds: { quakes: { status: "fresh", at: Date.UTC(2026, 11, 26), data } } }).bhu;
+  const last = { magnitude: 2.7, km: 332, time: Date.UTC(2026, 11, 19, 8), point: { lat: 15, lng: 76 } };
+  const quiet = view({ withinKm: 500, events: [], count: 0, last });
+  assert.equal(quiet.value, "0 events");
+  assert.equal(quiet.label, "Within 500 km · past 24h");
+  assert.equal(quiet.recent, "Last M 2.7, 332 km, 19 Dec");
+  assert.ok(quiet.values.every((n: number) => n === 0));
+  assert.equal(view({ withinKm: 500, events: [], count: 0, last: null }).recent, "None in 30 days");
+  assert.equal(series().bhu.recent, undefined);
+});
+
 test("live panels preserve gaps, cached status, grid positions and independent metrics", () => {
   const grid = { latitude: 17.3, longitude: 78.4 };
   const view = series({ feeds: {
@@ -100,6 +112,16 @@ test("each exercise meter has an independent threshold, acknowledgment and reset
   assert.equal(meters.get("hyderabad","bhu").active, true);
   assert.equal(meters.set("hyderabad","jal",4).acknowledged,false);
   assert.equal(testMeters().get("hyderabad","bhu").active,false);
+  // One step above zero is already a test, long before the limit.
+  const fresh = testMeters();
+  assert.equal(fresh.idle("hyderabad"), true);
+  for (const { key, step } of profiles) {
+    fresh.set("hyderabad", key, step);
+    assert.equal(fresh.idle("hyderabad"), false);
+    assert.equal(fresh.idle("guwahati"), true);
+    fresh.set("hyderabad", key, 0);
+    assert.equal(fresh.idle("hyderabad"), true);
+  }
 });
 
 test("a threshold exercise isolates reports, links and busy crews by city and hazard", async () => {

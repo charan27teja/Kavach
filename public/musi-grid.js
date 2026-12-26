@@ -1,15 +1,30 @@
 // Musi exercise grid. See scripts/hyderabad/flood.py for the terrain and spill calculation.
+import { profiles } from "./test-meters.js";
+
 const world = 8192 * 256;
 export const reach = [78.49225, 17.3798];
+const { threshold } = profiles.find(p => p.key === "jal");
+const maxRise = threshold * 2;
+const maxRiseCm = Math.round(maxRise * 100);
+
+// The grid reserves zero for the channel and 10 cm for the lowest banks
+// (scripts/hyderabad/flood.py). Start there at the alert, then use the rest
+// of the slider to reach the full footprint. Both renderers use whole cm.
+const firstSpillCm = 10;
+function spillStage(rise) {
+  if (rise < threshold) return 0;
+  const progress = (rise - threshold) / (maxRise - threshold);
+  return Math.round(firstSpillCm + progress * (maxRiseCm - firstSpillCm)) / 100;
+}
 
 export function riverReading(metres, feed) {
-  const rise = Number.isFinite(metres) ? Math.min(8, Math.max(0, metres)) : 0;
+  const rise = Number.isFinite(metres) ? Math.min(maxRise, Math.max(0, metres)) : 0;
   const current = feed?.data?.dischargeM3s?.[0], previous = feed?.data?.flow?.[6];
   const available = (feed?.status === "fresh" || feed?.status === "cached") && Number.isFinite(current) && current >= 0;
   // The forecast is volume/time, not stage. Only tint and ripple motion depend on it.
   const flow = available ? current : null;
   const trend = available && Number.isFinite(previous) ? Math.sign(current - previous) : null;
-  return { rise, flow, trend, cached: available && feed.status === "cached" };
+  return { rise, spill: spillStage(rise), flow, trend, cached: available && feed.status === "cached" };
 }
 
 export function readGrid(buffer) {
@@ -24,7 +39,7 @@ export function readGrid(buffer) {
     Math.atan(Math.sinh(Math.PI*(1-2*(origin[1]+y(i)/world))))*180/Math.PI];
   // Keep only the triangles which can ever get wet. Each vertex has ground,
   // relative height above the channel, and the minimum connected rise.
-  const vertices = [], indices = [], ids = new Map(), counts = new Uint32Array(801);
+  const vertices = [], indices = [], ids = new Map(), counts = new Uint32Array(maxRiseCm + 1);
   const spill = i => data[3*i+2];
   const vertex = i => {
     if (!ids.has(i)) {
@@ -34,10 +49,10 @@ export function readGrid(buffer) {
     return ids.get(i);
   };
   for (let i=0; i<width*height; i++) {
-    if (spill(i) <= 800) counts[spill(i)]++;
+    if (spill(i) <= maxRiseCm) counts[spill(i)]++;
     if (i%width === width-1 || i+width >= width*height) continue;
     const j = i+width;
-    if (Math.min(spill(i),spill(i+1),spill(j),spill(j+1)) > 800) continue;
+    if (Math.min(spill(i),spill(i+1),spill(j),spill(j+1)) > maxRiseCm) continue;
     const a=vertex(i), b=vertex(i+1), c=vertex(j), d=vertex(j+1);
     indices.push(a,c,b,b,c,d);
   }
@@ -47,7 +62,7 @@ export function readGrid(buffer) {
   return {
     origin, width, height, data, lonLat,
     vertices: new Float32Array(vertices), indices: new Uint32Array(indices),
-    area: rise => counts[Math.round(rise*100)] * metres**2 / 1e6,
+    area: rise => counts[Math.round(spillStage(rise)*100)] * metres**2 / 1e6,
   };
 }
 

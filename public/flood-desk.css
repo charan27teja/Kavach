@@ -2,6 +2,11 @@
 body[data-kavach="jal"] .dash {
   --sent-mark: url("/kavach/desk-icons.svg#sent");
 }
+body[data-kavach="kavach"] .dash,
+body[data-kavach="cyclone"] .dash,
+body[data-kavach="landslide"] .dash {
+  --sent-mark: url("/kavach/desk-icons.svg#rescue");
+}
 body[data-kavach="agni"] .dash {
   --sent-mark: url("/kavach/desk-icons.svg#engine");
 }
@@ -430,8 +435,11 @@ body[data-kavach] .dash {
 
 /* Keep the practice context outside the map. */
 #legend > .chip {display:none}
+body {--context:"Simulated data"}
+body[data-mode=monitor] {--context:"Live public data"}
+body[data-mode=test] {--context:"Test in progress"}
 [data-view=desk] #workspace::after {
-  content:"Simulated data";
+  content:var(--context);
   display:inline-block;
   padding-left:14px;
   margin-left:14px;
@@ -455,7 +463,7 @@ body[data-kavach] .dash {
     position:absolute;
     left:56px;
     bottom:9px;
-    content:"Simulated data";
+    content:var(--context);
     font-size:12px;
     font-weight:540;
     line-height:1;

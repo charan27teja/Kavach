@@ -67,10 +67,10 @@ export function live() {
         h("section", { class: "crews" }, h("h2", {}, kavach.fleet, box.free), box.lanes),
         h("section", { class: "grades" }, h("h2", {}, kavach.map.layer, h("small", {}, "people waiting")), box.steps),
         h("section", { class: "space" }, h("h2", {}, "Room for people"), box.rooms));
-      for (const { u, name } of crews) {
+      for (const { u, name, ride } of crews) {
         const r = { goal: h("small"), state: h("em"), hint: h("span", { class: "crew-action", "aria-hidden": true }) };
         r.node = h("button", { type: "button", class: "lane" },
-          h("span", { class: "crew-name" }, picture(kavach.ride, true), h("strong", {}, name)), r.goal, r.state, r.hint);
+          h("span", { class: "crew-name" }, picture(ride, true), h("strong", {}, name)), r.goal, r.state, r.hint);
         rows.set(u.id, r);
         box.lanes.append(r.node);
       }

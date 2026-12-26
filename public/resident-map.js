@@ -64,7 +64,7 @@ export function residentMap({ notify, changeCity, onPin, nearby }) {
     if (!map) return;
     const kinds = [...enabled].map(k => layers[k]?.kind).filter(Boolean);
     const { list } = markers({
-      shield: key, reports: [], units: [], draft: pin,
+      reports: [], units: [], draft: pin,
       places: examples?.places.filter(p => kinds.includes(p.kind)) ?? [],
       closures: enabled.has("closures") ? examples?.closures ?? [] : [],
       quakes: enabled.has("quakes") ? examples?.quakes ?? [] : [],

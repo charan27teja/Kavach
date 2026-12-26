@@ -26,8 +26,10 @@ export function testMeters() {
     else readings.set(id(city,key), next);
     return next;
   }
+  /** Nobody is trying anything in this city: every slider is at zero. */
+  const idle = (city) => profiles.every(p => get(city, p.key).value === 0);
   return {
-    get, set,
+    get, set, idle,
     acknowledge(city,key) {
       const row = get(city,key);
       if (row.active) readings.set(id(city,key), { ...row, acknowledged: true });
@@ -35,10 +37,31 @@ export function testMeters() {
   };
 }
 
+/** Open reports of one city, and the people in them, for each hazard. Joined reports count once. */
+export function openByHazard(snapshot, region) {
+  const joined = new Set(snapshot.links.map(l => l.witness)), counts = {};
+  for (const i of snapshot.incidents) {
+    if (i.report.region !== region || i.status === "rescued" || joined.has(i.id)) continue;
+    const row = counts[i.report.hazard] ??= { reports: 0, waiting: 0 };
+    row.reports++;
+    row.waiting += i.outstanding ?? 0;
+  }
+  return counts;
+}
+
+const urgency = ["critical", "urgent", "standard"];
+/** The new report an officer should hear about first. A resident always comes before a made-up report. */
+export function nextAlert(incidents, known, madeUp) {
+  const fresh = incidents.filter(i => !known.has(i.id));
+  const real = fresh.filter(i => !madeUp(i)), list = real.length ? real : fresh;
+  const [first] = [...list].sort((a, b) => urgency.indexOf(a.report.priority) - urgency.indexOf(b.report.priority));
+  return first && { report: first, madeUp: !real.length, others: list.length - 1 };
+}
+
 // Shared crews can already be occupied in another exercise. Do not offer those
-// crews or show another hazard's reports on this desk.
+// crews or show another hazard's reports on this desk. Without a hazard, one desk holds them all.
 export function exerciseDesk(snapshot, region, hazard) {
-  const matches = i => i.report.region === region && i.report.hazard === hazard;
+  const matches = i => i.report.region === region && (!hazard || i.report.hazard === hazard);
   const incidents = snapshot.incidents.filter(matches);
   const ids = new Set(incidents.map(i => i.id));
   const away = new Set(snapshot.incidents.filter(i => !matches(i) && i.unitId && i.status !== "rescued").map(i => i.unitId));

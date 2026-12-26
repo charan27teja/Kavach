@@ -40,7 +40,7 @@ Select Hyderabad, Alappuzha or Guwahati. The server retrieves data for fixed cit
 | --- | --- |
 | [Open-Meteo weather](https://open-meteo.com/en/docs) | Current model conditions and the sum of 24 hourly precipitation estimates. |
 | [Open-Meteo and GloFAS](https://open-meteo.com/en/docs/flood-api) | Modeled river flow in m³/s by UTC date. The grid may select another river. It cannot confirm local flooding or gauge height. |
-| [USGS earthquakes](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php) | Catalog entries from the previous 24 hours within 250 km of the selected city. Events may be missing or revised. |
+| [EMSC earthquakes](https://www.seismicportal.eu/fdsn-wsevent.html) | Catalog entries from the previous 24 hours within 500 km of the selected city, and the last one listed in 30 days. Events may be missing or revised. Credit EMSC-CSEM SeismicPortal, [CC BY 4.0](https://www.seismicportal.eu/terms.html). |
 
 Use the [Open-Meteo free service](https://open-meteo.com/en/terms) for non-commercial exercises only. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) applies to the data. Keep attribution when redistributing. For commercial use review [licensing](https://open-meteo.com/en/pricing). The displayed feeds are informational. They never create incidents, issue public warnings or dispatch crews.
 

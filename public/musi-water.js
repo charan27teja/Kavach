@@ -8,14 +8,16 @@ layout(location=0) in vec2 position;
 layout(location=1) in vec3 elevation;
 uniform mat4 projection;
 uniform float rise;
+uniform float spill;
 uniform float terrain;
 out vec2 xy;
 out float depth;
 out float edge;
 void main() {
   float channel = 1.0-step(0.001, elevation.z);
-  float level = rise-elevation.y;
-  depth = mix(level,max(0.0,level),channel);
+  // Keep the river rising continuously. Newly reached land starts shallow.
+  float level = channel > 0. ? rise-elevation.y : spill-max(0.,elevation.y);
+  depth = max(0.,level);
   edge = mix(elevation.z,-0.08,channel);
   xy = position*38200000.0;
   float altitude = terrain*elevation.x + depth + 0.22;
@@ -28,11 +30,12 @@ in vec2 xy;
 in float depth;
 in float edge;
 uniform float rise;
+uniform float spill;
 uniform float phase;
 uniform float trend;
 out vec4 color;
 void main() {
-  if (edge>rise || depth<0.) discard;
+  if (edge>spill) discard;
   float t = clamp(depth/3.,0.,1.);
   vec3 shallow = vec3(.23,.82,.91);
   vec3 deep = vec3(.025,.28,.61);
@@ -70,7 +73,7 @@ function waterLayer(grid, state, GL, reduced) {
     onAdd(owner,gl) {
       map = owner;
       program = programFor(gl);
-      uniforms = Object.fromEntries(["projection","rise","phase","trend","terrain"].map(k=>[k,gl.getUniformLocation(program,k)]));
+      uniforms = Object.fromEntries(["projection","rise","spill","phase","trend","terrain"].map(k=>[k,gl.getUniformLocation(program,k)]));
       vao = gl.createVertexArray();
       gl.bindVertexArray(vao);
       vbo = gl.createBuffer();
@@ -99,6 +102,7 @@ function waterLayer(grid, state, GL, reduced) {
       gl.uniformMatrix4fv(uniforms.projection,false,projection);
       gl.uniform1f(uniforms.terrain,map.getTerrain() ? 1 : 0);
       gl.uniform1f(uniforms.rise,rise);
+      gl.uniform1f(uniforms.spill,reading.spill);
       gl.uniform1f(uniforms.trend,trend ?? 0);
       gl.uniform1f(uniforms.phase,(performance.now()/1000 % 6000)*motion);
       gl.bindVertexArray(vao);
@@ -128,7 +132,7 @@ function flatWater(map,box,grid,state) {
   const rgba = ctx.createImageData(grid.width,grid.height);
   let signature;
   return () => {
-    const {rise,flow,trend} = state.reading;
+    const {rise,spill,flow,trend} = state.reading;
     canvas.hidden = !state.visible || (!rise && flow === null);
     if (canvas.hidden) return;
     const a=map.project(grid.lonLat(0)), b=map.project(grid.lonLat(grid.width*grid.height-1));
@@ -137,9 +141,12 @@ function flatWater(map,box,grid,state) {
     const key = [rise,trend].join("/");
     if (key===signature) return;
     signature=key;
+    const spillCm = Math.round(spill*100);
     for (let i=0; i<grid.width*grid.height; i++) {
-      const wet=grid.data[3*i+2]<=Math.round(rise*100);
-      const t=rise ? Math.min(1,Math.max(0,(rise-grid.data[3*i+1]/100)/3)) : .6+.25*(trend??0);
+      const edge = grid.data[3*i+2], wet = edge <= spillCm;
+      const relative = grid.data[3*i+1]/100;
+      const level = edge === 0 ? rise-relative : spill-Math.max(0,relative);
+      const t=rise ? Math.min(1,Math.max(0,level/3)) : .6+.25*(trend??0);
       rgba.data.set([40-30*t,204-110*t,232-45*t,wet?135+80*t:0],4*i);
     }
     ctx.putImageData(rgba,0,0);
@@ -165,8 +172,10 @@ export function riverView(map,GL,box,depth,reduced) {
     badge.classList.toggle("test",rise>0);
     label.textContent = rise ? "Musi · Test rise +" + rise.toFixed(1) + " m" :
       "Musi · " + (flow===null ? "Flow unavailable" : (cached?"Cached ":"Model ") + flow+" m³/s"+(trend===1?" ↑":trend===-1?" ↓":""));
+    const area = grid?.area(rise);
     note.textContent = failed ? "Water layer unavailable" : !grid ? "Loading terrain…" :
-      rise ? grid.area(rise).toFixed(2)+" km² wet land · illustrative" :
+      area > 0 ? (area < 0.01 ? "<0.01" : area.toFixed(2))+" km² flooded · illustrative" :
+      rise ? "Within banks · 0.00 km² flooded" :
       "No measured height · "+(GL?"View in 3D":"View river");
     if (GL) map.triggerRepaint();
     else flat?.();

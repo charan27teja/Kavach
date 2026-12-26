@@ -1,10 +1,10 @@
 // Bump with changes to the offline bundle. Never cache API traffic or user input.
 const prefix = "kavach-resident-";
-const version = prefix + "v1";
+const version = prefix + "v2";
 const files = new Set(`
   resident resident.js resident-client.js resident-map.js resident-voice.js
   dom.js command-art.js hazards.js command-cities.js vessel.js command-route.js
-  command-directory.js command-map.js practice.js map.js flood-map.js danger-map.js
+  command-directory.js command-map.js hazard-signs.js practice.js map.js flood-map.js danger-map.js
   emergency-data.js voice-report.js buildings.js city.js atlas/pm.js
   atlas/landmarks.js atlas/monument.js exercise-client.js
   vendor/maplibre/maplibre-gl.css city.css command.css flood-desk.css voice.css resident.css

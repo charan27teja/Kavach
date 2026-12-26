@@ -1,21 +1,19 @@
 import { profiles } from "./test-meters.js";
-import { h, s } from "./dom.js";
-import { chart, stamp } from "./live-chart.js";
-import { icon } from "./command-art.js";
+import { riverReading } from "./musi-grid.js";
+import { h } from "./dom.js";
+import { hazardSign, signs } from "./hazard-signs.js";
+import { chart } from "./live-chart.js";
+import { groundTrace } from "./live-trace.js";
+import { outlook, outlookLine } from "./outlook.js";
+import { plainWords } from "./plain-words.js";
+import { move, testTrace } from "./test-trace.js";
+import { calm, ease, icon } from "./command-art.js";
 
-const colors = { jal: "#0872cd", bhu: "#8554ca", cyclone: "#078579", landslide: "#b86920" };
-const paths = {
-  jal: "M2 8q2.5-3 5 0t5 0t5 0t5 0M2 13q2.5-3 5 0t5 0t5 0t5 0M2 18q2.5-3 5 0t5 0t5 0t5 0",
-  bhu: "M1 12h5l2-6 3 14 3-17 3 12 2-3h4",
-  cyclone: "M20 4C7 2 3 12 8 16c5 4 12-1 9-6S6 7 6 13s6 9 14 6M12 12h.1",
-  landslide: "M2 20 10 4l5 10 3-5 5 11ZM7 10l3 2 2-3",
-};
 const time = at => new Date(at).toLocaleTimeString("en-IN", {hour12:false, timeZone:"Asia/Kolkata"});
 const el = (cls, ...kids) => h("div", {class: cls}, ...kids);
 const action = (cls, run, ...kids) => h("button", {type:"button", class:cls, onclick:run}, ...kids);
 function title(t) {
-  return el("watch-name", s("svg", {width:20, height:20, viewBox:"0 0 24 24", fill:"none", stroke:"currentColor",
-    "stroke-width":2, "stroke-linecap":"round", "stroke-linejoin":"round", "aria-hidden":"true"}, s("path",{d:paths[t.key]})),
+  return el("watch-name", hazardSign(t.key),
     h("strong",{}, t.name), h("span",{class:"level " + t.level}, t.level));
 }
 export function watchPanel({ request, say, switchTo, locate, reports, meters, setMeter, moving = () => {} }) {
@@ -29,7 +27,7 @@ export function watchPanel({ request, say, switchTo, locate, reports, meters, se
   toggle.setAttribute("aria-controls","watch");
   toggle.setAttribute("aria-expanded","false");
   root.before(toggle);
-  let city, active, replayBox, version = "";
+  let city, active, replayBox, version = "", typing = false;
   function replayView() {
     if (replayBox) return replayBox;
     const box = el("replay");
@@ -49,11 +47,11 @@ export function watchPanel({ request, say, switchTo, locate, reports, meters, se
           next.disabled = index === frames.length-1;
           box.replaceChildren(h("h3",{},"Hyderabad replay"),
             el("alert-row",prev,frame.date,next),
-            el("source","Open-Meteo archive",frame.rainMm+" mm rain · "+frame.flowM3s+" m³/s modelled flow"),
+            el("source",h("strong",{},"Open-Meteo archive"),frame.rainMm+" mm rain · "+frame.flowM3s+" m³/s modelled flow"),
             h("small",{},"Synthetic depths and release. Separate from the live desk. Select an area to zoom."),
             action("see-reports",()=>{ gate = 1-gate; draw(); },gate ? "Remove 850 m³/s release" : "Simulate +850 m³/s"),
             h("strong",{},"Runs at or above 1 m"),
-            frame.zones.map(zone => {
+            ...frame.zones.map(zone => {
               const f = zone.scenarios[gate];
               return action("zone",()=>{ if (root.classList.contains("unfold")) toggle.click(); locate(zone.point); },
                 el("source",zone.name,h("small",{},f.step+" · "+f.validRuns+" practice runs")),
@@ -72,17 +70,52 @@ export function watchPanel({ request, say, switchTo, locate, reports, meters, se
   }
 
   const collapse = () => { if (root.classList.contains("unfold")) toggle.click(); };
-  function meter(profile, state) {
+  /** The graph and number of one hazard. While its slider is above zero both follow the slider, marked as a test,
+   *  and the real reading steps back to one small line. */
+  function reading(size, profile, row, graph, more) {
+    const {key, name, metric, unit} = profile, id = city.id+"/"+key, trace = testTrace(size,id,profile);
+    const number = h("b"), words = plainWords(key,row);
+    const real = [el("graph real-only",graph),el("graph test-only",h("span",{class:"test-mark"},"Test"),trace.node)];
+    const test = el("test-only test-reading",el("reading",number,h("span",{},"Test · "+metric.toLowerCase())),
+      h("small",{},"Real reading now: "+row.value+(words ? " · "+words.text : "")));
+    return { graph: real, number: [el("real-only",...more),test], follow(box, value) {
+      move(id,value);
+      box.classList.toggle("testing",value > 0);
+      number.textContent = value+" "+unit;
+      number.classList.toggle("over",value >= profile.threshold);
+      trace.start();
+      // The canvas joins the page only after this card is built.
+      if (value > 0) requestAnimationFrame(() => trace.start());
+    } };
+  }
+  function meter(profile, state, follow) {
     const {key, name, metric, unit, threshold, step} = profile;
     const limits = {min:0, max:threshold*2, step, value:state.value};
     const slider = h("input",{type:"range", ...limits, "aria-label":name+" test "+metric, "data-focus":key+"-range"});
     const input = h("input",{type:"number", ...limits, "aria-label":name+" test value in "+unit, "data-focus":key+"-number"});
     const note = h("small", {class:"meter-limit"});
+    const heading = h("b", {}, "Test · "+metric);
+    const flood = key === "jal";
+    // The first position is the current flow. Only a user-entered rise in
+    // metres can move the exercise, even when the flow exceeds 4 m³/s.
+    if (flood) {
+      input.placeholder = "—";
+      slider.setAttribute("aria-label","Flood · test a rise above current conditions");
+    }
     function preview(value) {
       slider.value = String(value);
-      input.value = String(value);
+      input.value = flood && !value ? "" : String(value);
+      if (flood) {
+        const feed = currentFeeds.jal.feed;
+        const {flow, cached} = riverReading(0, feed);
+        const baseline = flow === null ? (feed.status === "loading" ? "Loading flow…" : "Flow unavailable")
+          : (cached ? "Cached" : "Live") + " · " + flow + " m³/s";
+        heading.textContent = baseline;
+        slider.setAttribute("aria-valuetext", value ? "Test rise +"+value+" m" : baseline);
+      }
       note.textContent = (value >= threshold ? "Alert at " : "Threshold ") + threshold+" "+unit;
       note.classList.toggle("crossed", value >= threshold);
+      follow(value);
     }
     async function commit(value) {
       if (!Number.isFinite(value) || value < 0 || value > limits.max) {
@@ -96,74 +129,115 @@ export function watchPanel({ request, say, switchTo, locate, reports, meters, se
     }
     slider.oninput = () => { preview(Number(slider.value)); moving(Number(slider.value), key); };
     slider.onchange = () => commit(Number(slider.value));
-    input.onchange = () => commit(input.value.trim() === "" ? NaN : Number(input.value));
+    input.oninput = () => { typing = true; };
+    input.onblur = () => { typing = false; refresh(); };
+    input.onchange = () => { typing = false; void commit(input.value.trim() === "" ? NaN : Number(input.value)); };
     input.onkeydown = e => { if (e.key === "Enter") input.blur(); };
     preview(state.value);
     const reset = action("reset-meter", () => commit(0), "Reset");
     reset.setAttribute("aria-label", "Reset "+name+" test");
-    return el("meter", el("meter-row", h("b",{},"Test · "+metric),input,h("span",{},unit)),
+    return el("meter", el("meter-row", heading, flood && h("span",{}, "Test rise"),input,h("span",{},unit)),
       el("meter-slider", slider), el("meter-row",note,reset));
   }
 
-  function card(profile, row, state, rows) {
-    const {key,name} = profile;
-    const level = {fresh:"Fresh",loading:"Loading",unavailable:"Unavailable",cached:"Cached"}[row.feed.status];
-    const main = action("feed-select",async () => { if (await switchTo(key)) collapse(); },
-      title({key,name,level}),chart(row,true),
-      el("reading",h("b",{},row.value),h("span",{},row.label),icon("next",13)),
-      h("small",{},key==="cyclone" ? "GDACS · "+row.bulletin :
-        key==="landslide" ? "Rain only · No slope feed" : row.source,
-        row.feed.received && " · "+time(row.feed.received).slice(0,5)+" IST"));
+  const levelOf = (row) => ({fresh:"Fresh",loading:"Loading",unavailable:"Unavailable",cached:"Cached"})[row.feed.status];
+  const sourceOf = (key, row) => h("small",{},key==="cyclone" ? "GDACS · "+row.bulletin : key==="landslide" ? "Rain only · No slope feed" : row.source,
+    row.feed.received && " · "+time(row.feed.received).slice(0,5)+" IST");
+  const wordsOf = (key, row) => { const words = plainWords(key, row); return words && h("small",{class:"in-words l"+words.level},words.text); };
+  const nextOf = (key) => { const text = outlookLine(key, outlook(currentFeeds)); return text && h("small",{class:"next-day"},text); };
+  const alertOf = ({key,name}, state) => el("watch-alert",
+    h("strong",{role:"status"},"Test "+state.level.toLowerCase()+" · "+name),
+    state.acknowledged ? h("small",{},"Acknowledged") :
+      action("accept-watch",()=>{ meters.acknowledge(city.id,key); version=""; refresh(); },"Acknowledge"));
+  // Reports count whether a resident or a test sent them, and whichever hazard is on screen.
+  const reportsOf = (key, count) => action("see-reports",()=>{collapse();void reports(key);},
+    count.reports+(count.reports===1?" report":" reports")+" · "+count.waiting+" waiting",icon("next",16));
+  /** The side bar slides away before one hazard takes the place above the map. */
+  async function focusOn(key) {
+    if (!calm.matches && root.animate && !root.classList.contains("unfold"))
+      await root.animate([{transform:"none",opacity:1},{transform:"translateX(100%)",opacity:.4}],{duration:190,easing:"ease-in"}).finished.catch(()=>{});
+    if (await switchTo(key)) collapse();
+  }
+  function card(profile, row, state, count) {
+    const {key,name} = profile, level = levelOf(row);
+    const view = reading("mini",profile,row,key==="bhu" ? groundTrace("mini",chart(row,"mini")) : chart(row,"mini"),
+      [el("reading",h("b",{},row.value),h("span",{},row.label),icon("next",13)),wordsOf(key,row),nextOf(key),sourceOf(key,row),row.recent && h("small",{},row.recent)]);
+    const main = action("feed-select",() => void focusOn(key),title({key,name,level}),view.graph,view.number);
     main.dataset.focus = key;
-    main.setAttribute("aria-current",String(active===key));
-    const box = h("section",{class:"watch-card","data-hazard":key,"aria-current":String(active===key),
-      style:{"--ink":colors[key]}},main,meter(profile,state));
-    if (state.active) {
-      box.append(el("watch-alert",
-        h("strong",{role:"status"},"Test "+state.level.toLowerCase()+" · "+name),
-        state.acknowledged ? h("small",{},"Acknowledged") :
-          action("accept-watch",()=>{ meters.acknowledge(city.id,key); version=""; refresh(); },"Acknowledge")));
-      if (active===key) {
-        box.append(action("see-reports",()=>{collapse();reports();},"Test reports ("+rows.length+")",icon("next",16)));
-        const zones = rows.filter(r=>r.point).sort((a,b)=>a.rank-b.rank).slice(0,3);
-        for (const r of zones) box.append(action("zone",()=>{collapse();locate(r.point);},
-          h("i",{class:r.priority}),h("span",{},r.name),icon("pin",15)));
-        if (key==="jal" && city.id==="hyderabad") box.append(replayView());
-      }
-    } else if (state.level==="Watch") box.append(h("small",{class:"near-limit"},"Test watch · below threshold"));
+    const box = h("section",{class:"watch-card","data-hazard":key,style:{"--ink":signs[key].hue}},main);
+    box.append(meter(profile,state,value=>view.follow(box,value)));
+    if (state.active) box.append(alertOf(profile,state));
+    else if (state.level==="Watch") box.append(h("small",{class:"near-limit"},"Test watch · below threshold"));
+    if (count?.reports) box.append(reportsOf(key,count));
+    if (state.active && key==="jal" && city.id==="hyderabad") box.append(replayView());
     return box;
   }
-  let currentRows, currentFeeds;
+  /** One hazard, across the top of the map: what it reads now, how it moved, and its test. */
+  function strip(key, row, state, count) {
+    const profile = profiles.find(p=>p.key===key);
+    const close = action("strip-close",()=>void switchTo("all"),h("span",{},"All disasters"),icon("close",15));
+    close.dataset.focus = "close";
+    if (!profile) return h("section",{class:"watch-strip bare",style:{"--ink":signs[key].hue}},
+      el("strip-now",title({key,name:signs[key].name,level:"Reports"}),h("small",{},"No live feed is connected for this hazard. Reports from residents still arrive here.")),
+      count?.reports ? reportsOf(key,count) : "",close);
+    const extra = row.secondary && row.secondary.value !== "—" ? row.secondary.label+" · "+row.secondary.value : row.recent;
+    const box = h("section",{class:"watch-strip","data-hazard":key,style:{"--ink":signs[key].hue}});
+    const view = reading("wide",profile,row,key==="bhu" ? groundTrace("wide",chart(row,"wide")) : [h("small",{},row.title+" ("+row.unit+") · "+row.range),chart(row,"wide")],
+      [el("reading",h("b",{},row.value)),wordsOf(key,row),nextOf(key),h("small",{class:"strip-label"},row.label),sourceOf(key,row),extra && h("small",{},extra)]);
+    box.append(
+      el("strip-now",title({key,name:profile.name,level:levelOf(row)}),view.number),
+      el("strip-graph",view.graph),
+      el("strip-test",meter(profile,state,value=>view.follow(box,value)),state.active ? alertOf(profile,state) : state.level==="Watch" && h("small",{class:"near-limit"},"Test watch · below threshold"),
+        count?.reports ? reportsOf(key,count) : ""),
+      close);
+    if (state.active && key==="jal" && city.id==="hyderabad") box.append(replayView());
+    return box;
+  }
+  let currentFeeds, currentCounts, shape = "";
   function refresh() {
-    if (!city) return;
+    // Never rebuild a control while somebody is using it. Its own change repaints the panel.
+    if (!city || typing || root.querySelector("input:active")) return;
     const readings = profiles.map(p=>meters.get(city.id,p.key));
-    const next = JSON.stringify([city.id,active,currentFeeds,currentRows,readings]);
+    const next = JSON.stringify([city.id,active,currentFeeds,currentCounts,readings]);
     if (version === next) return;
     version = next;
     const focus = document.activeElement?.dataset.focus;
     const fresh = Object.values(currentFeeds).every(row=>row.feed.status==="fresh") && currentFeeds.cyclone.bulletinAt;
-    toggle.classList.toggle("hot",readings.some(r=>r.active && !r.acknowledged));
-    root.replaceChildren(el("watch-head",h("h2",{},"Monitoring"),h("span",{class:fresh?"pulse":"paused"},
+    toggle.classList.toggle("hot",readings.some(r=>r.active && !r.acknowledged) || Object.values(currentCounts).some(c=>c?.reports));
+    if (active!=="all") root.replaceChildren(strip(active,currentFeeds[active],meters.get(city.id,active),currentCounts[active]));
+    else root.replaceChildren(el("watch-head",h("h2",{},"Monitoring"),h("span",{class:fresh?"pulse":"paused"},
       fresh?"Feeds current":currentFeeds.jal.feed.status==="loading"?"Connecting":"Check feeds")),
-      ...profiles.map((p,i)=>card(p,currentFeeds[p.key],readings[i],currentRows)),
-      el("watch-foot","Test meters only affect practice reports. No external alerts."));
+      ...profiles.map((p,i)=>card(p,currentFeeds[p.key],readings[i],currentCounts[p.key])),
+      el("watch-foot","Practice reports stay only while a test is past its limit. Nothing is sent outside."));
+    if (shape !== active) {
+      root.scrollTop = 0;
+      if (shape && !calm.matches && root.animate) root.animate(active==="all" ? [{transform:"translateX(60px)",opacity:0},{transform:"none",opacity:1}]
+        : [{transform:"translateY(-26px)",opacity:0},{transform:"none",opacity:1}],{duration:280,easing:ease});
+      shape = active;
+    }
     if (focus) [...root.querySelectorAll("[data-focus]")].find(el=>el.dataset.focus===focus)?.focus({preventScroll:true});
   }
   return {
+    /** Brings the live cards into view. On a narrow screen they are behind a button. */
+    show() {
+      root.scrollTop = 0;
+      if (active==="all" && toggle.offsetParent && !root.classList.contains("unfold")) toggle.click();
+    },
     leave() {
       city=replayBox=null;
-      version="";
+      version=shape="";
+      typing=false;
       toggle.classList.remove("hot");
       collapse();
       root.replaceChildren();
     },
-    update(next,key,rows,feeds) {
+    update(next,key,feeds,counts={}) {
       if (city !== next) this.leave();
-      if (active !== key || !meters.get(next.id,key).active) replayBox=null;
+      if (active !== key || !meters.get(next.id,"jal").active) replayBox=null;
       city=next;
       active=key;
-      currentRows=rows;
       currentFeeds=feeds;
+      currentCounts=counts;
       refresh();
     },
   };

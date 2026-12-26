@@ -3,7 +3,7 @@ import express from "express";
 import { z } from "zod";
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { reportInput } from "./shared/contracts.ts";
+import { hazard, region, reportInput } from "./shared/contracts.ts";
 import type { State } from "./operations.ts";
 import type { SqliteIncidents } from "./shared/sqlite-incidents.ts";
 
@@ -34,7 +34,7 @@ export function commandApi(store: SqliteIncidents, desk: string, state: () => St
   router.get("/", (_req,res) => {
     const units = state().units.filter(u=>u.city===desk).map(({ id,name,kind,capacity,paused,point,measured,region,equipment }) =>
       ({ id,name,kind,capacity,paused,point,measured,region,equipment }));
-    res.json({ exercise:true, version:version(), units, links:store.links(),
+    res.json({ exercise:true, version:version(), units, links:store.links(), tests:store.pastTests(),
       incidents:store.list().map(e => e.incident).filter(i => !i.resident?.withdrawnAt) });
   });
   router.post("/link", (req,res) => {
@@ -42,6 +42,11 @@ export function commandApi(store: SqliteIncidents, desk: string, state: () => St
     const result = store.link(parent,revision,witness,otherRevision);
     if (!result.ok) return res.status(409).json({error:result.error});
     res.json(result.incident);
+  });
+  // Ends a test. Only the listed made-up reports leave the desk.
+  router.post("/archive", (req,res) => {
+    const input = z.strictObject({ region, hazard, receipts:z.uuid().array().min(1).max(100) }).parse(req.body);
+    res.json({ test:store.archive(input.region,input.hazard,input.receipts) });
   });
   router.post("/samples", (_req,res) => {
     for (const report of samples) {

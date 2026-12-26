@@ -28,7 +28,9 @@ test("practice episodes survive repeated crossings and separate after recovery",
 test("Hyderabad replay has deterministic, separately labelled scenarios",()=>{
   const frames=replay();
   assert.deepEqual(frames,replay());
-  assert.equal(frames[1].flowM3s,84.7);
+  // The Musi flooded the city on the night of 26 to 27 September. Guard against a one-day shift.
+  assert.deepEqual(frames.map(f=>f.flowM3s),[84.7,148.28,164.96,159.32]);
+  assert.equal(frames.reduce((a,b)=>b.flowM3s>a.flowM3s?b:a).date,"2025-09-27");
   assert.equal(frames[2].rainMm,10.5);
   const f=frames[2].zones[0].scenarios;
   assert.equal(f[0].step,"get-ready");
