@@ -43,20 +43,22 @@ const span = { mini: 40000, wide: 90000, large: 120000 }, scale = { mini: 0.4, w
 /** A canvas with the moving line, and `quiet` in its place while there is no signal. */
 export function groundTrace(size, quiet) {
   const canvas = h("canvas", { class: "ground-line", role: "img", "aria-label": "Live ground movement measured in Kandy, Sri Lanka" });
-  const rest = h("div", {}, quiet), words = h("small", { class: "ground-words" }), node = h("div", { class: "ground " + size }, canvas, rest, words);
-  let drawn = 0, seen = false;
+  const station = h("div",{class:"signal-caption"},h("b",{},"Kandy, Sri Lanka"),h("span",{},"Ground velocity · "+span[size]/1000+" s"));
+  const signal = h("div",{},station,canvas);
+  const rest = h("div", {}, quiet), words = h("small", { class: "ground-words" }), node = h("div", { class: "ground " + size },signal,rest,words);
+  signal.hidden=true;
+  let drawn = 0;
   function frame(t) {
-    if (seen && !canvas.isConnected) return;
-    seen ||= canvas.isConnected;
+    if (!canvas.isConnected) return;
     requestAnimationFrame(frame);
-    if (t - drawn < (calm.matches ? 1000 : 45)) return;
+    if (t - drawn < (calm.matches ? 1000 : 45) || !node.clientWidth) return;
     drawn = t;
     const live = ground.status === "live" || ground.values.length > 0, end = playhead(), list = live ? slice(end - span[size], end) : [];
     const has = list.some(([, v]) => v !== null);
-    canvas.hidden = !has;
+    signal.hidden = !has;
     rest.hidden = has;
     const now = strongest();
-    const text = has ? (now === null ? "No signal" : now.toFixed(2) + " µm/s") + (size === "mini" ? " · " : " now · ") + Math.round((Date.now() + skew - end) / 1000) + " s behind"
+    const text = has ? (ground.status==="live" ? "EarthScope · " : "Buffered · ") + (now === null ? "No signal" : now.toFixed(2) + " µm/s") + " · " + Math.round((Date.now() + skew - end) / 1000) + " s behind"
       : ground.status === "connecting" ? "Connecting to the ground sensor…" : "Ground sensor not available";
     if (words.textContent !== text && (t - (words.t ?? -1e9) > 1000)) { words.textContent = text; words.t = t; }
     if (!has) return;

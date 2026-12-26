@@ -12,6 +12,7 @@ import { breakdown, explanation, reconcile, reviewFields } from "./rescue-review
 import { testMeters, exerciseDesk, openByHazard, profiles } from "./test-meters.js";
 import { riverView } from "./musi-water.js";
 import { watchPanel } from "./watch.js";
+import { land, shapes } from "./city-maps.js";
 import { follow } from "./live-trace.js";
 import { outlookSection } from "./outlook.js";
 import { hazardSign, signs } from "./hazard-signs.js";
@@ -932,8 +933,25 @@ function updateRiver(focus = false) {
   map.musi.update(visible, rise, monitor.feeds.jal.feed);
   if (visible && focus && !sending?.picking) map.musi.focus();
 }
+/** While one hazard is monitored, the large map shows how it reaches this city. The same picture as on its card. */
+let affecting = "", dragged = null; // the test value while its slider is still being moved
+const distant = () => tab === "monitoring" && ["bhu", "cyclone", "landslide"].includes(shield) && !selected;
+function showEffect() {
+  if (!map?.affect) return;
+  const on = tab === "monitoring" && shield !== "all" && !selected, row = on && monitor.feeds[shield], value = on ? dragged ?? meters.get(city.id, shield).value : 0, spec = on ? shapes(shield, row, city, value) : null;
+  const next = spec ? city.id + shield + (value > 0) : "", key = JSON.stringify([next, value, spec && [spec.areas.length, spec.lines.length, spec.dots.map((d) => [d.point, d.r])]]);
+  if (key === affecting) return;
+  const before = affecting && JSON.parse(affecting)[0];
+  affecting = key;
+  if (spec && shield === "cyclone") for (const d of spec.dots) if (d.time) d.large = d.label ? d.label + "\n" + d.time : d.time;
+  if (spec) spec.dots.push({ point: city.center, r: 5, color: "#0a3d62", label: city.name });
+  map.affect(spec && { ...spec, land: land() });
+  const focus = spec && shield === "landslide" ? spec.focus.filter((p) => kmBetween(p, city.center) < 700) : spec?.focus;
+  if (next && next !== before && focus.length > 1) setTimeout(() => { if (affecting && JSON.parse(affecting)[0] === next) map.fit(focus); }, 260);
+}
 function draw() {
   if (!data || !city) return;
+  showEffect();
   if (tab === "analysis") page?.live?.({ ride: (u,i) => { navigate('fleet'); rideWith(u,i); }, shield, pehara, crews: crews().map((u) => ({ u, name: short(u), ride: kit[u.equipment].model, job: task(u) })), cases: cases().filter(open), grade: (i) => known4(i).grade, places: allPlaces(), trip: trip.get, there, lost: isLost, place, inspect, visit });
   if (!map || switching) return;
   const map3d = !!$("map").dataset.fleet;
@@ -941,15 +959,15 @@ function draw() {
   // Closed roads and the epicentre are part of a made-up disaster. A quiet city shows neither.
   const staging = staged().map(sceneOf), closures = on.has("closures") ? staging.flatMap((s) => s.closures) : [], quakes = on.has("quakes") ? staging.flatMap((s) => s.quakes) : [];
   const shown = (key) => on.has(key), kinds = Object.entries(layers).filter(([k, l]) => l.kind && shown(k)).map(([, l]) => l.kind);
-  const reports = [], units = [], convoy = [];
-  for (const i of cases()) {
+  const reports = [], units = [], convoy = [], country = distant(); // from this far the city is one point
+  for (const i of country ? [] : cases()) {
     if (!point(i) || !(open(i) || i.id === selected || Date.now() - Date.parse(i.events.at(-1).at) < 90000)) continue;
     const jobs = open(i) ? runsOf(i) : [], job = jobs[0], u = job && data.units.find((x) => x.id === job.unitId);
     for (const { key, lastPosition } of jobs) if (lastPosition && metres(lastPosition.point, i.verifiedPoint) < 25 && !landed.has(key)) landed.set(key, Date.now());
     const arrived = u && atPickup(job);
     reports.push({ item: i, kind: keyOf(i), point: point(i), place: place(i), crew: arrived ? u : null, coming: u && !arrived ? u.equipment : null, via: cameBy(i), grade: known4(i).grade, state: state(i), waiting: waiting(i), ago });
   }
-  for (const u of crews()) {
+  for (const u of country ? [] : crews()) {
     const job = task(u), track = job && job.status !== "assigned" ? trip.get(job.key)?.track : null, key = "unit:" + u.id, arrived = job && atPickup(job);
     if (!job && !shown("crews")) continue;
     const point = track ? track.where() : job?.lastPosition?.point ?? u.point;
@@ -959,7 +977,7 @@ function draw() {
   }
   const packed = bundle(reports, Math.round((map.zoomed?.() ?? 12) * 4) / 4, selected);
   const { list, legs } = markers({ mixed: shield === "all", reports: packed.single, groups: packed.groups, quiet: hushed, units, selected, riding: riding?.key, draft: sending?.point && sending.picking === false && !sending.sure ? null : sending?.point, color: getComputedStyle(document.body).getPropertyValue("--hue").trim(),
-    places: allPlaces().filter(p => kinds.includes(p.kind)), closures, quakes, priorityIcon,
+    places: country ? [] : allPlaces().filter(p => kinds.includes(p.kind)), closures, quakes, priorityIcon,
     short, under: river.wet, act: { report: (i) => inspect(i.id), group: closer, look: lookAt, unit: (u, job) => job && trip.get(job.key) && !there(job) ? rideWith(u, job) : job ? inspect(job.id) : (tab = "fleet", selected = "", render()), place: visit } });
   if (shown("live")) list.push(...monitor.pins());
   if (river.open) void river.look();
@@ -1212,6 +1230,7 @@ async function selectDesk(id, key) {
 }
 
 async function setMeter(key, value) {
+  dragged = null;
   const dragged = previewRise !== null;
   if (key === "jal") previewRise = null;
   if (!city || switching) return false;
@@ -1277,6 +1296,7 @@ async function goLive() {
 }
 /** Puts a city on the desk, wearing one of the Peharas. */
 function enter(id, key) {
+  dragged = null;
   previewRise = null;
   const moved = city?.id !== id;
   leave(true);
@@ -1353,6 +1373,8 @@ const inbox = arrivalsPanel({open:openReport, place, waiting, keyOf, simulated:i
 const watches = watchPanel({
   request, say, meters, setMeter, localMaps, acknowledged:render, endTests: goLive, moving(value, key) {
     showMode(value > 0);
+    dragged = key === shield ? value : null;
+    showEffect();
     if (key !== "jal" || !city) return;
     const focus = !(previewRise ?? meters.get(city.id,key).value) && value > 0;
     previewRise = value;

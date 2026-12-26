@@ -54,13 +54,13 @@ export function series(snapshot) {
     cyclone: {
       source: forecaster, title: "Local wind at 10 m", feed: weather, unit: "km/h",
       value: metric(rain?.windKmh, "km/h"), amount: rain?.windKmh, label: "Current model wind", point: point(rain?.grid),
-      times: rain?.times, values: rain?.windSeries, range: "Next 24 hours", points: storms?.points,
+      times: rain?.times, values: rain?.windSeries, range: "Next 24 hours", points: storms?.points, tracks: storms?.tracks ?? [], before: snapshot?.stormBefore ?? null,
       map: "Wind grid · GDACS locations", note: "Local wind is a weather forecast. GDACS reports cyclones affecting India separately.",
       bulletinAt: storms?.at, bulletin: storms ? (storms.names.length ? storms.names.join(", ") : "No current India entries") : "India bulletin unavailable",
     },
     landslide: {
       ...rainfall, map: "Precipitation grid", note: "Rainfall is context only. No live ground movement or slope sensors are connected.",
-      archive: snapshot?.landslideHistory,
+      archive: snapshot?.landslideHistory, around: snapshot?.around ?? [],
     },
   };
 }

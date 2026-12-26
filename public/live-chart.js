@@ -19,11 +19,11 @@ export function chart(row, size) {
   if (!values?.some(Number.isFinite)) return h("div", { class: "empty-plot" },
     row.feed.status === "loading" ? "Connecting…" : row.feed.reason === "limit" ? "The weather services are not answering right now. Trying again soon." : "No data available");
   const daily = unit === "m³/s";
-  const W = mini ? 136 : wide ? 720 : 460, H = mini ? 48 : wide ? 142 : 195;
+  const W = mini ? 390 : wide ? 720 : 460, H = mini ? 76 : wide ? 142 : 195;
   const left = mini ? 4 : 57, floor = H - (mini ? 5 : wide ? 26 : 30), top = mini ? 5 : wide ? 12 : 18;
   const span = W - left - (mini ? 5 : 25), step = span / (values.length - (bars ? 0 : 1));
   const x = i => left + step * (i + (bars ? 0.5 : 0));
-  const peak = Math.max(...values.filter(Number.isFinite)), maximum = !peak ? 1 : mini || unit === "events" ? peak : roundUp(peak * 1.18);
+  const peak = Math.max(...values.filter(Number.isFinite)), maximum = !peak ? 1 : mini ? peak*1.12 : unit === "events" ? peak : roundUp(peak * 1.18);
   const y = v => floor - (floor - top) * v / maximum;
   const svg = s("svg", { viewBox: "0 0 " + W + " " + H, class: "trace", role: "img", preserveAspectRatio: mini ? "none" : "xMidYMid meet",
     "aria-label": row.title + " · " + row.range + " · peak " + metric(peak, unit) });
@@ -52,25 +52,43 @@ export function chart(row, size) {
   function inspect(i) {
     readout.textContent = stamp(times[i]) + "   ·   " + (!Number.isFinite(values[i]) ? "Unavailable" : metric(values[i], unit));
   }
+  if (mini && daily) svg.append(
+    s("rect",{class:"future",x:x(7),y:0,width:x(9)-x(7),height:floor}),
+    s("line",{class:"today",x1:x(7),x2:x(7),y1:0,y2:floor}));
   if (bars) svg.append(s("line", { class: "stroke", x1: left, x2: left+span, y1: floor, y2: floor }), sweep("M" + left + " " + floor + "L" + (left + span) + " " + floor));
   else {
     const path = values.map((v, i) => Number.isFinite(v)
       ? (Number.isFinite(values[i-1]) ? "L" : "M") + x(i) + " " + y(v) : "").join(" ");
+    if (mini && values.every(Number.isFinite)) svg.append(s("path",{
+      d:path+" L"+x(values.length-1)+" "+floor+" H"+left+" Z",opacity:.11}));
     svg.append(s("path", { class: "stroke", d: path }), sweep(path));
   }
   values.forEach((v, i) => {
     if (!Number.isFinite(v)) return;
     svg.append(bars
       ? s("rect", { x: x(i) - step * .36, y: y(v), width: step * .72, height: floor-y(v), rx: mini ? .5 : 2 })
-      : s("circle", { cx: x(i), cy: y(v), r: mini ? 1.8 : daily && i === 7 ? 6 : 3.5 }));
+      : s("circle", { cx: x(i), cy: y(v), r: mini ? daily && i===7 ? 4.5 : 2.6 : daily && i === 7 ? 6 : 3.5 }));
   });
-  if (mini || wide) return svg;
-  inspect(daily ? 7 : unit === "events" ? 23 : 0);
+  if (wide) return svg;
+  if (!mini) inspect(daily ? 7 : unit === "events" ? 23 : 0);
   times.forEach((t, i) => {
-    const target = s("rect", { class: "sample", x: x(i) - step / 2, width: step, y: 0, height: floor+5,
-      tabindex: 0, "aria-label": stamp(t) + " " + metric(values[i], unit) });
+    const start = Math.max(0,x(i)-step/2);
+    const target = s("rect", { class: "sample", x:start, width:Math.min(W,x(i)+step/2)-start, y: 0, height: floor+5,
+      tabindex: mini ? null : 0, "aria-label": stamp(t) + " " + metric(values[i], unit) });
     for (const event of ["focus", "pointerenter", "click"]) target.addEventListener(event, () => inspect(i));
     svg.append(target);
   });
+  if (mini) {
+    const label = daily ? "River flow" : unit==="events" ? "Earthquakes per hour" :
+      unit==="mm" ? "Rain forecast" : "Wind forecast";
+    const caption = daily ? "7 days ago · 2 days ahead" : row.range;
+    readout.textContent=caption;
+    svg.addEventListener("pointerleave",()=>{ readout.textContent=caption; });
+    const ticks=daily ? [0,3,7,9] : [0,Math.floor(times.length/3),Math.floor(times.length*2/3),times.length-1];
+    return h("div",{class:"signal-chart"},
+      h("div",{class:"signal-caption"},h("b",{},label+" · "+unit),readout),svg,
+      h("div",{class:"signal-axis"},ticks.map(i=>h("span",{style:{"--tick":x(i)/W*100+"%"}},
+        daily ? day.format(times[i]) : clock.format(times[i])))));
+  }
   return h("div", { class: "plot" }, svg, readout);
 }

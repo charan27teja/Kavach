@@ -212,5 +212,13 @@ export function environmentMonitor(get = fetch, clock = Date.now, regions = defa
       }));
       return { exercise: true, region, feeds };
     },
+    /** Rain and highest wind of the next 24 hours in every city, for one map of the country. */
+    around() {
+      const now = clock();
+      return regions.flatMap(({ id }) => {
+        const record = state.get(id + "weather"), all = record?.sample && now - record.received < maxAge.weather ? nextDay(record.sample.data as Weather, now) : null;
+        return all ? [{ id, mm: all.forecastMm, kmh: Math.max(...all.windSeries) }] : [];
+      });
+    },
   };
 }

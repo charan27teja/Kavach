@@ -79,7 +79,7 @@ export function pehara(options: { regional?: boolean; ground?: ReturnType<typeof
     practiceReaders: options.practiceReaders, practiceClock: options.practiceClock, alertPolicy: options.alertPolicy,
     environment: options.environment && (region => {
       const snapshot = options.environment?.snapshot(region);
-      return snapshot ? { ...snapshot, storms: options.storms?.snapshot(), landslideHistory: history[region] } : null;
+      return snapshot ? { ...snapshot, storms: options.storms?.snapshot(), stormBefore: options.storms?.before?.() ?? null, around: options.environment?.around?.() ?? [], landslideHistory: history[region] } : null;
     }),
   });
   const app = express();
