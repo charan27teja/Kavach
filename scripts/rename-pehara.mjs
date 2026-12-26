@@ -1,6 +1,10 @@
 // The project is called Pehara since 26 December 2026. This changes the former name in a whole checkout, the same way in
-// every copy, so that branches still fit together:
-//   1. commit your own work, 2. node scripts/rename-pehara.mjs, 3. commit, 4. merge origin/zaraar.
+// every copy. For a branch from before the change, in this order:
+//   1. commit your own work, then: git fetch, git merge ed0f655          the last version with the old name
+//   2. git show origin/zaraar:scripts/rename-pehara.mjs > scripts/rename-pehara.mjs
+//      node scripts/rename-pehara.mjs, then: git add -A, git commit
+//   3. git merge -s ours c5fa84a                                         says that the same rename is already done here
+//   4. git merge origin/zaraar
 // It can run twice without harm. Lines with the words "old name" stay as they are, because phones, links and settings
 // from before still use it.
 import { execFileSync } from "node:child_process";
