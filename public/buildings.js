@@ -28,9 +28,10 @@ const extrusion = (id, props) => ({
   },
 });
 
-export function buildings(map, GL, box, heat, reduced, target) {
+export function buildings(map, GL, box, heat, reduced, target, styleNetwork, mapIcon) {
+  let network = false;
   let flat = false, picking = false, held = false, streamed = false, checkTiles = false, tilt = 56;
-  const pitch = (zoom) => held ? (zoom < start ? 0 : 50) : flat || picking ? 0 : Math.max(0, Math.min(tilt, (zoom - start) * 34));
+  const pitch = (zoom) => held ? (zoom < start ? 0 : 50) : flat || picking ? 0 : Math.max(0, Math.min(network ? Math.min(tilt, 44) : tilt, (zoom - start) * 34));
   const caption = h("span");
   const note = h("small", {}, "Approx. heights");
   const control = h("button", { type: "button", class: "map-depth", onclick: toggle },
@@ -53,7 +54,7 @@ export function buildings(map, GL, box, heat, reduced, target) {
     move.offset = [0, Math.round((view.drop ?? 0) * map.getContainer().clientHeight)];
     if (reduced.matches) map.easeTo({ ...move, duration: 0 });
     else map.flyTo({ ...move, duration: 2600, curve: 1.3 });
-  }, reduced);
+  }, reduced, mapIcon);
   map.addLayer(extrusion("campus-3d", { source: "base", filter: ["==", ["get", "kind"], "building"] }), "past");
 
   function visible(id, show) {
@@ -65,7 +66,7 @@ export function buildings(map, GL, box, heat, reduced, target) {
   const light = (intensity) => { if (Math.abs(intensity - (shine ?? 9)) > 0.01) map.setLight({ anchor: "map", position: [1.45, 216, 41], intensity: (shine = intensity), color: standing ? "#fffdfa" : "#ffffff" }); };
   /** One light, sky and palette for the standing city, wherever it is. */
   function dress(on) {
-    for (const [id, [property, plain, raised]] of Object.entries(tones)) if (map.getLayer(id) && map.getPaintProperty(id, property) !== (on ? raised : plain)) map.setPaintProperty(id, property, on ? raised : plain);
+    if (!styleNetwork?.day) for (const [id, [property, plain, raised]] of Object.entries(tones)) if (map.getLayer(id) && map.getPaintProperty(id, property) !== (on ? raised : plain)) map.setPaintProperty(id, property, on ? raised : plain);
     if (standing === on) return;
     standing = on;
     // Mid-afternoon in the south-west, the same as the close-up scene of Hyderabad.
@@ -75,8 +76,8 @@ export function buildings(map, GL, box, heat, reduced, target) {
   function sync() {
     const zoom = map.getZoom();
     const active = pitch(zoom) > 0;
-    dress(active);
-    const local = urban(active,picking);
+    if (!network) dress(active);
+    const local = urban(active, picking, network);
     for (const [handler, on, off] of [["dragRotate", "enable", "disable"], ["touchPitch", "enable", "disable"], ["touchZoomRotate", "enableRotation", "disableRotation"], ["keyboard", "enableRotation", "disableRotation"]])
       map[handler][active ? on : off]();
     if (!local && zoom >= 14 && !map.getSource("districts") &&
@@ -90,6 +91,8 @@ export function buildings(map, GL, box, heat, reduced, target) {
     visible("districts-3d", active && !local && !streamed);
     visible("campus-3d", active && !local && !streamed);
     visible("world-3d", active && streamed && !local);
+    if (network) styleNetwork(true);
+    else styleNetwork?.day?.(active);
     caption.textContent = active ? "2D" : "3D";
     note.hidden = !active;
     control.title = active ? "Return to overhead view" : "Zoom in and show buildings in 3D";
@@ -140,6 +143,21 @@ export function buildings(map, GL, box, heat, reduced, target) {
   sync();
   return {
     pitch, online,
+    mode: () => network ? "network" : flat ? "plan" : "3d",
+    setView(mode, focus) {
+      if (held || picking || !["plan", "3d", "network"].includes(mode)) return false;
+      if (mode === "network" && !styleNetwork) return false;
+      if (network && mode !== "network") styleNetwork(false);
+      if (!network && mode === "network") dress(false);
+      network = mode === "network";
+      flat = mode === "plan";
+      const zoom = flat ? map.getZoom() : Math.max(16.6, map.getZoom());
+      const center = !flat && (map.getZoom() < 14.5 || (network && focus)) && (focus || target());
+      sync();
+      map.easeTo({ center: center || map.getCenter(), zoom, pitch: pitch(zoom),
+        bearing: flat ? 0 : map.getBearing(), duration: reduced.matches ? 0 : 560 });
+      return true;
+    },
     hold(value) { held = value; adjust(); },
     enable3D() { flat = false; },
     select(value) {

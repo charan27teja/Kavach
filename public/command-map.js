@@ -20,7 +20,7 @@ function aside(e) {
 }
 
 /** Everything the map shows, from what the desk has already filtered. */
-export function markers({ mixed, reports, units, places, closures, quakes, selected, draft, color, act, short, riding, under = () => false }) {
+export function markers({ mixed, reports, units, places, closures, quakes, selected, draft, color, act, short, riding, under = () => false, priorityIcon = ping }) {
   const list = [], legs = [];
   for (const p of places) {
     const free = p.capacity ? p.capacity - p.taken + " free" : "";
@@ -34,7 +34,7 @@ export function markers({ mixed, reports, units, places, closures, quakes, selec
     const chosen = item.id === selected, safe = item.status === "rescued", level = safe ? "safe" : item.report.priority, left = item.outstanding, word = safe ? "Safe" : priorities[level].label;
     const alone = !safe && !item.unitId, part = !safe && item.rescued && item.report.people ? item.rescued / item.report.people : 0;
     list.push({ key: "case:" + item.id, signature: JSON.stringify([chosen, level, left, state, place, crew?.name, coming, via, grade]), point, fit: true, chosen,
-      build: () => pin(["report", level, chosen && "chosen", alone && "alone"].filter(Boolean).join(" "), ping(level, 24),
+      build: () => pin(["report", level, chosen && "chosen", alone && "alone"].filter(Boolean).join(" "), priorityIcon(level, 24),
         [mixed && signs[kind].name, place, safe ? "everyone safe" : word, !safe && waiting, sources[via[0]].by, state].filter(Boolean).join(", "), () => act.report(item), { "data-case": item.id, onpointerenter: aside, onfocus: aside },
         part > 0 && h("i", { class: "gain", style: { "--g": part } }), crew && h("span", { class: "beside" }, picture(kit[crew.equipment].model)), coming && h("span", { class: "with" }, icon(kit[coming].icon, 15)),
         mixed && h("span", { class: "kind", style: { "--ink": signs[kind].hue } }, hazardSign(kind, 14)),

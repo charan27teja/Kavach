@@ -16,7 +16,7 @@ function title(t) {
   return el("watch-name", hazardSign(t.key),
     h("strong",{}, t.name), t.level && h("span",{class:"level " + t.level}, t.level));
 }
-export function watchPanel({ request, say, switchTo, locate, reports, meters, setMeter, endTests, moving = () => {} }) {
+export function watchPanel({ request, say, switchTo, locate, reports, meters, setMeter, endTests, localMaps = false, acknowledged, moving = () => {} }) {
   const root = document.getElementById("watch");
   const end = document.getElementById("liveButton");
   end.remove();
@@ -155,7 +155,7 @@ export function watchPanel({ request, say, switchTo, locate, reports, meters, se
   const alertOf = ({key,name}, state) => el("watch-alert",
     h("strong",{role:"status"},"Test "+state.level.toLowerCase()+" · "+name),
     state.acknowledged ? h("small",{},"Acknowledged") :
-      action("accept-watch",()=>{ meters.acknowledge(city.id,key); version=""; refresh(); },"Acknowledge"));
+      action("accept-watch",()=>{ meters.acknowledge(city.id,key); version=""; refresh(); acknowledged?.(); },"Acknowledge"));
   // Reports count whether a resident or a test sent them, and whichever hazard is on screen.
   const reportsOf = (key, count) => action("see-reports",()=>{collapse();void reports(key);},
     count.reports+(count.reports===1?" report":" reports")+" · "+count.waiting+" waiting",icon("next",16));
@@ -167,7 +167,7 @@ export function watchPanel({ request, say, switchTo, locate, reports, meters, se
   }
   function card(profile, row, state, count) {
     const {key,name} = profile, level = levelOf(row);
-    const view = reading("mini",profile,row,key==="bhu" ? groundTrace("mini",chart(row,"mini")) : chart(row,"mini"),
+    const view = reading("mini",profile,row,key==="bhu" && !localMaps ? groundTrace("mini",chart(row,"mini")) : chart(row,"mini"),
       [el("reading",h("b",{},row.value),h("span",{},row.label),icon("next",13)),wordsOf(key,row),nextOf(key),sourceOf(key,row),row.recent && h("small",{},row.recent)]);
     const main = action("feed-select",() => void focusOn(key),title({key,name,level}),view.graph,view.number);
     main.dataset.focus = key;
@@ -189,7 +189,7 @@ export function watchPanel({ request, say, switchTo, locate, reports, meters, se
       count?.reports ? reportsOf(key,count) : "",close);
     const extra = row.secondary && row.secondary.value !== "—" ? row.secondary.label+" · "+row.secondary.value : row.recent;
     const box = h("section",{class:"watch-strip","data-hazard":key,style:{"--ink":signs[key].hue}});
-    const view = reading("wide",profile,row,key==="bhu" ? groundTrace("wide",chart(row,"wide")) : [h("small",{},row.title+" ("+row.unit+") · "+row.range),chart(row,"wide")],
+    const view = reading("wide",profile,row,key==="bhu" && !localMaps ? groundTrace("wide",chart(row,"wide")) : [h("small",{},row.title+" ("+row.unit+") · "+row.range),chart(row,"wide")],
       [el("reading",h("b",{},row.value)),wordsOf(key,row),nextOf(key),h("small",{class:"strip-label"},row.label),sourceOf(key,row),extra && h("small",{},extra)]);
     box.append(
       el("strip-now",title({key,name:profile.name,level:levelOf(row)}),view.number),
@@ -213,7 +213,7 @@ export function watchPanel({ request, say, switchTo, locate, reports, meters, se
     toggle.classList.toggle("hot",readings.some(r=>r.active && !r.acknowledged) || Object.values(currentCounts).some(c=>c?.reports));
     if (active!=="all") root.replaceChildren(strip(active,currentFeeds[active],meters.get(city.id,active),currentCounts[active]));
     else root.replaceChildren(el("watch-head",h("h2",{},"Monitoring"),h("span",{class:fresh?"pulse":"paused"},
-      fresh?"Feeds current":currentFeeds.jal.feed.status==="loading"?"Connecting":"Check feeds")),
+      localMaps ? "External feeds disabled" : fresh?"Feeds current":currentFeeds.jal.feed.status==="loading"?"Connecting":"Check feeds")),
       ...profiles.map((p,i)=>card(p,currentFeeds[p.key],readings[i],currentCounts[p.key])),
       el("watch-foot","Practice reports stay only while a test is past its limit. Nothing is sent outside."));
     (root.querySelector(".strip-test") ?? root).append(end);

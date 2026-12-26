@@ -75,7 +75,7 @@ const onlineText = () => [
 ];
 
 export async function createMap(box, on) {
-  let map, GL, depth, detailPoint,
+  let map, GL, depth, cartography, detailPoint,
     cells = [],
     heatMode = "off",
     least = 24,
@@ -220,6 +220,7 @@ export async function createMap(box, on) {
     await new Promise((resolve) => map.once("load", resolve));
     map.on("click", (e) => pick(e.lngLat));
     map.on("move", redraw);
+    if (on.position) map.on("move", on.position);
     map.on("zoom", sizes);
     // Boats are drawn at fixed headings, so they turn with the map.
     map.on("rotate", () => {
@@ -238,11 +239,13 @@ export async function createMap(box, on) {
       ["direction", "plan", "#1056b9", 3, [2, 2]],
     ])
       map.addLayer({ id, type: "line", source: "legs", filter: ["==", ["get", "kind"], filter], layout: { "line-cap": dash ? "butt" : "round", "line-join": "round" }, paint: { "line-color": color, "line-width": width, ...(dash ? { "line-dasharray": dash } : {}) } });
+    cartography = on.networkStyle?.(map);
     depth = buildings(map, GL, box, heat, reduced, () => {
       const firstMatch = matching && [...matching].find((id) => marks.has("case:" + id));
       const target = matching ? marks.get("case:" + firstMatch)?.at : detailPoint;
       return target && xy(target);
-    });
+    }, cartography, on.mapIcon);
+    if (on.plan) depth.setView("plan");
     if (!on.localOnly) void goOnline();
   } catch (error) {
     console.warn("Using the simple map:", error.message);
@@ -252,8 +255,11 @@ export async function createMap(box, on) {
       redraw();
       moved();
       sizes();
+      on.position?.();
     });
     GL = null;
+    cartography = null;
+    depth = null;
   }
   box.append(heat);
   if (on.riverView) musi = on.riverView(map, GL, box, depth, reduced);
@@ -603,6 +609,11 @@ export async function createMap(box, on) {
   }
   return {
     musi,
+    hasDepth: !!GL,
+    viewMode: () => depth?.mode() ?? "plan",
+    networkPin: (point) => cartography?.pin?.(point),
+    setView: (mode, point) => depth?.setView(mode, point && xy(point)) ?? false,
+    zoomLevel: () => map.getZoom(),
     update,
     pins,
     convoy,

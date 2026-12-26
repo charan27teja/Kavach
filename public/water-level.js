@@ -60,7 +60,7 @@ export function buildings({ step, buildings: n }, level) {
 export const reached = ({ past }, level) => past.filter((p) => p.rise <= level + 1e-6).reverse();
 
 /** The staff gauge on the map. `set` moves the water, `things` lists the open reports and relief sites with their points, `arrive` brings the river into view. */
-export function staff({ set, things, show, arrive, reduced = false }) {
+export function staff({ set, things, show, arrive, reduced = false, buttonIcon = icon("staff", 20) }) {
   let level = 0, facts, frame = 0, open = false, wet = new Set();
   const input = h("input", { type: "range", min: "0", max: String(TOP), step: "0.1", value: "0", "aria-label": "Water level above normal", oninput: () => { cancelAnimationFrame(frame); move(Number(input.value)); } });
   const figure = (sign, one, many) => { const n = h("b"), word = h("span"), row = h("li", {}, icon(sign, 19), n, word); return { row, write(k) { n.textContent = count.format(k); word.textContent = k === 1 ? one : many; } }; };
@@ -70,7 +70,7 @@ export function staff({ set, things, show, arrive, reduced = false }) {
   const node = h("section", { id: "gauge", hidden: true, "aria-label": "If the Musi rises" },
     h("div", { class: "staff" }, marks, h("i", { class: "fill" }), input),
     h("div", { class: "sum" }, h("p", { class: "level" }, h("small", {}, "If the Musi rises"), value), h("ul", {}, homes.row, calls.row, sites.row), last, h("small", { class: "hint" }, "Calculated from the terrain, not a forecast")));
-  const button = h("button", { type: "button", id: "gaugeButton", "aria-expanded": "false", "aria-controls": "gauge", onclick: () => (open ? close() : begin()) }, icon("staff", 20), "Water level");
+  const button = h("button", { type: "button", id: "gaugeButton", "aria-expanded": "false", "aria-controls": "gauge", onclick: () => (open ? close() : begin()) }, buttonIcon, "Water level");
 
   let written = "";
   function write() {

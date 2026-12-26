@@ -123,7 +123,7 @@ function streetDetail(map) {
   );
 }
 
-export function city(map, GL, box, dive, reduced) {
+export function city(map, GL, box, dive, reduced, mapIcon = icon) {
   if (!protocol) {
     protocol = new Protocol();
     GL.addProtocol("pmtiles", protocol.tile);
@@ -131,6 +131,7 @@ export function city(map, GL, box, dive, reduced) {
   const admin = document.body.dataset.role === "admin";
   const host = box.parentElement;
   let failed = false,
+    network = false,
     active = false,
     picking = false,
     relief = true,
@@ -433,20 +434,20 @@ export function city(map, GL, box, dive, reduced) {
     giveWay(show);
     visibility("hyd-plan", show && !active);
     visibility("hyd-depth", show && active);
-    const detailed = show && active && rich;
+    const detailed = show && active && rich && !network;
     for (const id of ["aerial", "hyd-shadow", "span-shadow", "raised-spans", "canopy-shadows"]) visibility(id, detailed);
-    tint(show && active);
+    tint(show && active && !network);
     dress(detailed);
     hush(detailed);
     visibility("school-points", schools && !picking);
     visibility("school-names", schools && !picking && !!map.getSource("world"));
-    visibility("slopes", relief && !terrainFailed && !picking);
-    const useTerrain = show && active && relief && !terrainFailed;
+    visibility("slopes", relief && !terrainFailed && !picking && !network);
+    const useTerrain = show && active && relief && !terrainFailed && !network;
     if (Boolean(map.getTerrain()) !== useTerrain)
       map.setTerrain(useTerrain ? { source: "relief", exaggeration: 1 } : null);
     if (!show || picking || map.getZoom() < 14.3) clear();
     if (picking) menu.open = false;
-    if (show && rich && !installing && !refresh) {
+    if (show && rich && !network && !installing && !refresh) {
       if (detailed && map.getZoom() >= 14.6) begin();
       else early ??= setTimeout(warm, 3000);
     }
@@ -492,7 +493,7 @@ export function city(map, GL, box, dive, reduced) {
         orbit.setAttribute("aria-pressed", "true");
         circle();
       },
-    }, icon("map-orbit", 18), "Orbit");
+    }, mapIcon("map-orbit", 18), "Orbit");
     details.append(orbit);
   }
   function inspect(title, body, coords) {
@@ -529,13 +530,15 @@ export function city(map, GL, box, dive, reduced) {
     const f = map.queryRenderedFeatures(e.point, { layers: ["hyd-depth", "hyd-plan"] })[0];
     if (!f) {
       const place = map.queryRenderedFeatures(e.point, {
-        layers: ["grounds", "crossings", "canals", "reservoirs", "drains"],
+        layers: ["grounds", "crossings", "canals", "reservoirs", "drains",
+          ...(network ? ["arterials","local-roads","network-footways"].filter(id => map.getLayer(id)) : [])],
       })[0];
       if (place) {
         const { kind, name, bridge } = place.properties;
         inspect(
           name || kind,
-          bridge ? "Road segment with a mapped bridge · access unverified" : "Mapped " + kind.replaceAll("_", " "),
+          bridge ? "Road segment with a mapped bridge · access unverified" : "Mapped " + (kind || "feature").replaceAll("_", " ") +
+            (network && place.source === "metro-transportation" ? " · access unverified" : ""),
           e.lngLat,
         );
       }
@@ -564,7 +567,7 @@ export function city(map, GL, box, dive, reduced) {
             sync();
           },
         },
-        icon(symbol, 17), name,
+        mapIcon(symbol, 17), name,
       );
       return btn;
     };
@@ -579,7 +582,7 @@ export function city(map, GL, box, dive, reduced) {
         const arrive = () => map.getZoom() > 15 && introduce(site);
         if (map.isMoving()) map.once("moveend", arrive);
         else arrive();
-      } }, icon(site.kind === "relief" ? "map-shelter" : "map-landmark", 18), site.name);
+      } }, mapIcon(site.kind === "relief" ? "map-shelter" : "map-landmark", 18), site.name);
     const go = (label, lng, lat, z, school = false) =>
       h(
         "button",
@@ -592,7 +595,7 @@ export function city(map, GL, box, dive, reduced) {
             dive([lng, lat], z);
           },
         },
-        icon(school ? "map-school" : "map-area", 18), label,
+        mapIcon(school ? "map-school" : "map-area", 18), label,
       );
     const find = (...place) => go(...place, true);
     const input = h("input", { type: "search", placeholder: "Find a landmark, shelter or school", "aria-label": "Find a landmark, shelter or school" });
@@ -625,7 +628,7 @@ export function city(map, GL, box, dive, reduced) {
     });
     show();
     menu.append(
-      h("summary", {}, icon("map-explore", 20), "Explore"),
+      h("summary", {}, mapIcon("map-explore", 20), "Explore"),
       h(
         "div",
         { class: "urban-body" },
@@ -667,7 +670,8 @@ export function city(map, GL, box, dive, reduced) {
       if (!orbiting) clear();
     });
   }
-  return (tilted, selecting) => {
+  return (tilted, selecting, roadsOnly = false) => {
+    network = roadsOnly;
     active = tilted;
     picking = selecting;
     return sync();
