@@ -11,7 +11,7 @@ export const CONFIG = {
   TIER_STRONG: 60, TIER_MODERATE: 35,
   WATER_POINTS: { none: 0, ankle: 5, knee: 12, waist: 22, chest: 32, roof: 40, unknown: 15 },
   NEED_POINTS: { rescue: 25, medical: 25, evacuation: 15, supplies: 5, info: 0, all_clear: 0 },
-  DEFAULT_PEOPLE: 4, PEOPLE_MAX: 20, VULNERABLE: 15, WAIT_EVERY_MIN: 5, WAIT_MAX: 10,
+  DEFAULT_PEOPLE: 4, PEOPLE_MAX: 20, VULNERABLE: 15, WAIT_EVERY_MIN: 5, WAIT_MAX: 10, PRONE_POINTS: [15, 10, 5], // in a danger-prone area, within 1 km, within 3 km
   BAND_CRITICAL: 70, BAND_HIGH: 45, SPEED_KMH: { boat: 8, team: 15 }, BOAT_WATER_STEP: 3,
   UNDERSTAND_BATCH: 8, MAX_TEXT: 500, MAX_TYPED_PER_SESSION: 15,
   MAX_SESSIONS: 40, SESSION_TTL_MS: 1800000, PROMPT_VERSION: 1,

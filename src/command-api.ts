@@ -58,7 +58,7 @@ export function commandApi(store: SqliteIncidents, desk: string, state: () => St
     const reviews = (req.app.locals.coordination?.review.list(found.data,entries.map(e => e.incident)) ?? []) as { id: string; flags: { blocked: boolean } | null; rejected: string[] }[];
     const skip = Object.fromEntries(reviews.filter(r => r.rejected.length || r.flags?.blocked).map(r => [r.id, r.flags?.blocked ? null : r.rejected]));
     const units = state().units.filter(u => u.city === desk && u.region === found.data && !loans.has(u.id)).map(({id,name,kind,capacity,paused,point,region,equipment}) => ({id,name,kind,capacity,paused,point,region,equipment}));
-    res.set("Cache-Control","no-store").json(advice?.(found.data,{entries,links:store.links(),units,skip}) ?? {on:false,suggestions:[],checks:[]});
+    res.set("Cache-Control","no-store").json(advice?.(found.data,{entries,links:store.links(),units,skip}) ?? {on:false,suggestions:[],checks:[],evidence:{}});
   });
   router.post("/link", (req,res) => {
     const {parent,revision,witness,otherRevision} = link.parse(req.body);

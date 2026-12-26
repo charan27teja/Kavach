@@ -139,7 +139,7 @@ class Call {
  */
 export function talk(api, { where, city, done, form, notify, demo, submit, name = "Pehara" }) {
   if (document.getElementById("voice")) return;
-  let call = null, frame = 0, facts = {}, heard = "", reference = "", lines = [], language = "en", near = null, starting = false;
+  let call = null, frame = 0, facts = {}, heard = "", reference = "", asked = false, lines = [], language = "en", near = null, starting = false;
   const box = h("dialog", { id: "voice", "aria-labelledby": "voice-title" });
   const close = () => h("button", { type: "button", class: "link voice-close", "aria-label": "Close", onclick: () => box.close() }, icon("close", 22));
   const t = () => WORDS[language];
@@ -236,7 +236,15 @@ export function talk(api, { where, city, done, form, notify, demo, submit, name 
       show();
       return { ...saved, already_sent: !!reference };
     }
-    if (name === "send_report") return send(args.without_place === true);
+    if (name === "send_report") {
+      // The number decides how many crews go, so it is asked for once. A caller who cannot say is never held up by it.
+      if (!reference && !asked && !facts.people && !facts.unknown && facts.danger !== "standard") {
+        asked = true;
+        setTimeout(() => { if (box.open && !reference && placed()) void send(); }, 20_000);
+        return { sent: false, reason: "Ask now how many people need help. Save the answer, or people_unknown=true, and then call send_report again at once." };
+      }
+      return send(args.without_place === true);
+    }
     if (name === "end_call") { call.finish(); return { ok: true }; }
     return { error: "unknown" };
   }

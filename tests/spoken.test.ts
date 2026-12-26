@@ -1,16 +1,16 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pehara } from "../src/pehara.ts";
-import { KINDS } from "../src/spoken.ts";
-import { voicePass } from "../src/voice.ts";
+import { KINDS, LINE } from "../src/spoken.ts";
+import { instructions, voicePass } from "../src/voice.ts";
 // @ts-expect-error Browser code has no type file.
-import { spokenReport } from "../public/voice-report.js";
+import { readiness, spokenReport } from "../public/voice-report.js";
 // @ts-expect-error Browser code has no type file.
 import { callLocations } from "../public/voice-location.js";
 
@@ -46,6 +46,15 @@ test("the resident page gets a pass that works once, without the key, for the di
   assert.ok(/Never bring up practice, simulation/.test(text) && /asks whether this is a real emergency service, say truthfully/.test(text) && !text.includes("Say it is practice") && text.includes(pass.near) && /Never say that help, a boat or a team is coming/.test(text) && /Never tell the caller to wait for rescue/.test(text));
   assert.deepEqual(setup.tools[0].functionDeclarations[0].parameters.properties.hazard.enum, KINDS);
   assert.doesNotMatch(text, /\nfire:|forest fire|Kavach/, "there is no fire desk"); // the last word is the old name
+});
+
+test("the number of people is asked for in immediate danger too, and nobody is held up who cannot say", () => {
+  const at = { point: { lat: 17.4, lng: 78.4 } }, facts = { hazard: "flood", danger: "critical", somewhere_else: true };
+  assert.deepEqual(readiness(facts, at).missing, ["people"]);
+  for (const known of [{ people: 10 }, { unknown: true }, { danger: "standard" }]) assert.equal(readiness({ ...facts, ...known }, at).ready, true);
+  assert.match(instructions("en", null, true, [], LINE), /Ask once how many people need help[^.]*also in immediate danger/);
+  const page = readFileSync(new URL("../public/voice.js", import.meta.url), "utf8");
+  assert.match(page, /name === "send_report"\) \{[^]*?!asked && !facts\.people && !facts\.unknown[^]*?Ask now how many people need help/);
 });
 
 test("when the first voice is at its limit, the backup voice gets the call, and one refusal by both ends it", async () => {
@@ -129,7 +138,7 @@ test("a place in the transcript or area field works even when the voice tool lea
 test("a shared pin needs permission, late GPS works and a correction never uses the old location", async () => {
   let point: typeof pin | null = null;
   const call = conversation(() => point);
-  await call.save({ hazard: "cyclone", danger: "critical" });
+  await call.save({ hazard: "cyclone", danger: "critical", people: 3 });
   point = pin;
   assert.equal(call.placed(), null);
   const shared = await call.save({}, "Use the location I shared");

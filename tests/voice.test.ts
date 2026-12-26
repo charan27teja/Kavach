@@ -232,7 +232,7 @@ test("corrections clear flood depth and custom locations never substitute phone 
   assert.equal(report.atLeast, true);
   assert.equal(report.place, "Exercise tower");
   assert.equal(report.hazard, "fire");
-  assert.equal(readiness({ hazard: "heatwave", danger: "critical", somewhere_else: false }, { point: pin }).ready, true);
+  assert.equal(readiness({ hazard: "heatwave", danger: "critical", unknown: true, somewhere_else: false }, { point: pin }).ready, true);
 });
 
 test("offline explicit hazard phrases preserve the hazard across languages", () => {

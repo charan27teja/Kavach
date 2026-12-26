@@ -559,12 +559,30 @@ function match(a, b) {
     h("div", { class: "pair" }, button("go", null, "Yes, join them", async () => { if (await act(() => request("command/link", { parent: parent.id, witness: witness.id, revision: parent.revision, otherRevision: witness.revision }), "Joined. They are counted once.")) inspect(parent.id); }),
       button("soft", null, "No", () => { declined.add([a.id, b.id].sort().join()); sessionStorage.peharaDeclined = JSON.stringify([...declined]); render(); })));
 }
+const supports = { strong: "Strong", moderate: "Moderate", weak: "Weak, verify first" };
+/** How well a report is supported. It stands beside the danger and never changes it. */
+function support(i) {
+  const e = advice?.evidence?.[i.id];
+  if (!e) return null;
+  return h("details", { class: "past support " + e.tier }, h("summary", {}, h("i"), "How well supported", h("strong", {}, supports[e.tier] + " · " + e.score + " of 100"), icon("down", 15)),
+    h("ul", {}, e.factors.map((f) => h("li", { class: f.points ? "" : "none" }, f.label, h("b", {}, f.points + " of " + f.max)))),
+    e.sources > 1 && h("p", {}, e.sources + " separate people reported it."), e.notes.map((n) => h("p", {}, n)),
+    h("small", {}, "Points for evidence, not a probability. The danger is shown separately."));
+}
+/** What makes it urgent, point by point: also how many people, and how close it is to ground that is known to be dangerous. */
+function urgency(i) {
+  const u = advice?.evidence?.[i.id]?.urgency;
+  if (!u) return null;
+  return h("details", { class: "past support " + (u.score >= 70 ? "weak" : u.score >= 45 ? "moderate" : "calm") }, h("summary", {}, h("i"), "How urgent", h("strong", {}, u.score + " of 100"), icon("down", 15)),
+    h("ul", {}, u.factors.map((f) => h("li", { class: f.points ? "" : "none" }, f.label, h("b", {}, f.points + " of " + f.max)))),
+    u.near && h("p", {}, u.near), h("small", {}, "Life in danger always goes first. Within each level the higher score goes first."));
+}
 function casePage(id) {
   const node = h("div", { class: "page case" }), body = h("div", { class: "stack" }), foot = h("div", { class: "foot" });
   node.append(body, foot);
   return { node, update() {
     const i = chosen(), jobs = allRuns(i).map((job) => ({ job, u: data.units.find((x) => x.id === job.unitId) })).filter((x) => x.u), pair = twins(i)[0], { grade, facts: more } = known4(i);
-    const moving = (job) => open(job) && !there(job) && !!trip.get(job.key), key = JSON.stringify([stamp(i), twins(i).map((x) => x.id), kin.late(i) ? 1 : 0, witnesses(i).length, jobs.map(({ job, u }) => [u.name, state(job), moving(job)]), data.processing?.[i.id], reads.key(i.id), [i, ...witnesses(i)].map((x) => talk.key(x.id))]);
+    const moving = (job) => open(job) && !there(job) && !!trip.get(job.key), key = JSON.stringify([stamp(i), twins(i).map((x) => x.id), kin.late(i) ? 1 : 0, witnesses(i).length, jobs.map(({ job, u }) => [u.name, state(job), moving(job)]), data.processing?.[i.id], reads.key(i.id), [i, ...witnesses(i)].map((x) => talk.key(x.id)), advice?.evidence?.[i.id]]);
     mount(body, key, () => [heading(i, back, tabs[tab][0]), crowd(i),
       point(i) && map && shell.ruler(point(i)),
       h("ol", { class: "track" }, steps.map(([name, sign], n) => h("li", { class: n < reached[i.status] ? "done" : n === reached[i.status] ? "now" : "" }, h("i", {}, icon(n < reached[i.status] ? "check" : n ? sign ?? kit[kindOf(i).crew].icon : sources[i.report.channel].icon, 16)), name))),
@@ -577,6 +595,8 @@ function casePage(id) {
       i.resident?.remindedAt && h("strong", {}, "Still unresolved · reminder at " + clock(i.resident.remindedAt)),
       h("div", { class: "scenecard" }, gauge(keyOf(i), grade), h("dl", {}, [[kindOf(i).map.key, grade ? kindOf(i).map.steps[grade - 1] : "Not known"], ...more].map(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]))),
       h("section", { class: "stack" }, h("h2", {}, "How it reached us", witnesses(i).length ? h("small", {}, witnesses(i).length + 1 + " reports, counted once") : null), [i, ...witnesses(i)].map((x) => [quote(x), talk.card(x.id)]), reads.card(i)),
+      urgency(i),
+      support(i),
       h("details", { class: "past" }, h("summary", {}, "History", icon("down", 15)), h("ul", {}, i.events.map((e, n) => [happened(i, e, n), e]).filter(([x]) => x).reverse().map(([[text], e]) => h("li", {}, text, ago(e.at)))))]);
     safeBefore = i.rescued;
     mount(foot, key, () => [i.status === "delivered" ? button("go wide", "check", "Review and choose a crew", async () => { if (await act(() => api.update(i, { action: "acknowledge" }))) plan(); })
@@ -670,7 +690,7 @@ async function advise() {
   if (!got || city?.id !== id) return;
   const changed = plain(got) !== plain(advice ?? {});
   advice = got;
-  if (changed && tab === "emergencies" && !selected) render();
+  if (changed && (selected || tab === "emergencies")) render();
 }
 /** Only what still holds: the people still wait, and the crews are still free. */
 const suggested = () => (advice?.suggestions ?? []).filter((s) => {

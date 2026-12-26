@@ -932,3 +932,11 @@ dialog .pair{margin-top:8px}
   .alone .ping.critical::before{animation:none!important;transform:scale(1.55);opacity:.3}
   .report .ping::after,.alone .ping.urgent::before{display:none!important}
 }
+.mini.doubt{color:#9a3f0a;background:#fff0e2;border-radius:20px;padding:2px 9px;width:max-content}
+.support summary>i{width:10px;height:10px;border-radius:50%;background:var(--safe)}
+.support.calm summary>i{background:#1d63c4}
+.support.moderate summary>i{background:#c77700}
+.support.weak summary>i{background:#c2222d}
+.support summary strong{color:var(--ink);font-weight:650}
+.support li.none{color:var(--muted)}
+.support p,.support small{margin:8px 0 0;font-size:13px;color:var(--muted)}

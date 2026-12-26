@@ -98,12 +98,19 @@ export function headcount(reports: ReportPair[], groups: string[][], scores: Map
   return rangeOf(countClaims(reports, groups, scores));
 }
 
-export function urgencyOf(i: { need_type: NeedType; water_level: WaterLevel | null; people_max: number | null;
-  vulnerable: boolean; waited_min: number }): number {
-  const wait = Math.min(CONFIG.WAIT_MAX, Math.floor(Math.max(0, i.waited_min) / CONFIG.WAIT_EVERY_MIN));
-  return Math.min(100, CONFIG.NEED_POINTS[i.need_type] + CONFIG.WATER_POINTS[i.water_level ?? "unknown"] +
-    Math.min(CONFIG.PEOPLE_MAX, i.people_max ?? CONFIG.DEFAULT_PEOPLE) + (i.vulnerable ? CONFIG.VULNERABLE : 0) + wait);
+type Danger = { need_type: NeedType; water_level: WaterLevel | null; people_max: number | null; vulnerable: boolean; waited_min: number };
+export type Part = { label: string; points: number; max: number };
+/** What makes a rescue urgent, point by point, so that the officer can check every number. */
+export function urgencyParts(i: Danger): Part[] {
+  return [
+    { label: "Kind of help", points: CONFIG.NEED_POINTS[i.need_type], max: CONFIG.NEED_POINTS.rescue },
+    { label: "Water level", points: CONFIG.WATER_POINTS[i.water_level ?? "unknown"], max: CONFIG.WATER_POINTS.roof },
+    { label: "Number of people", points: Math.min(CONFIG.PEOPLE_MAX, i.people_max ?? CONFIG.DEFAULT_PEOPLE), max: CONFIG.PEOPLE_MAX },
+    { label: "Children, elderly or ill", points: i.vulnerable ? CONFIG.VULNERABLE : 0, max: CONFIG.VULNERABLE },
+    { label: "Waiting time", points: Math.min(CONFIG.WAIT_MAX, Math.floor(Math.max(0, i.waited_min) / CONFIG.WAIT_EVERY_MIN)), max: CONFIG.WAIT_MAX },
+  ];
 }
+export const urgencyOf = (i: Danger): number => Math.min(100, urgencyParts(i).reduce((sum, part) => sum + part.points, 0));
 
 export function bandOf(urgency: number): Incident["band"] {
   return urgency >= CONFIG.BAND_CRITICAL ? "critical" : urgency >= CONFIG.BAND_HIGH ? "high" : "moderate";

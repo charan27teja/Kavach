@@ -13,6 +13,7 @@ import { createLiveGateway, hedged } from "./ai/gateway.ts";
 import { backupReader, listener } from "./ai/listener.ts";
 import type { LineIn } from "./channels.ts";
 import { loadCity } from "./city.ts";
+import { proneIn } from "./prone.ts";
 import { operations } from "./operations.ts";
 import { seismograph } from "./seismograph.ts";
 import { haversineKm } from "./geo.ts";
@@ -64,7 +65,7 @@ const world: World = (region, hazard) => {
   const relief = found.places.filter((p: any) => (hazard === "flood" || hazard === "cyclone" ? p.kind === "shelter" : p.kind === "ground" || p.kind === "shelter"))
     .map((p: any) => ({ id: p.id, name: p.name, point: p.point, ...(p.capacity ? { capacity: p.capacity, sheltered: p.taken ?? 0 } : {}) }));
   const areas = region === "hyderabad" ? loadCity().localities : (places[region]?.hoods ?? []).map(([name, lat, lng]: [string, number, number]) => ({ id: name, name, lat, lng, aliases: [] }));
-  return { relief, localities: areas.length ? areas : [{ id: city.id, name: city.name, ...city.center, aliases: [] }] };
+  return { prone: proneIn(region, hazard), relief, localities: areas.length ? areas : [{ id: city.id, name: city.name, ...city.center, aliases: [] }] };
 };
 
 export function pehara(options: { regional?: boolean; ground?: ReturnType<typeof seismograph>; file: string; key: string; clock?: () => number; practiceClock?: () => number; alertPolicy?: typeof import("./duty-alerts.ts").defaultPolicy; practiceReaders?: PracticeReaders; hear?: Parameters<typeof messages>[1]["hear"]; backup?: Parameters<typeof messages>[1]["backup"]; everywhere?: boolean; environment?: ReturnType<typeof environmentMonitor>; storms?: ReturnType<typeof cycloneMonitor>; reader?: AiGateway | null; adviser?: AiGateway | null; answers?: string; voice?: { key: string; get?: typeof fetch } | null }) {

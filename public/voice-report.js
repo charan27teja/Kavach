@@ -38,7 +38,7 @@ export function readiness(facts, at) {
   const missing = [];
   if (!facts.hazard) missing.push("hazard");
   if (!at) missing.push("place or landmark");
-  if (!facts.people && !facts.unknown && !["standard", "critical"].includes(facts.danger)) missing.push("people");
+  if (!facts.people && !facts.unknown && facts.danger !== "standard") missing.push("people");
   if (facts.hazard === "other" && !facts.what) missing.push("what happened");
   return { missing, ready: !missing.length };
 }

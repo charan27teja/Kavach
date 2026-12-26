@@ -11,15 +11,20 @@ import { haversineKm } from "./geo.ts";
 import { unsupportedNumbers } from "./pipeline/explain.ts";
 import { cacheOnlyGateway } from "./runtime.ts";
 import type { Hazard, Incident } from "./shared/contracts.ts";
+import type { Prone } from "./prone.ts";
 import { crewsOf, unseated } from "./shared/crews.ts";
 import { unavailable } from "./shared/sqlite-incidents.ts";
 // @ts-expect-error Shared browser code.
 import { listed, pickCrews, share } from "../public/crew-plan.js";
 
 type Source = "gemini" | "saved" | "rules";
-export type Suggestion = { id: string; incident: string; revision: number; crews: { unit: string; seats: number; km: number }[]; people: number | null; left: number; relief: string | null; reason: string; source: Source };
-export type Advice = { on: boolean; down: boolean; pending: boolean; at: number; suggestions: Suggestion[]; checks: { incident: string; question: string }[] };
-export type World = (region: string, hazard: Hazard) => { relief: DeskRelief[]; localities: { id: string; name: string; lat: number; lng: number; aliases: string[] }[] };
+export type Suggestion = { id: string; incident: string; revision: number; crews: { unit: string; seats: number; km: number }[]; people: number | null; left: number; relief: string | null; reason: string; source: Source; unverified?: true };
+/** How well a report is supported, by the rules of section 5.2 of the design. It is not a probability and never lowers how urgent the report is. */
+export type Reliability = { score: number; tier: "strong" | "moderate" | "weak"; sources: number; factors: { key: string; label: string; points: number; max: number }[]; notes: string[];
+  /** How dangerous it is, which is kept apart from how well it is supported. */
+  urgency: { score: number; near: string | null; factors: { label: string; points: number; max: number }[] } | null };
+export type Advice = { on: boolean; down: boolean; pending: boolean; at: number; suggestions: Suggestion[]; checks: { incident: string; question: string }[]; evidence: Record<string, Reliability> };
+export type World = (region: string, hazard: Hazard) => { relief: DeskRelief[]; localities: { id: string; name: string; lat: number; lng: number; aliases: string[] }[]; prone?: Prone };
 
 /** Boats go to floods. Everything else is for the rescue teams. */
 const equipmentFor = (hazard: Hazard) => (hazard === "flood" ? "boat" : "ground");
@@ -42,31 +47,37 @@ export class SavedAnswers extends ItemCache {
   override get<T>(ns: string, key: unknown): T | undefined { return super.get<T>(ns, key) ?? this.#shipped?.get<T>(ns, key); }
 }
 
-export async function advise(region: string, view: DeskView, world: World, ai: AiGateway, cache: ItemCache | null, now = Date.now()): Promise<Pick<Advice, "suggestions" | "checks">> {
+export async function advise(region: string, view: DeskView, world: World, ai: AiGateway, cache: ItemCache | null, now = Date.now()): Promise<Pick<Advice, "suggestions" | "checks" | "evidence">> {
   const parents = new Map(view.links.map((l) => [l.witness, l.parent])), byId = new Map(view.entries.map((e) => [e.incident.id, e.incident]));
   const open = view.entries.filter((e) => e.incident.status !== "rescued"), used = new Set(open.flatMap((e) => (parents.has(e.incident.id) ? [] : crewsOf(e.incident))));
-  const order = new Map<string, number>(), facts = new Map<string, { vulnerable: boolean; held: boolean }>(), checks: Advice["checks"] = [];
+  const order = new Map<string, number>(), facts = new Map<string, { vulnerable: boolean; held: boolean; weak: boolean; minor: boolean }>(), checks: Advice["checks"] = [], evidence: Advice["evidence"] = {};
   for (const hazard of new Set(open.map((e) => e.incident.report.hazard))) {
-    const { relief, localities } = world(region, hazard), group = open.filter((e) => e.incident.report.hazard === hazard);
+    const { relief, localities, prone } = world(region, hazard), group = open.filter((e) => e.incident.report.hazard === hazard);
     const cases = group.map(({ owner, incident: i }): DeskCase => ({
       id: i.id, owner, place: i.report.landmark ?? "Location not given", details: i.report.details, point: i.verifiedPoint ?? i.report.point ?? i.resident?.addedPoint, people: i.report.people ?? 1, picked: i.rescued,
       ...(i.report.people === null ? { atLeast: true } : {}), ...(i.report.depth ? { depth: i.report.depth } : {}), created: Date.parse(i.receivedAt), ...(i.resident?.remindedAt ? { raisedAt: Date.parse(i.resident.remindedAt) } : {}),
-      ...(parents.has(i.id) ? { closed: "Joined", same: parents.get(i.id) } : {}), ...(CHANNEL[i.report.channel] ? { via: CHANNEL[i.report.channel] } : {}), ...(i.report.channel === "social" && !i.verifiedPoint ? { approx: true } : {}),
+      ...(parents.has(i.id) ? { closed: "Joined", same: parents.get(i.id) } : {}), ...(CHANNEL[i.report.channel] ? { via: CHANNEL[i.report.channel] } : {}), ...(!i.verifiedPoint && (i.report.channel === "social" || i.resident?.approx) ? { approx: true } : {}), // a named place is not an exact location
     }));
     // Ranking and matching use the rules, so they never wait. Gemini gets one question, further down. The crews are chosen there too.
-    const read = await assess({ cases, units: [], relief, localities, now }, cacheOnlyGateway(), null);
+    const read = await assess({ cases, units: [], relief, localities, now, prone }, cacheOnlyGateway(), null);
     read.order.forEach((id, n) => order.set(id, n));
-    for (const c of cases) { const r = read.cases[c.id]; if (r) facts.set(c.id, { vulnerable: r.vulnerable, held: !!r.same || r.need === "all_clear" }); }
+    for (const c of cases) { const r = read.cases[c.id]; if (!r) continue;
+      facts.set(c.id, { vulnerable: r.vulnerable, held: !!r.same || r.need === "all_clear", weak: r.tier === "weak", minor: r.band === "moderate" });
+      if (r.tier) evidence[c.id] = { score: r.proof, tier: r.tier, sources: r.sources, factors: r.factors.map(({ key, label, points, max }) => ({ key, label, points, max })), notes: r.flags, urgency: r.band ? { score: r.urgency, near: r.near ?? null, factors: r.parts } : null };
+    }
     checks.push(...read.checks.map((c) => ({ incident: c.caseId, question: c.question })));
   }
   const waiting = open.map((e) => e.incident).filter((i) => !parents.has(i.id) && !facts.get(i.id)?.held && (i.outstanding === null ? !crewsOf(i).length : unseated(i) > 0))
-    .sort((a, b) => rank[a.report.priority] - rank[b.report.priority] || (order.get(a.id) ?? 999) - (order.get(b.id) ?? 999));
+    // Weak evidence comes last, so that a forwarded rumour never takes a crew before a supported report.
+    .sort((a, b) => Number(!!facts.get(a.id)?.weak) - Number(!!facts.get(b.id)?.weak) || rank[a.report.priority] - rank[b.report.priority] || (order.get(a.id) ?? 999) - (order.get(b.id) ?? 999));
   const plans: { s: Suggestion; sheet: object }[] = [];
   for (const i of waiting) {
     const at = i.verifiedPoint ?? i.report.point ?? i.resident?.addedPoint, people = i.outstanding === null ? null : unseated(i);
     if (!at || view.skip?.[i.id] === null) continue; // an officer marked the access as blocked
+    const { weak = false, minor = false } = facts.get(i.id) ?? {};
+    if (weak && minor) continue; // held until somebody has verified it
     const free = view.units.filter((u) => !used.has(u.id) && !view.skip?.[i.id]?.includes(u.id) && u.equipment === equipmentFor(i.report.hazard) && !unavailable(i, u, true)).map((u) => ({ id: u.id, name: u.name, capacity: u.capacity, km: +haversineKm(u.point, at).toFixed(1) })).filter((u) => u.km <= FAR_KM);
-    const crews: { id: string; name: string; capacity: number; seats: number; km: number }[] = share(pickCrews(free, people), people);
+    const crews: { id: string; name: string; capacity: number; seats: number; km: number }[] = share(pickCrews(free, people), people).slice(0, weak ? 1 : undefined); // one crew at most goes to look
     if (!crews.length) continue;
     for (const c of crews) used.add(c.id);
     const places = crews.reduce((n, c) => n + c.capacity, 0), left = people === null ? 0 : Math.max(0, people - places), { vulnerable = false } = facts.get(i.id) ?? {};
@@ -75,7 +86,7 @@ export async function advise(region: string, view: DeskView, world: World, ai: A
     const reason = [people === null ? "Number of people not known" : people + (people === 1 ? " person" : " people"), water, vulnerable ? "someone who needs extra care" : ""].filter(Boolean).join(", ") + ". " +
       (crews.length > 1 ? listed(names) + " together have " + places + " places. The farthest is " + Math.max(...crews.map((c) => c.km)) + " km away." : names[0] + " is " + crews[0].km + " km away with " + places + " places.") + (left ? " " + left + " people would still wait." : "");
     plans.push({
-      s: { id: i.id + ":" + crews.map((c) => c.id).join("+"), incident: i.id, revision: i.revision, crews: crews.map((c) => ({ unit: c.id, seats: c.seats, km: c.km })), people, left, relief: to?.name ?? null, reason, source: "rules" },
+      s: { id: i.id + ":" + crews.map((c) => c.id).join("+"), incident: i.id, revision: i.revision, crews: crews.map((c) => ({ unit: c.id, seats: c.seats, km: c.km })), people, left, relief: to?.name ?? null, reason, source: "rules", ...(weak ? { unverified: true as const } : {}) },
       // Only facts that stay the same, so that a saved answer fits again.
       sheet: { hazard: i.report.hazard, place: i.report.landmark ?? "not named", priority: i.report.priority, people: people ?? "not known", water: i.report.depth ?? "unknown", needs_extra_care: vulnerable, message: i.report.details.slice(-300),
         crews: crews.map((c, n) => ({ name: names[n], places: c.capacity, takes: c.seats, km: c.km })), places_together: places, ...(left ? { still_waiting: left } : {}) },
@@ -95,7 +106,12 @@ export async function advise(region: string, view: DeskView, world: World, ai: A
     }
   });
   plans.forEach((p, n) => { if (answers[n].value) Object.assign(p.s, { reason: answers[n].value, source: answers[n].source === "live" ? "gemini" : "saved" }); });
-  return { suggestions: plans.map((p) => p.s), checks: checks.filter((c) => !parents.has(c.incident) && byId.get(c.incident)?.status !== "rescued").slice(0, 3) };
+  for (const { s } of plans) if (s.unverified) {
+    s.reason = "Unverified: verify first. " + s.reason;
+    if (!checks.some((c) => c.incident === s.incident)) checks.push({ incident: s.incident, question: "Who saw this, when, and exactly where?" });
+  }
+  checks.sort((a, b) => Number(!!facts.get(b.incident)?.weak) - Number(!!facts.get(a.incident)?.weak));
+  return { evidence, suggestions: plans.map((p) => p.s), checks: checks.filter((c) => !parents.has(c.incident) && byId.get(c.incident)?.status !== "rescued").slice(0, 3) };
 }
 
 /** Keeps the advice for each city fresh: saved answers and rules at once, then Gemini. */
@@ -119,7 +135,7 @@ export class Advisor {
       this.#next.set(region, { key, view });
       if (!this.#running) void this.#run();
     }
-    return { ...(known?.advice ?? { on: !!this.#ai, down: false, at: 0, suggestions: [], checks: [] }), pending: !fresh || !!known?.advice.pending };
+    return { ...(known?.advice ?? { on: !!this.#ai, down: false, at: 0, suggestions: [], checks: [], evidence: {} }), pending: !fresh || !!known?.advice.pending };
   }
   async #run() {
     this.#running = true;
@@ -136,7 +152,7 @@ export class Advisor {
       } catch (error) {
         console.error("Suggestions: " + (error as Error).message);
         const known = this.#known.get(region);
-        this.#known.set(region, { key, advice: { on: !!this.#ai, down: true, at: Date.now(), suggestions: [], checks: [], ...(known?.key === key ? known.advice : {}), pending: false } });
+        this.#known.set(region, { key, advice: { on: !!this.#ai, down: true, at: Date.now(), suggestions: [], checks: [], evidence: {}, ...(known?.key === key ? known.advice : {}), pending: false } });
       }
       if (this.#next.get(region)?.key === key) this.#next.delete(region);
     }
