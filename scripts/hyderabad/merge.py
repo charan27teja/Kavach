@@ -17,7 +17,7 @@ Microsoft      a second detection from other pictures, used as a witness and for
    outline  adds an outline or replaces those it covers, with name, floors and a checked height where given
    height   sets a height    drop  removes the outline at the place
 
-Writes tmp/m-{x}-{y}, vector tiles with the fields of the Overture ones in tmp/b-{x}-{y}. KAVACH_MERGED names another
+Writes tmp/m-{x}-{y}, vector tiles with the fields of the Overture ones in tmp/b-{x}-{y}. PEHARA_MERGED names another
 folder for a trial.
 """
 
@@ -457,7 +457,7 @@ def write(pair):
                 setattr(item, "string_value" if isinstance(v, str) else "double_value" if isinstance(v, float) else "uint_value", v)
             f.tags.extend([keys[key], values[type(v), v]])
         count[source] += 1
-    pathlib.Path(os.environ.get("KAVACH_MERGED", "tmp"), f"m-{x}-{y}").write_bytes(gzip.compress(t.SerializeToString(), 5, mtime=0))
+    pathlib.Path(os.environ.get("PEHARA_MERGED", "tmp"), f"m-{x}-{y}").write_bytes(gzip.compress(t.SerializeToString(), 5, mtime=0))
     return count
 
 

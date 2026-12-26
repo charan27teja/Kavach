@@ -1,4 +1,4 @@
-/* Kavach control room. The JalKavach desk, worn by three shields: only --hue, --deep, --tint and the pictures change. */
+/* Pehara control room. The JalPehara desk, worn by three shields: only --hue, --deep, --tint and the pictures change. */
 @font-face{font-family:Archivo;src:url(/fonts/archivo.woff2) format("woff2");font-weight:100 900;font-stretch:62% 125%;font-display:swap}
 @font-face{font-family:Telugu;src:url(/fonts/anek-telugu.woff2);font-weight:100 800;font-display:swap;unicode-range:U+0C00-0C7F}
 @font-face{font-family:Devanagari;src:url(/fonts/anek-devanagari.woff2);font-weight:100 800;font-display:swap;unicode-range:U+0900-097F}
@@ -16,10 +16,10 @@
   font:500 15px/1.4 Archivo,Telugu,Devanagari,system-ui,sans-serif;color:var(--ink);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;
   scrollbar-color:#c3ced6 transparent;scrollbar-width:thin;
 }
-body,[data-kavach=jal]{--hue:#1059b6;--deep:#0c417f;--tint:#eaf3ff;--haze:#edf7ff;--ring:#a9d3ef;--pool:#b6e5ff47}
-[data-kavach=agni]{--hue:#b9460b;--deep:#7a2a06;--tint:#fdf0e7;--haze:#fff3ea;--ring:#f3bf9d;--pool:#ffd0ad3d}
-[data-kavach=bhu]{--hue:#75502f;--deep:#472f1d;--tint:#f7f0e8;--haze:#f8f1e8;--ring:#d9bd9d;--pool:#e2c7a43d}
-[data-kavach=kavach]{--hue:#24465f;--deep:#0d2133;--tint:#eef3f7;--haze:#eff4f8;--ring:#b9cbd8;--pool:#c8d8e33d}
+body,[data-pehara=jal]{--hue:#1059b6;--deep:#0c417f;--tint:#eaf3ff;--haze:#edf7ff;--ring:#a9d3ef;--pool:#b6e5ff47}
+[data-pehara=agni]{--hue:#b9460b;--deep:#7a2a06;--tint:#fdf0e7;--haze:#fff3ea;--ring:#f3bf9d;--pool:#ffd0ad3d}
+[data-pehara=bhu]{--hue:#75502f;--deep:#472f1d;--tint:#f7f0e8;--haze:#f8f1e8;--ring:#d9bd9d;--pool:#e2c7a43d}
+[data-pehara=pehara]{--hue:#24465f;--deep:#0d2133;--tint:#eef3f7;--haze:#eff4f8;--ring:#b9cbd8;--pool:#c8d8e33d}
 *,*::before,*::after{box-sizing:border-box}
 body{margin:0;height:100dvh;overflow:hidden;background:#fff;display:flex;flex-direction:column;caret-color:var(--hue);transition:--hue .55s,--deep .55s,--tint .55s}
 h1,h2,p,ol,ul,dl,dd,q{margin:0;padding:0}
@@ -65,7 +65,7 @@ h2{font-size:16px;font-weight:700;letter-spacing:-.015em}
 .backdrop,.haze{position:absolute;inset:0;will-change:opacity}
 .backdrop{z-index:-1;background:#fff}
 .haze{opacity:0;background:radial-gradient(ellipse at 50% 40%,#fff 12%,var(--haze) 100%);transition:opacity .5s ease}
-#loader[data-kavach=jal] .haze[data-kavach=jal],#loader[data-kavach=agni] .haze[data-kavach=agni],#loader[data-kavach=bhu] .haze[data-kavach=bhu],#loader[data-kavach=kavach] .haze[data-kavach=kavach]{opacity:1}
+#loader[data-pehara=jal] .haze[data-pehara=jal],#loader[data-pehara=agni] .haze[data-pehara=agni],#loader[data-pehara=bhu] .haze[data-pehara=bhu],#loader[data-pehara=pehara] .haze[data-pehara=pehara]{opacity:1}
 .middle{display:grid;justify-items:center}
 .middle .brand{margin:16px 0 6px}
 .middle .crest{width:44px;height:46px}
@@ -99,7 +99,7 @@ h2{font-size:16px;font-weight:700;letter-spacing:-.015em}
 .end .soft{min-height:42px;padding:0 15px}
 body:not([data-view=desk]) .end{display:none}
 
-/* The name on the desk is the switch between the three Kavachs */
+/* The name on the desk is the switch between the three Peharas */
 #switch{position:relative;margin-left:-10px}
 #switch summary{list-style:none;display:flex;align-items:center;gap:6px;padding:4px 10px;border-radius:14px;transition:background .2s}
 #switch summary::-webkit-details-marker{display:none}
@@ -131,8 +131,8 @@ body:not([data-view=desk]) #stage{pointer-events:none}
 /* Three skies lie on top of each other and only fade. Words, landmark and vehicle each have one place, so nothing can pile up. */
 .sky{position:absolute;inset:0;z-index:-1;opacity:0;transition:opacity .55s ease;background:url(/hyderabad.svg) center bottom/auto 74% no-repeat,linear-gradient(#eaf6ff,#d2edff 56%,#ffebc3 82%);background-size:max(100%,118vh*.62) auto,auto}
 .sky.on{opacity:1}
-.sky[data-kavach=agni]{background-image:url(/kavach/cities/street.svg),linear-gradient(#fff3e8,#ffe7d2 56%,#ffe0c4 82%)}
-.sky[data-kavach=bhu]{background-image:url(/kavach/cities/ground.svg),linear-gradient(#fbf3e8,#f6e8d3 56%,#f3dfc3 82%)}
+.sky[data-pehara=agni]{background-image:url(/pehara/cities/street.svg),linear-gradient(#fff3e8,#ffe7d2 56%,#ffe0c4 82%)}
+.sky[data-pehara=bhu]{background-image:url(/pehara/cities/ground.svg),linear-gradient(#fbf3e8,#f6e8d3 56%,#f3dfc3 82%)}
 .slot{will-change:transform,opacity}
 .slot.intro{position:absolute;inset:0 0 auto;padding:clamp(22px,3vw,44px) clamp(22px,3vw,44px) 0}
 .intro h1{font-size:clamp(34px,min(4vw,7vh),62px);line-height:1;letter-spacing:-.055em;font-weight:780;color:var(--deep);text-wrap:balance;margin-left:-.04em}
@@ -142,7 +142,7 @@ body:not([data-view=desk]) #stage{pointer-events:none}
 .landmark .portrait{display:block;width:100%}
 .slot.ride{position:absolute;width:min(42%,34vh);right:clamp(16px,2.6vw,38px);bottom:84px}
 .ride img{width:100%;display:block;filter:drop-shadow(-3px 7px 4px #1a2f4457);transform-origin:50% 86%;animation:bop 1.05s ease-in-out infinite alternate}
-[data-kavach=jal]>.ride img{animation:float 2.2s ease-in-out infinite alternate}
+[data-pehara=jal]>.ride img{animation:float 2.2s ease-in-out infinite alternate}
 .wear{position:absolute;left:16px;right:16px;bottom:16px;padding:8px;background:#fff;border-radius:20px;box-shadow:0 6px 24px #1a2f4429;display:flex;justify-content:space-between;gap:10px}
 .choice{display:flex;gap:2px}
 .choice button{display:flex;align-items:center;gap:7px;min-height:48px;padding:0 13px 0 9px;border-radius:13px;font-weight:680;color:var(--muted);transition:background .25s,color .25s}
@@ -214,7 +214,7 @@ body:not([data-view=desk]) #stage{pointer-events:none}
 #others b{min-width:23px;height:22px;padding:0 6px;border-radius:7px;display:grid;place-items:center;font-size:13px;background:#e6edf3;color:var(--ink)}
 #others b.hot{background:var(--critical);color:#fff}
 
-/* Another Kavach: everything of the old one leaves, the map stays, everything of the new one arrives. */
+/* Another Pehara: everything of the old one leaves, the map stays, everything of the new one arrives. */
 #panel .page,#legend,#brief,.spot,.danger-surface{transition:opacity .26s ease}
 .swapping :is(#panel .page,#legend,#brief,.spot,.danger-surface,.arcs){opacity:0!important;transition-duration:.18s}
 
@@ -295,8 +295,8 @@ body:not([data-view=desk]) #stage{pointer-events:none}
 .talk summary{cursor:pointer;font-weight:640;list-style:none}
 .talk details[open] summary{margin-bottom:8px}
 .talk li small{padding:0 4px;color:var(--muted);font-size:12px}
-.talk li:is(.kavach,.officer){justify-self:end;justify-items:end}
-.talk li.kavach :is(p,details){border-radius:16px 5px 16px 16px;background:var(--tint);color:var(--deep)}
+.talk li:is(.pehara,.officer){justify-self:end;justify-items:end}
+.talk li.pehara :is(p,details){border-radius:16px 5px 16px 16px;background:var(--tint);color:var(--deep)}
 .talk li.officer p{border-radius:16px 5px 16px 16px;background:var(--hue);color:#fff}
 .write{display:grid;grid-template-columns:minmax(0,1fr) 46px;gap:8px}
 .write input{min-width:0;height:46px;padding:0 16px;border:1px solid var(--line);border-radius:14px;background:#fff;font:inherit;font-size:15px;color:var(--ink)}

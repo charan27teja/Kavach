@@ -3,7 +3,7 @@ import { exerciseClient } from "./exercise-client.js";
 import { brand, calm, ease, face, gauge, icon, picture, ping, relist, wear } from "./command-art.js";
 import { commandMonitor } from "./command-monitor.js";
 import { watchPanel } from "./watch.js";
-import { kavachs as original, kit, layers, placeModel, priorities, sources, unfit } from "./hazards.js";
+import { peharas as original, kit, layers, placeModel, priorities, sources, unfit } from "./hazards.js";
 import { cityOf } from "./command-cities.js";
 import { scene } from "./practice.js";
 import { distance, live, people as crowdBar, toGo } from "./command-dash.js";
@@ -24,12 +24,12 @@ import { talks } from "./command-talk.js";
 const ground = (hazard, name, steps) => ({ ...original.bhu, hazard, prefix: name, danger: name,
   layers: ["crews", "grounds", "closures"],
   map: { ...original.bhu.map, name: name + " map", key: "Impact", layer: "Reported impact", steps } });
-const kavachs = { jal: original.jal, bhu: original.bhu, agni: original.agni,
+const peharas = { jal: original.jal, bhu: original.bhu, agni: original.agni,
   cyclone: ground("cyclone", "Cyclone", ["Debris", "Trees down", "Road blocked", "Roof damage"]),
   landslide: ground("landslide", "Landslide", ["Cracks", "Movement", "Road blocked", "Trapped"]) };
 // Keep pre-existing fire reports reachable via Also open, without a fire monitor or switch.
-const shields = Object.keys(kavachs);
-const shieldFor = hazard => shields.find(k => kavachs[k].hazard === hazard);
+const shields = Object.keys(peharas);
+const shieldFor = hazard => shields.find(k => peharas[k].hazard === hazard);
 const $ = (id) => document.getElementById(id), menus = () => [$("region"), $("layers")];
 const clock = (at) => new Date(at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
 const minutes = (at) => Math.max(0, Math.floor((Date.now() - Date.parse(at)) / 60000));
@@ -43,14 +43,14 @@ const tabs = { dashboard: ["Dashboard", "layers"], emergencies: ["Emergencies", 
 
 let simulation = false, switching = false, modeEpoch = 0;
 const emptyDesk = () => ({ incidents: [], links: [], units: [] });
-let token = "", data, map, places = {}, written = {}, facts = new Map(), shield = "jal", kavach = kavachs.jal, city = null, tab = "dashboard", swapping = false;
+let token = "", data, map, places = {}, written = {}, facts = new Map(), shield = "jal", pehara = peharas.jal, city = null, tab = "dashboard", swapping = false;
 const wears = () => "jal";
 let selected = "", sending = null, scope = "open", level = "", ring = "", via = "", only = "", term = "", on = new Set(), page = null;
 let offline = false, busy = false, sequence = 0, drawn = "", heat = "", toastTimer, known = null, safeBefore = 0;
-const declined = new Set(JSON.parse(sessionStorage.kavachDeclined || "[]")), landed = new Map();
+const declined = new Set(JSON.parse(sessionStorage.peharaDeclined || "[]")), landed = new Map();
 
 // ---------- The desk's own connection ----------
-const session = sessionStorage.kavachSession ||= crypto.randomUUID().replaceAll("-", "");
+const session = sessionStorage.peharaSession ||= crypto.randomUUID().replaceAll("-", "");
 const monitor = commandMonitor({
   render, getMap: () => map,
   async read(id, signal) {
@@ -109,7 +109,7 @@ async function sync() {
     if (changed) render();
     void reads.sync();
     void talk.sync();
-    void kin.sync(city.id, kavach.hazard, next.version + next.links.length);
+    void kin.sync(city.id, pehara.hazard, next.version + next.links.length);
     news();
   } catch (error) {
     if (n !== sequence) return;
@@ -127,11 +127,11 @@ const linked = (id) => data.links.some((l) => l.witness === id);
 const witnesses = (i) => data.links.filter((l) => l.parent === i.id).map((l) => data.incidents.find((j) => j.id === l.witness)).filter(Boolean);
 /** Every way this report reached the desk. A joined report can have more than one. */
 const cameBy = (i) => [...new Set([i, ...witnesses(i)].map((x) => x.report.channel))];
-const here = () => data.incidents.filter((i) => i.report.region === city.id && i.report.hazard === kavach.hazard);
+const here = () => data.incidents.filter((i) => i.report.region === city.id && i.report.hazard === pehara.hazard);
 const cases = () => here().filter((i) => !linked(i.id));
 const open = (i) => i.status !== "rescued";
 const rank = (i) => levels.indexOf(i.report.priority);
-const crews = () => data.units.filter((u) => u.region === city.id && u.equipment === kavach.crew);
+const crews = () => data.units.filter((u) => u.region === city.id && u.equipment === pehara.crew);
 const short = (u) => u.name.replace(city.name + " ", "");
 const task = (u) => data.incidents.find((i) => i.unitId === u.id && open(i));
 const chosen = () => data?.incidents.find((i) => i.id === selected);
@@ -169,7 +169,7 @@ function state(i) {
   if (isLost(i)) return ["warning", "Lost contact"];
   if (i.accessBlocked) return ["cone", "Road blocked"];
   if (there(i)) return ["people", "Crew is there"];
-  return [open(i) ? (i.unitId ? kit[kavach.crew].icon : i.status === "delivered" ? "ask" : "people") : "check", progress[i.status]];
+  return [open(i) ? (i.unitId ? kit[pehara.crew].icon : i.status === "delivered" ? "ask" : "people") : "check", progress[i.status]];
 }
 /** What makes an offline SOS different: it can be old when it arrives, and other phones may have carried it. */
 const journey = (i) => i.sos && ["Written at " + clock(i.sos.writtenAt), i.sos.ways.map((w) => ({ bluetooth: "by Bluetooth", internet: "through a phone with internet", sms: "by SMS" })[w]).join(" and "), i.sos.hops ? "passed on by " + i.sos.hops + (i.sos.hops === 1 ? " phone" : " phones") : null].filter(Boolean).join(" · ");
@@ -255,13 +255,13 @@ const pages = {
       h("div", { class: "row-of two" }, checks, h("section", {}, h("div", { class: "title" }, h("h2", {}, "Latest"), button("link", null, "All activity", () => { tab = "activity"; render(); })), latest.node)));
     return { node, live: now.update, update() {
       const active = cases().filter(open), rows = [...active].sort(byNeed).slice(0, 4), news = events().slice(0, 4);
-      flow.update(cases(), open, kit[kavach.crew].icon);
+      flow.update(cases(), open, kit[pehara.crew].icon);
       mount(urgent, "u" + sign() + kin.key(), () => [h("h2", {}, active.length + (active.length === 1 ? " open report" : " open reports"), kin.behind() && h("small", {}, "about " + kin.behind() + " families")), tiles((key) => show({ level: key }))]);
       mount(came, "o" + sign(), () => [h("h2", {}, "How they reached us"), origins((key) => show({ via: key }), active)]);
       mount(head, city.id + active.length, () => [h("h2", {}, "Most urgent"), active.length > rows.length && button("link", null, "All " + active.length + " reports", () => show({}))]);
-      list.fill(rows.map(stamp), (_, n) => card(rows[n], true), () => nothing(kavach.tale.at(-1), "Nobody is waiting for help."));
+      list.fill(rows.map(stamp), (_, n) => card(rows[n], true), () => nothing(pehara.tale.at(-1), "Nobody is waiting for help."));
       mount(checks, "c" + sign(), reportChecks);
-      latest.fill(news.map((x) => [x.i.id, x.e.revision, x.e.at]), (_, n) => event(news[n]), () => nothing(kavach.tale.at(-1), "Nothing has happened yet."));
+      latest.fill(news.map((x) => [x.i.id, x.e.revision, x.e.at]), (_, n) => event(news[n]), () => nothing(pehara.tale.at(-1), "Nothing has happened yet."));
     } };
   },
   emergencies() {
@@ -275,7 +275,7 @@ const pages = {
         !ring && h("div", { class: "scopes", role: "group", "aria-label": "Which reports" }, Object.entries(scopes).map(([key, [name, has]]) => h("button", { type: "button", "data-k": "scope-" + key, "aria-pressed": String(scope === key), onclick: () => { scope = key; render(); } }, name, h("b", {}, String(cases().filter(has).length))))),
         tiles((key) => { level = level === key ? "" : key; render(); }),
         origins((key) => { via = via === key ? "" : key; render(); }, cases().filter(scopes[scope][1]), via)]);
-      list.fill(rows.map(stamp), (_, n) => card(rows[n]), () => nothing(kavach.tale.at(-1), term || level || ring || via ? "No report matches." : "Nobody is waiting for help.",
+      list.fill(rows.map(stamp), (_, n) => card(rows[n]), () => nothing(pehara.tale.at(-1), term || level || ring || via ? "No report matches." : "Nobody is waiting for help.",
         (term || level || ring || via || scope !== "open") && button("soft", null, "Show open reports", () => show({}))));
       mount(more, String(left() > 0), () => left() > 0 ? [button("link", "add", "Let the next practice report come in", () => another())] : []);
     } };
@@ -291,7 +291,7 @@ const pages = {
         return h("button", { type: "button", class: "note" + (i.status === "delivered" && !parent ? " fresh" : ""), "data-id": i.id, onclick: () => inspect(parent ?? i.id) }, h("i", {}, icon(sign, 19)),
           h("span", {}, h("span", { class: "line" }, h("strong", {}, place(i)), ago(i.receivedAt)), h("q", {}, i.report.details), translated(i),
             h("span", { class: "line quiet" }, h("span", {}, name), parent ? h("span", {}, icon("merge", 15), "Joined") : twins(i).length ? h("span", { class: "ask" }, icon("merge", 15), "Same people?") : null)));
-      }, () => nothing(kavach.tale.at(-1), "No messages yet."));
+      }, () => nothing(pehara.tale.at(-1), "No messages yet."));
     } };
   },
   fleet() {
@@ -302,7 +302,7 @@ const pages = {
         const u = rows[n], job = task(u), text = job ? (isLost(job) ? "Lost contact" : progress[job.status]) : u.paused ? "Paused" : "Ready";
         return h("button", { type: "button", class: "row", "data-id": u.id, onclick: () => job ? inspect(job.id) : map?.focus(u.point, 16) }, picture(kit[u.equipment].model),
           h("span", { class: "about" }, h("strong", {}, short(u)), h("small", {}, job ? "To " + place(job) : kit[u.equipment].label + ", " + u.capacity + " places")), h("span", { class: "tag " + (job ? "busy" : u.paused ? "standard" : "safe") }, text));
-      }, () => nothing(kit[kavach.crew].model, "No crews in this city yet."));
+      }, () => nothing(kit[pehara.crew].model, "No crews in this city yet."));
     } };
   },
   relief() {
@@ -320,7 +320,7 @@ const pages = {
     const list = lister("events");
     return { node: h("div", { class: "page" }, h("div", { class: "title" }, h("h1", {}, "Activity")), list.node), update() {
       const rows = events().slice(0, 80);
-      list.fill(rows.map((x) => [x.i.id, x.e.revision, x.e.at]), (_, n) => event(rows[n]), () => nothing(kavach.tale.at(-1), "Nothing has happened yet."));
+      list.fill(rows.map((x) => [x.i.id, x.e.revision, x.e.at]), (_, n) => event(rows[n]), () => nothing(pehara.tale.at(-1), "Nothing has happened yet."));
     } };
   },
 };
@@ -333,10 +333,10 @@ function happened(i, e, n) {
   if (e.status === "delivered") return ["Received " + sources[i.report.channel].by, sources[i.report.channel].icon];
   if (e.status === "acknowledged") return ["Report reviewed", "check"];
   if (e.status === "assigned") return ["Crew sent", "send"];
-  if (e.status === "accepted") return ["Crew accepted", kit[kavach.crew].icon];
+  if (e.status === "accepted") return ["Crew accepted", kit[pehara.crew].icon];
   if (e.accessBlocked) return ["Road blocked", "cone"];
   const more = e.rescued - (i.events[n - 1]?.rescued ?? 0);
-  return more > 0 ? [people(more) + " safe", "people"] : i.events[n - 1]?.status === "accepted" ? ["Crew set off", kit[kavach.crew].icon] : null;
+  return more > 0 ? [people(more) + " safe", "people"] : i.events[n - 1]?.status === "accepted" ? ["Crew set off", kit[pehara.crew].icon] : null;
 }
 
 // ---------- One report ----------
@@ -375,7 +375,7 @@ function match(a, b) {
   return h("div", { class: "match" }, h("strong", {}, icon("merge", 18), "Are these the same people?"), quote(a.id === b.id ? a : b),
     h("p", {}, a.report.people === b.report.people ? "Same place, and both say " + (a.report.people ?? "no number") + "." : "Same place, but " + (a.report.people ?? "?") + " and " + (b.report.people ?? "?") + " people."),
     h("div", { class: "pair" }, button("go", null, "Yes, join them", async () => { if (await act(() => request("command/link", { parent: parent.id, witness: witness.id, revision: parent.revision, otherRevision: witness.revision }), "Joined. They are counted once.")) inspect(parent.id); }),
-      button("soft", null, "No", () => { declined.add([a.id, b.id].sort().join()); sessionStorage.kavachDeclined = JSON.stringify([...declined]); render(); })));
+      button("soft", null, "No", () => { declined.add([a.id, b.id].sort().join()); sessionStorage.peharaDeclined = JSON.stringify([...declined]); render(); })));
 }
 function casePage(id) {
   const node = h("div", { class: "page case" }), body = h("div", { class: "stack" }), foot = h("div", { class: "foot" });
@@ -384,17 +384,17 @@ function casePage(id) {
     const i = chosen(), u = data.units.find((x) => x.id === i.unitId), pair = twins(i)[0], { grade, facts: more } = known4(i);
     const moving = u && open(i) && !there(i) && !!trip.get(i.id), key = JSON.stringify([stamp(i), twins(i).map((x) => x.id), witnesses(i).length, u?.name, moving, reads.key(i.id), [i, ...witnesses(i)].map((x) => talk.key(x.id))]);
     mount(body, key, () => [heading(i, back, tabs[tab][0]), crowd(i),
-      h("ol", { class: "track" }, steps.map(([name, sign], n) => h("li", { class: n < reached[i.status] ? "done" : n === reached[i.status] ? "now" : "" }, h("i", {}, icon(n < reached[i.status] ? "check" : n ? sign ?? kit[kavach.crew].icon : sources[i.report.channel].icon, 16)), name))),
+      h("ol", { class: "track" }, steps.map(([name, sign], n) => h("li", { class: n < reached[i.status] ? "done" : n === reached[i.status] ? "now" : "" }, h("i", {}, icon(n < reached[i.status] ? "check" : n ? sign ?? kit[pehara.crew].icon : sources[i.report.channel].icon, 16)), name))),
       u && h("div", { class: "row still" }, picture(kit[u.equipment].model), h("span", { class: "about" }, h("strong", {}, short(u)), h("small", {}, i.status === "assigned" ? "Waiting for their answer" : !open(i) ? "Back at base" : there(i) ? "Bringing people out" : i.lastPosition ? "Position updated live" : "Getting ready")), moving ? button("soft follow", "follow", "Follow", () => rideWith(u, i)) : h("span", { class: "tag " + (open(i) ? "busy" : "safe") }, state(i)[1])),
       i.sos?.safe && open(i) && h("strong", {}, "They say they are safe now. Check before you close it."),
       kin.ask(i) ?? (pair && match(i, pair)),
       i.resident?.remindedAt && h("strong", {}, "Still unresolved · reminder at " + clock(i.resident.remindedAt)),
-      h("div", { class: "scenecard" }, gauge(shield, grade), h("dl", {}, [[kavach.map.key, grade ? kavach.map.steps[grade - 1] : "Not known"], ...more].map(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]))),
+      h("div", { class: "scenecard" }, gauge(shield, grade), h("dl", {}, [[pehara.map.key, grade ? pehara.map.steps[grade - 1] : "Not known"], ...more].map(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]))),
       h("section", { class: "stack" }, h("h2", {}, "How it reached us", witnesses(i).length ? h("small", {}, witnesses(i).length + 1 + " reports, counted once") : null), [i, ...witnesses(i)].map((x) => [quote(x), talk.card(x.id)]), reads.card(i)),
       h("details", { class: "past" }, h("summary", {}, "History", icon("down", 15)), h("ul", {}, i.events.map((e, n) => [happened(i, e, n), e]).filter(([x]) => x).reverse().map(([[text], e]) => h("li", {}, text, ago(e.at)))))]);
     safeBefore = i.rescued;
     mount(foot, key, () => [i.status === "delivered" ? button("go wide", "check", "Review and choose a crew", async () => { if (await act(() => api.update(i, { action: "acknowledge" }))) plan(); })
-      : i.status === "acknowledged" ? button("go wide", kit[kavach.crew].icon, "Choose a crew", plan) : null]);
+      : i.status === "acknowledged" ? button("go wide", kit[pehara.crew].icon, "Choose a crew", plan) : null]);
     foot.hidden = !foot.firstChild;
   } };
 }
@@ -453,7 +453,7 @@ function render() {
   const key = selected ? (sending ? "2:send:" : "1:case:") + selected : "0:" + tab, box = $("panel");
   document.body.dataset.tab = tab;
   $("nav").replaceChildren(...Object.entries(tabs).map(([id, [name, sign]]) => { const urgent = id === "emergencies" && cases().filter(scopes.alone[1]).length;
-    return h("button", { type: "button", "aria-current": tab === id ? "page" : null, "aria-label": name + (urgent ? ", " + urgent + " without a crew" : ""), title: name, onclick: () => { const same = tab === id && !selected; if (tab !== id) { level = ring = via = term = ""; scope = "open"; } tab = id; selected = ""; sending = null; aim(false); setWide(false); render(); menu(false); if (!same) requestAnimationFrame(frame); } }, icon(sign ?? kit[kavach.crew].icon, 21), h("span", {}, name), urgent ? h("b", { title: "Reports without a crew" }, String(urgent)) : null); }));
+    return h("button", { type: "button", "aria-current": tab === id ? "page" : null, "aria-label": name + (urgent ? ", " + urgent + " without a crew" : ""), title: name, onclick: () => { const same = tab === id && !selected; if (tab !== id) { level = ring = via = term = ""; scope = "open"; } tab = id; selected = ""; sending = null; aim(false); setWide(false); render(); menu(false); if (!same) requestAnimationFrame(frame); } }, icon(sign ?? kit[pehara.crew].icon, 21), h("span", {}, name), urgent ? h("b", { title: "Reports without a crew" }, String(urgent)) : null); }));
   if (page?.key !== key) {
     const next = +key[0], forward = next === depth ? 0 : next > depth ? 1 : -1;
     page = { key, ...(!simulation ? monitor.page(tab, tabs[tab][0]) : selected ? (sending ? sendPage() : casePage(selected)) : pages[tab]()) };
@@ -467,25 +467,25 @@ function render() {
   const desks = elsewhere(), alone = list.filter(scopes.alone[1]).length;
   $("handle").classList.toggle("hot", alone > 0 || desks.some((d) => d.urgent));
   $("link").hidden = !offline;
-  mount($("others"), JSON.stringify(desks.map((d) => [d.city.id, d.key, d.n, d.urgent])), () => desks.length ? [h("h2", {}, "Also open"), ...desks.slice(0, 4).map((d) => h("button", { type: "button", "data-kavach": d.key, onclick: () => (d.city === city ? swap(d.key) : void travel(d.city.id, d.key)) },
-    h("img", { src: face(original[d.key] ? d.key : "bhu"), alt: "" }), h("span", {}, h("strong", {}, d.city.name), h("small", {}, kavachs[d.key].danger)), h("b", { class: d.urgent ? "hot" : "", title: "Open reports" }, String(d.n))))] : []);
+  mount($("others"), JSON.stringify(desks.map((d) => [d.city.id, d.key, d.n, d.urgent])), () => desks.length ? [h("h2", {}, "Also open"), ...desks.slice(0, 4).map((d) => h("button", { type: "button", "data-pehara": d.key, onclick: () => (d.city === city ? swap(d.key) : void travel(d.city.id, d.key)) },
+    h("img", { src: face(original[d.key] ? d.key : "bhu"), alt: "" }), h("span", {}, h("strong", {}, d.city.name), h("small", {}, peharas[d.key].danger)), h("b", { class: d.urgent ? "hot" : "", title: "Open reports" }, String(d.n))))] : []);
   if (!simulation) {
     watches.update(city, shield, {}, monitor.feeds);
     monitor.draw();
     return;
   }
   watches.update(city, shield, Object.fromEntries(shields.map(k => [k, data.incidents.filter(i =>
-    i.report.region === city.id && i.report.hazard === kavachs[k].hazard && open(i) && !linked(i.id))
+    i.report.region === city.id && i.report.hazard === peharas[k].hazard && open(i) && !linked(i.id))
     .map(i => ({name: place(i), point: point(i), priority: i.report.priority}))])));
   // The totals, for when the numbers of the dashboard are not on screen.
   mount($("brief"), JSON.stringify([shield, ready, fleet.length, list.map((i) => [i.status, i.rescued, i.outstanding, i.report.priority])]), () => [
     h("span", {}, h("strong", {}, String(list.filter(open).reduce((n, i) => n + (i.outstanding ?? 0), 0))), "waiting"),
     h("span", {}, levels.map((k) => h("span", { title: priorities[k].label }, ping(k, 15), h("b", {}, String(list.filter((i) => open(i) && i.report.priority === k).length))))),
-    h("span", {}, icon(kit[kavach.crew].icon, 20), h("strong", {}, ready + " of " + fleet.length), "ready"),
+    h("span", {}, icon(kit[pehara.crew].icon, 20), h("strong", {}, ready + " of " + fleet.length), "ready"),
     h("span", { class: "ok" }, icon("check", 17), h("strong", {}, String(list.reduce((n, i) => n + i.rescued, 0))), "safe")]);
   draw();
 }
-/** Other cities and other Kavachs that still have open reports, the most urgent first. */
+/** Other cities and other Peharas that still have open reports, the most urgent first. */
 function elsewhere() {
   const all = new Map();
   for (const i of data.incidents) {
@@ -505,15 +505,15 @@ function news() {
   known = now;
   if (!fresh?.length) return;
   const i = fresh.at(-1), key = shieldFor(i.report.hazard), own = key === shield;
-  say([ping(i.report.priority, 24), h("span", {}, h("strong", {}, place(i)), h("small", {}, own ? "New report " + sources[i.report.channel].by + ", " + waiting(i).toLowerCase() : "New report · " + kavachs[key].danger)), own ? icon("next", 18) : h("img", { class: "to", src: face(original[key] ? key : "bhu"), alt: "" })], false, () => own ? inspect(i.id) : void swap(key).then(() => inspect(i.id)));
+  say([ping(i.report.priority, 24), h("span", {}, h("strong", {}, place(i)), h("small", {}, own ? "New report " + sources[i.report.channel].by + ", " + waiting(i).toLowerCase() : "New report · " + peharas[key].danger)), own ? icon("next", 18) : h("img", { class: "to", src: face(original[key] ? key : "bhu"), alt: "" })], false, () => own ? inspect(i.id) : void swap(key).then(() => inspect(i.id)));
 }
-const another = (key = shield) => act(() => request("practice/fill", { city: city.id, kavach: key, next: true }));
+const another = (key = shield) => act(() => request("practice/fill", { city: city.id, pehara: key, next: true }));
 
 // ---------- Map ----------
 function draw() {
   if (!data || !city || !simulation) return;
   const map3d = !!$("map").dataset.fleet;
-  if (tab === "dashboard") page?.live?.({ ride: rideWith, shield, kavach, crews: crews().map((u) => ({ u, name: short(u), job: task(u) })), cases: cases().filter(open), grade: (i) => known4(i).grade, places: scenes().places, trip: trip.get, there, lost: isLost, place, inspect, visit });
+  if (tab === "dashboard") page?.live?.({ ride: rideWith, shield, pehara, crews: crews().map((u) => ({ u, name: short(u), job: task(u) })), cases: cases().filter(open), grade: (i) => known4(i).grade, places: scenes().places, trip: trip.get, there, lost: isLost, place, inspect, visit });
   if (!map || swapping) return;
   const scene = scenes(), shown = (key) => on.has(key), kinds = Object.entries(layers).filter(([k, l]) => l.kind && shown(k)).map(([, l]) => l.kind);
   const reports = [], units = [], convoy = [];
@@ -602,14 +602,14 @@ const river = staff({
   arrive: (past) => { const at = map?.center?.(); if (at && Math.min(...past.map((p) => metres(at, p))) > 5000) map.river(); },
   reduced: calm.matches,
 });
-/** Only the ground of Hyderabad is known well enough, and only JalKavach asks for it. */
+/** Only the ground of Hyderabad is known well enough, and only JalPehara asks for it. */
 const gauged = () => city?.id === "hyderabad" && shield === "jal";
 
 // ---------- Riding along ----------
 let riding = null;
 const turn = banner(), left_ = eta(), who = h("button", { type: "button", class: "who", title: "Open the report" }), speed = h("button", { type: "button", class: "tool", title: "Speed of the practice", onclick: () => { nextPace(); tempo(); rideTick(); } });
 const card_ = h("div", { class: "trip" }, who, left_.node, speed,
-  h("button", { type: "button", class: "tool", title: "Open the driver's screen", "aria-label": "Open the driver's screen", onclick: () => { const u = data.units.find((x) => x.id === riding?.unit); if (u) window.open("/drive.html#" + encodeURIComponent(u.name), "kavach-drive", "popup,width=430,height=860"); } }, icon("wheel", 23)),
+  h("button", { type: "button", class: "tool", title: "Open the driver's screen", "aria-label": "Open the driver's screen", onclick: () => { const u = data.units.find((x) => x.id === riding?.unit); if (u) window.open("/drive.html#" + encodeURIComponent(u.name), "pehara-drive", "popup,width=430,height=860"); } }, icon("wheel", 23)),
   h("button", { type: "button", class: "tool quiet", title: "Stop following", "aria-label": "Stop following", onclick: () => leave() }, icon("close", 19)));
 const backTo = h("button", { type: "button", class: "back-to", hidden: true, onclick: () => { const u = data.units.find((x) => x.id === riding?.unit), i = data.incidents.find((x) => x.id === riding?.job); if (u && i) rideWith(u, i); } }, icon("follow", 18), h("span"));
 const rideBox = h("div", { id: "ride", hidden: true }, turn.node, backTo, card_);
@@ -676,11 +676,11 @@ function frame() {
   if (Number.isFinite(zoom)) map.focus({ lat, lng }, zoom); else map.fit(spots);
 }
 function overlays() {
-  const { map: m, layers: own } = kavach, menu = $("layers"), shut = (d) => { d.open = false; d.querySelector("summary").focus(); };
+  const { map: m, layers: own } = pehara, menu = $("layers"), shut = (d) => { d.open = false; d.querySelector("summary").focus(); };
   $("region").replaceChildren(h("summary", { "aria-label": "Change city. Now " + city.name }, icon("map-city", 21), city.name, icon("map-chevron", 16)), h("div", { class: "drop cities" }));
   $("region").ontoggle = () => { if ($("region").open) { const list = finder({ plain: true, wears, current: city.id, open: (id) => { shut($("region")); void travel(id); } }); $("region").lastChild.replaceChildren(list.node); list.focus(); } };
   if (!simulation) return;
-  const items = [["heat", m.layer, m.icon], ["crews", kavach.fleet, kit[kavach.crew].icon], ...own.filter((k) => k !== "crews").map((k) => [k, layers[k].label, layers[k].icon])];
+  const items = [["heat", m.layer, m.icon], ["crews", pehara.fleet, kit[pehara.crew].icon], ...own.filter((k) => k !== "crews").map((k) => [k, layers[k].label, layers[k].icon])];
   menu.replaceChildren(h("summary", {}, icon(m.icon, 21), m.name, icon("map-chevron", 16)), h("div", { class: "drop" }, items.map(([key, name, sign]) => h("button", { type: "button", "aria-pressed": String(on.has(key)), onclick: (e) => { on.has(key) ? on.delete(key) : on.add(key); e.currentTarget.setAttribute("aria-pressed", String(on.has(key))); $("legend").classList.toggle("nokey", !on.has("heat")); draw(); } }, icon(sign, 21), name, h("i", {}, icon("check", 14))))));
   $("legend").replaceChildren(h("span", { class: "chip" }, icon("info", 15), "Simulated reports"), h("span", { class: "grade", role: "group", "aria-label": "Show one level on the map" }, levels.map((k) => h("button", { type: "button", "aria-pressed": "false", title: "Show only " + priorities[k].label, onclick: (e) => { only = only === k ? "" : k; for (const b of e.currentTarget.parentNode.children) b.setAttribute("aria-pressed", String(b === e.currentTarget && !!only)); draw(); } }, ping(k, 14), priorities[k].label))),
     h("span", { class: "key" },
@@ -700,25 +700,25 @@ async function makeMap() {
 }
 
 // ---------- Cities ----------
-/** Makes sure the desk holds the practice of this city and Kavach before anybody sees it. */
+/** Makes sure the desk holds the practice of this city and Pehara before anybody sees it. */
 async function prepare(id, key) {
   if (!simulation && !switching) return;
   const there = cityOf(id);
   for (const k of shields) for (const r of scene(there, k, places, written).reports) facts.set(r.report.clientReportId, r);
-  if (!data.incidents.some((i) => i.report.region === id && i.report.hazard === kavachs[key].hazard) || !data.units.some((u) => u.region === id && u.equipment === kavachs[key].crew)) {
-    await request("practice/fill", { city: id, kavach: key });
+  if (!data.incidents.some((i) => i.report.region === id && i.report.hazard === peharas[key].hazard) || !data.units.some((u) => u.region === id && u.equipment === peharas[key].crew)) {
+    await request("practice/fill", { city: id, pehara: key });
     data = await request("command");
   }
   known = new Set(data.incidents.map((i) => i.id));
 }
-/** Changes the Kavach of the open city. The map stays where it is; everything on it changes sides. */
+/** Changes the Pehara of the open city. The map stays where it is; everything on it changes sides. */
 async function swap(key) {
-  if (!city || !kavachs[key] || key === shield || swapping || switching) return;
+  if (!city || !peharas[key] || key === shield || swapping || switching) return;
   swapping = true;
   aim(false);
   const before = shield, from = performance.now(), body = document.body;
   body.classList.add("swapping");
-  body.dataset.kavach = key;
+  body.dataset.pehara = key;
 
   try {
     await prepare(city.id, key);
@@ -726,30 +726,30 @@ async function swap(key) {
     swapping = false;
     enter(city.id, key);
   } catch (error) {
-    body.dataset.kavach = before;
+    body.dataset.pehara = before;
 
     say(error.message, true);
   } finally { swapping = false; body.classList.remove("swapping"); }
 }
 let drill;
-/** While a desk is open its next practice report comes in, and later one for the Kavach that often follows. */
+/** While a desk is open its next practice report comes in, and later one for the Pehara that often follows. */
 function rehearse() {
   clearTimeout(drill);
   const [at, key] = [city, shield], still = () => simulation && city === at && shield === key && !document.hidden;
   drill = setTimeout(() => {
     if (still() && left() > 1) void another();
-    drill = setTimeout(() => { const next = kavachs[key].follows; if (still() && next !== "agni" && kavachs[next] && !data.incidents.some((i) => i.report.region === at.id && i.report.hazard === kavachs[next].hazard)) void another(next); }, 45000);
+    drill = setTimeout(() => { const next = peharas[key].follows; if (still() && next !== "agni" && peharas[next] && !data.incidents.some((i) => i.report.region === at.id && i.report.hazard === peharas[next].hazard)) void another(next); }, 45000);
   }, 50000);
 }
-/** Puts a city on the desk, wearing one of the Kavachs. */
+/** Puts a city on the desk, wearing one of the Peharas. */
 function enter(id, key) {
   const moved = city?.id !== id;
   leave(true);
   city = cityOf(id);
   shield = key;
-  kavach = kavachs[key];
+  pehara = peharas[key];
 
-  sessionStorage.kavachCity = id;
+  sessionStorage.peharaCity = id;
   if (!simulation) monitor.select(city, key);
   $("simulation").setAttribute("aria-checked", String(simulation));
   $("again").hidden = !simulation;
@@ -761,29 +761,29 @@ function enter(id, key) {
   url.searchParams.set("hazard", key);
   history.replaceState(null, "", url);
   $("support").href = "/support" + url.search;
-  document.body.dataset.kavach = key;
+  document.body.dataset.pehara = key;
   document.body.dataset.view = "desk";
   document.body.dataset.city = id;
-  document.title = (simulation ? "Simulation · " : "") + kavach.danger + " · " + city.name + " | Kavach";
+  document.title = (simulation ? "Simulation · " : "") + pehara.danger + " · " + city.name + " | Pehara";
   document.querySelector("link[rel=icon]").href = face(original[key] ? key : "bhu");
   $("directory").replaceChildren();
-  $("workspace").textContent = city.name + " · " + kavach.danger;
+  $("workspace").textContent = city.name + " · " + pehara.danger;
 
   selected = ""; sending = null; tab = "dashboard"; scope = "open"; level = ring = via = only = term = ""; page = null; depth = 0; drawn = heat = "";
-  on = new Set(["heat", ...kavach.layers]);
+  on = new Set(["heat", ...pehara.layers]);
   river.close(true);
   river.button.hidden = !gauged();
   overlays();
   if (moved) { map?.setCity({ center: city.center, radiusKm: 45, name: city.name }); map?.home(true); }
   render();
   if (simulation) { frame(); rehearse(); }
-  if (moved && !sessionStorage.kavachMenu) { sessionStorage.kavachMenu = "seen"; menu(true); closing = setTimeout(() => menu(false), 1900); } // once, so everybody sees where the menu lives
+  if (moved && !sessionStorage.peharaMenu) { sessionStorage.peharaMenu = "seen"; menu(true); closing = setTimeout(() => menu(false), 1900); } // once, so everybody sees where the menu lives
 }
 async function travel(id, key = shield) {
   if (document.body.dataset.view === "desk" && city?.id === id) return swap(key);
   const next = cityOf(id);
   const art = original[key] ? key : "bhu";
-  await load({ begin: $("top").querySelector(".brand").dataset.key, tale: kavachs[key].tale.slice(0, 2).map((m) => [art, m]), ready: async () => { await Promise.all([openMap(), prepare(id, key)]); enter(id, key); }, text: "Opening " + next.name + "…", target: $("top").querySelector(".brand") });
+  await load({ begin: $("top").querySelector(".brand").dataset.key, tale: peharas[key].tale.slice(0, 2).map((m) => [art, m]), ready: async () => { await Promise.all([openMap(), prepare(id, key)]); enter(id, key); }, text: "Opening " + next.name + "…", target: $("top").querySelector(".brand") });
 }
 function choose() {
   leave(true);
@@ -791,19 +791,19 @@ function choose() {
   clearTimeout(drill);
   watches.leave();
   monitor.stop();
-  delete sessionStorage.kavachCity;
+  delete sessionStorage.peharaCity;
   document.body.dataset.view = "directory";
-  document.title = "Kavach control room";
-  document.querySelector("link[rel=icon]").href = "/kavach/marks/kavach.svg";
+  document.title = "Pehara control room";
+  document.querySelector("link[rel=icon]").href = "/pehara/marks/pehara.svg";
   $("workspace").textContent = "Control room";
   $("directory").replaceChildren(directory(city?.id ?? "hyderabad", { wears, open: (id) => void travel(id) }));
-  wear($("top").querySelector(".brand"), "kavach");
+  wear($("top").querySelector(".brand"), "pehara");
   selected = ""; city = null;
 }
 function restart() {
   const box = $("modal"), version = data.version;
   const form = h("form", { method: "dialog" }, h("h2", { id: "ask" }, "Restart the practice?"), h("p", {}, "Every practice report in every city goes back to the beginning."), h("div", { class: "pair" }, h("button", { class: "soft" }, "Keep going"), h("button", { class: "go", value: "yes" }, "Restart")));
-  form.onsubmit = (e) => { if (e.submitter?.value === "yes") void act(async () => { await request("command/clear", { confirm: "CLEAR", version }); forget(); landed.clear(); known = null; selected = ""; await request("practice/fill", { city: city.id, kavach: shield }); }, "The practice starts again.").then(() => { render(); frame(); rehearse(); }); };
+  form.onsubmit = (e) => { if (e.submitter?.value === "yes") void act(async () => { await request("command/clear", { confirm: "CLEAR", version }); forget(); landed.clear(); known = null; selected = ""; await request("practice/fill", { city: city.id, pehara: shield }); }, "The practice starts again.").then(() => { render(); frame(); rehearse(); }); };
   box.replaceChildren(form);
   box.showModal();
 }
@@ -892,7 +892,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 const params = new URLSearchParams(location.search);
-const saved = cityOf(params.get("city")) || cityOf(sessionStorage.kavachCity) || cityOf("hyderabad");
+const saved = cityOf(params.get("city")) || cityOf(sessionStorage.peharaCity) || cityOf("hyderabad");
 const first = ["jal","bhu","cyclone","landslide"].includes(params.get("hazard")) ? params.get("hazard") : wears(saved.id);
 const artwork = original[first] ? first : "bhu";
 async function connect() {
@@ -930,7 +930,7 @@ $("simulation").onclick = async () => {
   }
   try {
     if (next) {
-      const file = name => fetch("/kavach/" + name, {signal: AbortSignal.timeout(12000)}).then(r => r.json());
+      const file = name => fetch("/pehara/" + name, {signal: AbortSignal.timeout(12000)}).then(r => r.json());
       [places, written] = await Promise.all([file("places.json"), file("practice.json").then(f => f.cities)]);
       token = (await request("practice/open", {})).token;
       data = await request("command");
@@ -959,7 +959,7 @@ $("simulation").onclick = async () => {
   }
 };
 
-await load({ tale: kavachs[first].tale.slice(0, 2).map((m) => [artwork, m]), ready: connect, text: "Opening the control room…", last: artwork, target: $("top").querySelector(".brand") });
+await load({ tale: peharas[first].tale.slice(0, 2).map((m) => [artwork, m]), ready: connect, text: "Opening the control room…", last: artwork, target: $("top").querySelector(".brand") });
 if (data) void openMap();
 setInterval(() => { if (simulation && !switching && data && city && !document.hidden && !busy) void sync(); }, 3000);
 /** The made-up crews of the city on screen take their next step. One step per state of a report, never two at once. */
@@ -971,7 +971,7 @@ setInterval(async () => {
   const epoch = modeEpoch;
   try {
     const at = city, ours = new Set(shields.flatMap((k) => scene(at, k, places, written).crews.map((c) => c.name)));
-    for (const i of data.incidents.filter((x) => x.report.region === at.id && open(x) && x.unitId)) { // also those of a Kavach that is not on screen
+    for (const i of data.incidents.filter((x) => x.report.region === at.id && open(x) && x.unitId)) { // also those of a Pehara that is not on screen
       if (epoch !== modeEpoch) break;
       const u = data.units.find((x) => x.id === i.unitId);
       if (!u) continue;

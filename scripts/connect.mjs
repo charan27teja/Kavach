@@ -9,7 +9,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 
-const file = process.env.KAVACH_ENV_FILE || fileURLToPath(new URL("../.env", import.meta.url));
+const file = process.env.PEHARA_ENV_FILE || fileURLToPath(new URL("../.env", import.meta.url));
 const parse = (text) => Object.fromEntries(text.split(/\r?\n/).filter((l) => /^[A-Z_]+=/.test(l)).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1).trim()]));
 const now = () => (existsSync(file) ? readFileSync(file, "utf8") : "");
 /** Changes single lines and leaves the rest of the file exactly as it is. */
@@ -53,7 +53,7 @@ async function checkTelegram(token) {
   const call = async (method, body = {}) => (await get("https://api.telegram.org/bot" + token + "/" + method, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
   const me = await call("getMe");
   if (!me.ok) throw Error("Telegram did not accept this token.");
-  await call("setMyDescription", { description: "Kavach, a practice disaster desk for India. Write or say what happened, where, and how many people need help. This is a simulation: no real rescue team will come. In a real emergency, call 112." });
+  await call("setMyDescription", { description: "Pehara, a practice disaster desk for India. Write or say what happened, where, and how many people need help. This is a simulation: no real rescue team will come. In a real emergency, call 112." });
   await call("setMyShortDescription", { short_description: "Practice disaster desk. In a real emergency, call 112." });
   return me.result;
 }
@@ -69,7 +69,7 @@ async function checkCalls(sid, token) {
 }
 
 const [what, more] = process.argv.slice(2), old = parse(now());
-const done = (text) => console.log(text + "\nRestart Kavach with npm run kavach.");
+const done = (text) => console.log(text + "\nRestart Pehara with npm run pehara.");
 try {
   if (what === "telegram") {
     const token = await secret("Bot token from @BotFather"), me = await checkTelegram(token);
@@ -81,14 +81,14 @@ try {
     await checkSms(user, password);
     const own = number(await ask("Phone number of that SIM"));
     save({ SMS_GATE_USER: user, SMS_GATE_PASSWORD: password, SMS_NUMBER: own });
-    done("SMS is connected. Only texts with the word " + (old.SMS_KEYWORD || "KAVACH") + " reach the desk.");
+    done("SMS is connected. Only texts with the word " + (old.SMS_KEYWORD || "PEHARA") + " reach the desk.");
   } else if (what === "calls") {
     const sid = await ask("Twilio account SID"), token = await secret("Twilio auth token");
     await checkCalls(sid, token);
     save({ TWILIO_ACCOUNT_SID: sid, TWILIO_AUTH_TOKEN: token, TWILIO_NUMBER: number(await ask("Your Twilio number")), TWILIO_CALL_TO: number(await ask("Your own phone")) });
     done("Calls are connected.");
   } else if (what === "voice") {
-    save({ KAVACH_VOICE_SHARE: more === "yes" ? "yes" : "" });
+    save({ PEHARA_VOICE_SHARE: more === "yes" ? "yes" : "" });
     done(more === "yes" ? "Voice notes and photos may go to Gemini." : "Voice notes and photos stay here. Add yes to allow Gemini.");
   } else if (what === "from") {
     if (!more || !existsSync(more)) throw Error("Name the other .env file.");
@@ -104,7 +104,7 @@ try {
   } else {
     const state = (names) => (names.every((n) => old[n]) ? "connected" : "not set up");
     console.log("Telegram: " + state(["TELEGRAM_BOT_TOKEN"]) + "\nSMS: " + state(["SMS_GATE_USER", "SMS_GATE_PASSWORD"]) + "\nCall back: " + state(["TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_NUMBER"]) +
-      "\nVoice notes and photos: " + (old.KAVACH_VOICE_SHARE === "yes" ? "may go to Gemini" : "stay here") + "\n\nUse: npm run connect telegram | sms | calls | voice yes | from <other .env>");
+      "\nVoice notes and photos: " + (old.PEHARA_VOICE_SHARE === "yes" ? "may go to Gemini" : "stay here") + "\n\nUse: npm run connect telegram | sms | calls | voice yes | from <other .env>");
   }
 } catch (error) {
   console.error(error.message);

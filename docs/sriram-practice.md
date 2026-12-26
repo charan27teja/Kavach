@@ -60,15 +60,15 @@ database. Port 3215 is a separate exercise. Use fictional data throughout.
 
 ## Phone preview and HTTPS
 
-Open [resident practice](http://127.0.0.1:3217/resident?city=hyderabad&kavach=jal).
+Open [resident practice](http://127.0.0.1:3217/resident?city=hyderabad&pehara=jal).
 Check **My reports** for **Offline access ready**, return home, go offline,
 send a fictional report, reopen the same URL,
 then reconnect. Confirm one receipt and one original on the desk. Receipts and unsent
 reports are specific to the browser origin. Keep a draft on its original port.
 
 Both listeners bind to loopback by default. For a separately approved device drill,
-set KAVACH_PHONE_ORIGIN to the trusted HTTPS origin without a trailing slash,
-KAVACH_PHONE_BIND to that interface's IPv4 address and KAVACH_TLS_CERT and KAVACH_TLS_KEY
+set PEHARA_PHONE_ORIGIN to the trusted HTTPS origin without a trailing slash,
+PEHARA_PHONE_BIND to that interface's IPv4 address and PEHARA_TLS_CERT and PEHARA_TLS_KEY
 to local PEM file paths outside the repository. The phone port must differ from the
 officer port. QR codes are shown only for a non-loopback HTTPS origin. The phone
 listener denies practice login and officer routes. No public tunnel is needed.

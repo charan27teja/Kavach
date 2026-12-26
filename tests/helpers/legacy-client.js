@@ -37,7 +37,7 @@ export function createClient(render, session, request = fetch, message = () => {
       const url = URL.createObjectURL(await response.blob());
       const a = document.createElement("a");
       a.href = url;
-      a.download = "jalkavach-audit.json";
+      a.download = "jalpehara-audit.json";
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     },

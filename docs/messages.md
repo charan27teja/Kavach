@@ -13,7 +13,7 @@ People write or call, and the control room gets a report. It is on the desk afte
 
 ## Connect them
 
-`npm run connect` shows what is connected. Each command asks for the keys, checks them with the service and writes them to `.env`. Keys are never shown. Restart with `npm run kavach` afterwards.
+`npm run connect` shows what is connected. Each command asks for the keys, checks them with the service and writes them to `.env`. Keys are never shown. Restart with `npm run pehara` afterwards.
 
 1. **Telegram.** In Telegram, open **@BotFather**, send `/newbot`, choose a name and a user name that ends in `bot`. Then run `npm run connect telegram` and paste the token. One bot can be read by one program only, so do not share a bot with another project.
 2. **SMS.** Install [SMS Gate](https://github.com/capcom6/android-sms-gateway/releases/latest) on an Android phone and allow it to receive and send texts. Switch on **Cloud Server**. Then run `npm run connect sms` and copy the username and password from the app. In Google Messages switch **RCS off**, because the app cannot see RCS chats. Take the app out of battery saving.
@@ -23,9 +23,9 @@ People write or call, and the control room gets a report. It is on the desk afte
 
 ## The public link
 
-SMS and calls have to reach this computer from outside. Kavach opens one free Cloudflare link for all of them by itself. It needs `tmp/cloudflared.exe` (`npm run link` installs it). SMS Gate and Twilio are told the new address at every start. Only Exotel needs it pasted by hand.
+SMS and calls have to reach this computer from outside. Pehara opens one free Cloudflare link for all of them by itself. It needs `tmp/cloudflared.exe` (`npm run link` installs it). SMS Gate and Twilio are told the new address at every start. Only Exotel needs it pasted by hand.
 
-- Many college and office networks block this link. The desk then says "This network blocks the free link". Use a phone hotspot. Kavach keeps trying, so no restart is needed after changing the network.
+- Many college and office networks block this link. The desk then says "This network blocks the free link". Use a phone hotspot. Pehara keeps trying, so no restart is needed after changing the network.
 - With your own https address that leads to port 3100, put it in `PUBLIC_HOOK_URL`.
 - The link answers only the message services and the phone line, on secret paths. The desk is never behind it.
 
@@ -42,11 +42,11 @@ The kind of danger comes from word lists over the message and Gemma's translatio
 
 ## Privacy
 
-- Only texts with the word **KAVACH** reach the desk. All others on that phone are dropped unread. Change the word with `SMS_KEYWORD`. `ALL` takes every text, so use it only for a phone without private texts.
+- Only texts with the word **PEHARA** reach the desk. All others on that phone are dropped unread. Change the word with `SMS_KEYWORD`. `ALL` takes every text, so use it only for a phone without private texts.
 - Phone numbers and Telegram accounts stay on the server. The desk does not show them, and no model gets them.
 - Every first answer says that this is a simulation and that 112 is the real number. Use made-up reports only.
 - Anybody can write to a Telegram bot. More than 30 messages in 10 minutes from one sender are ignored.
 
 ## Checked and not checked
 
-`tests/kavach-messages.test.ts` covers the conversation, doubled deliveries, missing models, voice notes, crew news, privacy and the shared link, with stand-ins for the services. The Hindi and Telugu sentences have not been checked by a native speaker.
+`tests/pehara-messages.test.ts` covers the conversation, doubled deliveries, missing models, voice notes, crew news, privacy and the shared link, with stand-ins for the services. The Hindi and Telugu sentences have not been checked by a native speaker.

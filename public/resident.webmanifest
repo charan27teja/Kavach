@@ -1,11 +1,11 @@
 {
-  "name": "JalKavach Resident Practice",
-  "short_name": "JalKavach",
+  "name": "JalPehara Resident Practice",
+  "short_name": "JalPehara",
   "id": "/resident",
-  "start_url": "/resident?city=hyderabad&kavach=jal",
+  "start_url": "/resident?city=hyderabad&pehara=jal",
   "scope": "/",
   "display": "standalone",
   "theme_color": "#1059b6",
   "background_color": "#ffffff",
-  "icons": [{ "src": "/kavach/marks/jal.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+  "icons": [{ "src": "/pehara/marks/jal.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
 }

@@ -1,15 +1,15 @@
-# Which Kavach a city opens with
+# Which Pehara a city opens with
 
-Every city can wear JalKavach (floods), AgniKavach (fires) or BhuKavach (earthquakes) at any time. This list only decides which one is on first. The browser remembers the last choice for each city.
+Every city can wear JalPehara (floods), AgniPehara (fires) or BhuPehara (earthquakes) at any time. This list only decides which one is on first. The browser remembers the last choice for each city.
 
-**Rule:** the deadliest flood, fire or earthquake we found documented for the city or its region. Without one, the city opens with AgniKavach, because fires killed 6,891 people in India in 2023 and floods 266 ([NCRB, Accidental Deaths and Suicides in India 2023](https://www.ncrb.gov.in/uploads/files/1ADSIPublication-2023.pdf)).
+**Rule:** the deadliest flood, fire or earthquake we found documented for the city or its region. Without one, the city opens with AgniPehara, because fires killed 6,891 people in India in 2023 and floods 266 ([NCRB, Accidental Deaths and Suicides in India 2023](https://www.ncrb.gov.in/uploads/files/1ADSIPublication-2023.pdf)).
 
 **What this does not show**
 - It is not a ranking. NCRB's printed report gives fire and flood deaths by state, not by city. We could not open its extra city tables.
 - Many tolls count a state or a whole region, not only the city. The page says so ("in Kerala", "in the region").
 - Tolls differ between sources. The page uses the lower figure or a word such as "at least" or "about".
 - A city without its own line has no documented event in our list. That does not mean nothing happened there.
-- Heat, landslides, stampedes and chemical accidents are left out. There is no Kavach for them yet.
+- Heat, landslides, stampedes and chemical accidents are left out. There is no Pehara for them yet.
 
 | City | Opens with | Event | Source |
 |---|---|---|---|
@@ -43,4 +43,4 @@ Every city can wear JalKavach (floods), AgniKavach (fires) or BhuKavach (earthqu
 
 ## The practice scenes
 
-`public/practice.js` makes the same scene for the same city and Kavach every time. Names and positions of streets, fire stations, parks, halls and hospitals are real (OpenStreetMap, collected by `scripts/kavach-places.mjs`). Every report, crew, earthquake, road closure and number of free places is made up. Hyderabad (Jal), New Delhi (Agni) and Bhuj (Bhu) have scenes written by hand.
+`public/practice.js` makes the same scene for the same city and Pehara every time. Names and positions of streets, fire stations, parks, halls and hospitals are real (OpenStreetMap, collected by `scripts/pehara-places.mjs`). Every report, crew, earthquake, road closure and number of free places is made up. Hyderabad (Jal), New Delhi (Agni) and Bhuj (Bhu) have scenes written by hand.

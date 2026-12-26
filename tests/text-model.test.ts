@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { practiceReaders } from "../src/ai/practice-readers.ts";
 import { askPlace, review, textModel, type Facts } from "../src/ai/text-model.ts";
-import { kavach } from "../src/kavach.ts";
+import { pehara } from "../src/pehara.ts";
 import { listen } from "./helpers/app.ts";
 
 const found: Facts = { about: "rescue", people: 6, place: "Musa Nagar", priority: "critical", language: "Telugu", english: "Six people are on the upper floor." };
@@ -35,20 +35,20 @@ async function model(t: TestContext, reply: () => unknown = () => found) {
 
 test("the address is checked, and a hosted model needs HTTPS and a key", () => {
   assert.equal(textModel({}), null);
-  for (const KAVACH_MODEL_URL of ["http://models.example", "https://user:word@models.example", "https://models.example/?key=1"])
-    assert.throws(() => textModel({ KAVACH_MODEL_URL, KAVACH_MODEL_KEY: "k" }));
-  assert.throws(() => textModel({ KAVACH_MODEL_URL: "https://models.example" }), /KEY/);
-  assert.equal(textModel({ KAVACH_MODEL_URL: "https://models.example", KAVACH_MODEL_KEY: "k" })!.location, "hosted");
-  const allowed = (env: NodeJS.ProcessEnv, audio = false, who: "local" | "gemini" = "local") => practiceReaders({ KAVACH_MODEL_URL: "https://models.example", KAVACH_MODEL_KEY: "k", ...env }).canShare!("", 1, audio, who);
+  for (const PEHARA_MODEL_URL of ["http://models.example", "https://user:word@models.example", "https://models.example/?key=1"])
+    assert.throws(() => textModel({ PEHARA_MODEL_URL, PEHARA_MODEL_KEY: "k" }));
+  assert.throws(() => textModel({ PEHARA_MODEL_URL: "https://models.example" }), /KEY/);
+  assert.equal(textModel({ PEHARA_MODEL_URL: "https://models.example", PEHARA_MODEL_KEY: "k" })!.location, "hosted");
+  const allowed = (env: NodeJS.ProcessEnv, audio = false, who: "local" | "gemini" = "local") => practiceReaders({ PEHARA_MODEL_URL: "https://models.example", PEHARA_MODEL_KEY: "k", ...env }).canShare!("", 1, audio, who);
   assert.equal(allowed({}), false);
-  assert.equal(allowed({ KAVACH_MODEL_SHARE: "yes" }), true);
-  assert.equal(allowed({ KAVACH_MODEL_SHARE: "yes" }, true), false);
-  assert.equal(allowed({ KAVACH_MODEL_SHARE: "yes" }, false, "gemini"), false);
+  assert.equal(allowed({ PEHARA_MODEL_SHARE: "yes" }), true);
+  assert.equal(allowed({ PEHARA_MODEL_SHARE: "yes" }, true), false);
+  assert.equal(allowed({ PEHARA_MODEL_SHARE: "yes" }, false, "gemini"), false);
 });
 
 test("the request is the one that was measured and carries the text alone", async (t) => {
   const { url, seen } = await model(t);
-  const reader = textModel({ KAVACH_MODEL_URL: url + "/v1", KAVACH_MODEL_KEY: "secret" })!;
+  const reader = textModel({ PEHARA_MODEL_URL: url + "/v1", PEHARA_MODEL_KEY: "secret" })!;
   const item = saved({ landmark: "Private lane 4", point: { lat: 17.4, lng: 78.4 } });
   const result = await reader.read(item, AbortSignal.timeout(5000));
   const [{ body, headers }] = seen, measured = JSON.parse(readFileSync(new URL("../models/gemma/messages.json", import.meta.url), "utf8"));
@@ -77,7 +77,7 @@ test("the form is never overruled quietly", () => {
 });
 
 async function desk(t: TestContext, practiceReaders_: ReturnType<typeof practiceReaders>) {
-  const dir = mkdtempSync(join(tmpdir(), "kavach-model-")), app = kavach({ file: join(dir, "x.sqlite"), key: join(dir, "x.key"), practiceReaders: practiceReaders_ });
+  const dir = mkdtempSync(join(tmpdir(), "pehara-model-")), app = pehara({ file: join(dir, "x.sqlite"), key: join(dir, "x.key"), practiceReaders: practiceReaders_ });
   const url = await listen(app), session = "4".repeat(32);
   t.after(() => { app.locals.close(); rmSync(dir, { recursive: true, force: true }); });
   let token = "";
@@ -99,7 +99,7 @@ async function desk(t: TestContext, practiceReaders_: ReturnType<typeof practice
 }
 /** The same reader, but treated as if it stood on somebody else's computer. */
 const hosted = (url: string, share: string) => {
-  const readers = practiceReaders({ KAVACH_MODEL_URL: url, KAVACH_MODEL_KEY: "k", KAVACH_MODEL_SHARE: share });
+  const readers = practiceReaders({ PEHARA_MODEL_URL: url, PEHARA_MODEL_KEY: "k", PEHARA_MODEL_SHARE: share });
   readers.local!.location = "hosted";
   return readers;
 };

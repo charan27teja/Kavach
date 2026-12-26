@@ -1,15 +1,15 @@
-# Gemma 4 26B for Kavach on Kaggle's two GPUs, behind one small door. Made by models/gemma/connect.mjs in the Kavach project.
+# Gemma 4 26B for Pehara on Kaggle's two GPUs, behind one small door. Made by models/gemma/connect.mjs in the Pehara project.
 import hashlib, hmac, http.server, json, threading, time
 import requests
 import borrow_serv as b
 import kavach_models as k
 
-KEY_HASH = "@HASH@"  # only a fingerprint. The key itself stays in Kavach/.env
+KEY_HASH = "@HASH@"  # only a fingerprint. The key itself stays in Pehara/.env
 HOURS, DOOR = 3, 8090
 
 
 class Door(http.server.BaseHTTPRequestHandler):
-    """Lets Kavach ask the model and nothing else. Reports are never written to a log."""
+    """Lets Pehara ask the model and nothing else. Reports are never written to a log."""
     timeout = 20
 
     def log_message(self, *_):
@@ -48,7 +48,7 @@ class Door(http.server.BaseHTTPRequestHandler):
             try:
                 self.say(502, b'{"error":"The model did not answer"}')
             except OSError:
-                pass  # Kavach stopped waiting
+                pass  # Pehara stopped waiting
 
 
 k.start("gemma")

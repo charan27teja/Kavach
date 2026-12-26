@@ -4,12 +4,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { kavach } from "../src/kavach.ts";
+import { pehara } from "../src/pehara.ts";
 import assert from "node:assert/strict";
 
-const dir = mkdtempSync(join(tmpdir(), "kavach-load-"));
+const dir = mkdtempSync(join(tmpdir(), "pehara-load-"));
 const file = join(dir, "load.sqlite");
-const app = kavach({ file, key: join(dir, "test.key") });
+const app = pehara({ file, key: join(dir, "test.key") });
 const server = app.listen(0,"127.0.0.1");
 await once(server,"listening");
 const db = new DatabaseSync(file, { readOnly: true });

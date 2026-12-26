@@ -11,7 +11,7 @@ const kept = new Map<string, Saved>((existsSync(file) ? readFileSync(file, "utf8
 export function nearest(f: Facts, groups: Facts[][], k = 8): Facts[][] {
   return groups.map((g) => ({ g, s: Math.max(...g.map((x) => scoreOf(compare(f, x, what), rules.weights))) })).sort((a, b) => b.s - a.s).slice(0, k).map((x) => x.g);
 }
-const SURE = Number(process.env.SURE ?? 60), groups: Facts[][] = [], key = process.env.KAVACH_MODEL_KEY;
+const SURE = Number(process.env.SURE ?? 60), groups: Facts[][] = [], key = process.env.PEHARA_MODEL_KEY;
 let asked = 0, right = 0, wrong = 0, silent = 0, failed = 0; const times: number[] = [];
 for (const f of all) {
   if (asked >= limit) break;

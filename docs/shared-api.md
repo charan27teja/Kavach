@@ -1,4 +1,4 @@
-# Kavach exercise API v1
+# Pehara exercise API v1
 
 Use fictional data. This is an opt-in localhost exercise with one in-memory SQLite desk. Restarting clears its records and credentials. The original resident screens and dispatch records are separate. Voice and a normalized alert gateway are optional. Medical features remain waitlisted. External notifications, public warnings and real dispatch are disabled.
 
@@ -53,7 +53,7 @@ The exercise uses a single server. The hosted legacy demo's Supabase Storage sna
 
 Every urgent or critical report enters the officer inbox on receipt, even without location, voice or a working alert feed. Acknowledgment removes it. The inbox polls every three seconds. The server derives duty, backup and command targets from the unacknowledged report's receipt time on each read. The default exercise thresholds are 60 and 180 seconds. Override them with `operations({file: ":memory:", exercise: true, escalation: {backupMs: 60000, commandMs: 180000}})`. These are simulation values. No real-world escalation procedure is implied.
 
-The default drill adds a fictional gauge bulletin marked exercise. For an authorized gateway, set KAVACH_ALERT_URL to its HTTPS endpoint and KAVACH_ALERT_SOURCE to the expected source. The server fetches a complete JSON array independently of SOS submissions. Each item follows this [schema](../src/shared/alerts.ts), with ISO timestamps that span the current time for active alerts.
+The default drill adds a fictional gauge bulletin marked exercise. For an authorized gateway, set PEHARA_ALERT_URL to its HTTPS endpoint and PEHARA_ALERT_SOURCE to the expected source. The server fetches a complete JSON array independently of SOS submissions. Each item follows this [schema](../src/shared/alerts.ts), with ISO timestamps that span the current time for active alerts.
 
 ```json
 [{"id":"sample-1","region":"hyderabad","hazard":"flood","headline":"Synthetic rising gauge","source":"Test gateway","severity":"moderate","issuedAt":"2026-01-01T00:00:00Z","expiresAt":"2026-01-01T01:00:00Z"}]

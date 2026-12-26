@@ -1,4 +1,4 @@
-# Hyderabad 3D map · Kavach #4
+# Hyderabad 3D map · Pehara #4
 
 Start the disposable demo with Node 24.22+ and `npm ci`, then `npm run demo`. In /admin choose Hyderabad. Expand the map and open **Explore**. Pick a relief site, a landmark, an area or a school. In 3D, drag with the right mouse button or two fingers to turn the map, and use **N** to face north again. A landmark's card has an **Orbit** button. Tap a building to see the height source. Turn **Detail** off for simple blocks without the extra scenery. **2D** removes pitch, extrusions and terrain. The original canvas street fallback remains for devices without WebGL2. It does not support the 3D inspector.
 
@@ -224,7 +224,7 @@ Known limits: the terrace below the High Court lies about 4 m too high in the te
 
 ## If the river rises
 
-The control room can raise the Musi and the Esi by up to 8 m ("Water level", JalKavach in Hyderabad only). The method is the one the US National Weather Service uses for its flood maps, height above the nearest drainage: the height of the ground minus the water level of the nearest river. `scripts/hyderabad/rise.py` computes it from the ground of this map and adds one rule: water takes the lowest way from the river, so low ground behind a ridge stays dry until the ridge is under. The rivers begin at the gates of Osman Sagar and Himayat Sagar. The lakes behind the dams have a level of their own and never rise with the river.
+The control room can raise the Musi and the Esi by up to 8 m ("Water level", JalPehara in Hyderabad only). The method is the one the US National Weather Service uses for its flood maps, height above the nearest drainage: the height of the ground minus the water level of the nearest river. `scripts/hyderabad/rise.py` computes it from the ground of this map and adds one rule: water takes the lowest way from the river, so low ground behind a ridge stays dry until the ridge is under. The rivers begin at the gates of Osman Sagar and Himayat Sagar. The lakes behind the dams have a level of their own and never rise with the river.
 
 - `public/geo/rise.pmtiles`: how far the river must rise to reach each 18 m cell, in steps of 0.05 m. The city map colours it (`public/water-level.js`), and the close-up city lays a sheet of water over the same ground, so houses, trees and roads stand in it.
 - `public/geo/rise.json`: buildings reached for every quarter metre, and the places in `data/hyderabad.json` where the Musi really came.

@@ -47,7 +47,7 @@ If it says that the network blocks the free link, use a phone hotspot. College a
 
 ## Safety and privacy
 
-- The public address answers only its one secret path. The desk itself is never public. Treat the `wss://` address like a password; it comes from `var/kavach-exercise.key`.
+- The public address answers only its one secret path. The desk itself is never public. Treat the `wss://` address like a password; it comes from `var/pehara-exercise.key`.
 - The caller's number is not saved, not logged and not sent to the model. Exotel keeps it in its own call list. The sound of an answer goes to Gemini and is not saved here.
 - The line says at the end of every call that it is practice and that 112 is the number for a real emergency. Do not publish the number as a real rescue line.
 - At most 5 calls at once, 5 minutes each.

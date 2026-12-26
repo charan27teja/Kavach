@@ -1,5 +1,5 @@
 // The rescue vehicles, described in metres. The nose points to -Z, +X is the right-hand side, the wheels stand on y = 0.
-// They follow the marker pictures in public/kavach/models: a ladder fire engine, a white and orange rescue truck,
+// They follow the marker pictures in public/pehara/models: a ladder fire engine, a white and orange rescue truck,
 // and a rescue pickup that tows an orange inflatable boat. No real maker, emblem or number plate is copied.
 import * as T from "three";
 import { Model, PI, cos, mat, sin } from "../hyderabad/models/kit.mjs";
@@ -180,4 +180,4 @@ const build = {
 };
 
 const id = process.argv[2], m = new Vehicle(id), wants = build[id](m);
-await m.finish({ edge: 0.7, rays: 40, reach: 1.8, folder: "public/kavach/vehicles/", ...wants });
+await m.finish({ edge: 0.7, rays: 40, reach: 1.8, folder: "public/pehara/vehicles/", ...wants });

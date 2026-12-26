@@ -13,7 +13,7 @@ export const RATE = 8000; // what a phone call carries
 
 /** The first words of every call, one language after the other. */
 export const menu: [Lang, string][] = [
-  ["en", "This is the Kavach practice line. For English, press 1."],
+  ["en", "This is the Pehara practice line. For English, press 1."],
   ["hi", "हिन्दी के लिए 2 दबाइए।"],
   ["te", "తెలుగు కోసం 3 నొక్కండి."],
 ];

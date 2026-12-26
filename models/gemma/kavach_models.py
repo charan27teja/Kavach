@@ -1,4 +1,4 @@
-"""Kavach's open models on Kaggle's two T4 GPUs. Uses the server part of Borrow (borrow_serv.py) unchanged.
+"""Pehara's open models on Kaggle's two T4 GPUs. Uses the server part of Borrow (borrow_serv.py) unchanged.
 
 compare()        tests the models on the same made-up messages and prints one table
 Serving is in serve.py, so that the notebook never holds the key.

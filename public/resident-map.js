@@ -4,7 +4,7 @@ import { finder } from "./command-directory.js";
 import { cityOf } from "./command-cities.js";
 import { markers } from "./command-map.js";
 import { scene } from "./practice.js";
-import { kavachs, layers } from "./hazards.js";
+import { peharas, layers } from "./hazards.js";
 import { createMap } from "./map.js";
 import { metres } from "./roads.js";
 
@@ -27,12 +27,12 @@ export function residentMap({ notify, changeCity, onPin, nearby }) {
     key = shield;
     pin = point;
     document.body.dataset.city = city.id;
-    const { map: info, layers: own } = kavachs[key];
+    const { map: info, layers: own } = peharas[key];
     enabled = new Set(["heat", ...own.filter(k => k !== "crews")]);
     $("region").replaceChildren(summary("map-city", city.name), h("div", { class: "drop cities" }));
     $("region").ontoggle = () => {
       if (!$("region").open) return;
-      const list = finder({ wears: id => cityOf(id).kavach, current: city.id, open: id => {
+      const list = finder({ wears: id => cityOf(id).pehara, current: city.id, open: id => {
         $("region").open = false;
         changeCity(cityOf(id));
         if (id !== "hyderabad") notify("Street detail is limited outside Hyderabad in this offline map.");
@@ -76,7 +76,7 @@ export function residentMap({ notify, changeCity, onPin, nearby }) {
     });
     if (enabled.has("heat")) for (const r of reports) {
       const label = r.report.landmark || city.name;
-      const info = kavachs[key].map;
+      const info = peharas[key].map;
       const level = info.steps[r.grade - 1] || "Level unknown";
       list.push({ key: "sample-" + r.report.clientReportId, signature: key, point: r.report.point,
         build: () => h("div", { class: "spot" }, h("button", { class: "example-pin", type: "button",
@@ -129,7 +129,7 @@ export function residentMap({ notify, changeCity, onPin, nearby }) {
     else if (selecting) finish();
     else expand(false);
   });
-  Promise.all(["places", "practice"].map(name => fetch("/kavach/" + name + ".json").then(r => r.json())))
+  Promise.all(["places", "practice"].map(name => fetch("/pehara/" + name + ".json").then(r => r.json())))
     .then(data => { files = data; examples = scene(city, key, files[0], files[1].cities); draw(); })
     .catch(() => notify("Practice overlays are unavailable."));
   createMap($("map"), { mode() {}, select() {}, pick: finish, localOnly: true }).then(result => {
