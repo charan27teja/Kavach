@@ -213,6 +213,32 @@ sealed class Desk
 
 static class Tool
 {
+    /// <summary>Runs git and hands on every line about its progress. True when it worked.</summary>
+    public static bool Follow(string args, int ms, Action<string> line)
+    {
+        ProcessStartInfo how = new ProcessStartInfo("git", args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardErrorEncoding = Encoding.UTF8 };
+        if (Directory.Exists(Program.Folder ?? "")) how.WorkingDirectory = Program.Folder;
+        how.EnvironmentVariables["GIT_TERMINAL_PROMPT"] = "0"; how.EnvironmentVariables["GCM_INTERACTIVE"] = "never"; how.EnvironmentVariables["GIT_OPTIONAL_LOCKS"] = "0"; how.EnvironmentVariables["GIT_PROGRESS_DELAY"] = "0";
+        try
+        {
+            using (Process p = Process.Start(how))
+            {
+                p.OutputDataReceived += (s, e) => { };
+                p.BeginOutputReadLine();
+                Task reading = Task.Run(() =>
+                {
+                    // git writes over the same line, so a line ends with either sign
+                    StringBuilder now = new StringBuilder(); int c;
+                    while ((c = p.StandardError.Read()) >= 0) { if (c == '\r' || c == '\n') { if (now.Length > 0 && line != null) line(now.ToString()); now.Clear(); } else now.Append((char)c); }
+                });
+                if (!p.WaitForExit(ms)) { try { p.Kill(); } catch (InvalidOperationException) { } return false; }
+                reading.Wait(2000);
+                return p.ExitCode == 0;
+            }
+        }
+        catch (System.ComponentModel.Win32Exception) { return false; } // not installed
+    }
+
     /// <summary>Runs a program without a window. Returns what it wrote, or null when it failed or took too long.</summary>
     public static string Run(string file, string args, int ms)
     {
@@ -248,13 +274,34 @@ sealed class Updates
     static string Git(string args, int ms = 8000) { return Tool.Run("git", args, ms); }
     public static string Here() { return Git("rev-parse HEAD"); }
 
-    /// <summary>Asks GitHub whether the branch moved, and fetches it only then.</summary>
-    public static void Ask(int ms)
+    static readonly System.Text.RegularExpressions.Regex step = new System.Text.RegularExpressions.Regex(@"^(?<what>[A-Za-z ]+):\s+(?<n>\d+)% \(\d+/\d+\)(, (?<size>[\d.]+ [KMG]?i?B|\d+ bytes)( \| (?<speed>[\d.]+ [KMG]?i?B/s))?)?");
+    /// <summary>Reads one line of git: how far it is, from 0 to 1, and how much has come.</summary>
+    static bool Read(string line, out string what, out double part, out string size)
+    {
+        System.Text.RegularExpressions.Match m = step.Match(line);
+        what = m.Groups["what"].Value; part = 0; size = "";
+        if (!m.Success) return false;
+        part = int.Parse(m.Groups["n"].Value) / 100.0;
+        size = m.Groups["size"].Value.Replace("i", "") + (m.Groups["speed"].Success ? ", " + m.Groups["speed"].Value.Replace("i", "") : "");
+        return true;
+    }
+
+    /// <summary>Asks GitHub whether the branch moved, and fetches it only then. `far` hears how much has arrived.</summary>
+    public static void Ask(int ms, Action<double, string> far = null)
     {
         string branch = Git("symbolic-ref --short HEAD"), remote, name;
         if (string.IsNullOrEmpty(branch) || string.IsNullOrEmpty(remote = Git("config branch." + branch + ".remote")) || string.IsNullOrEmpty(name = Git("config branch." + branch + ".merge"))) return;
         string line = Git("ls-remote " + remote + " " + name, ms);
-        if (!string.IsNullOrEmpty(line) && line.Split('\t')[0] != Git("rev-parse @{u}")) Git("fetch --quiet " + remote, 30000);
+        if (string.IsNullOrEmpty(line) || line.Split('\t')[0] == Git("rev-parse @{u}")) return;
+        string got = "";
+        if (far != null) far(0, "");
+        Tool.Follow("fetch --progress " + remote, 60000, (l) =>
+        {
+            string what, size; double part;
+            if (far == null || !Read(l, out what, out part, out size)) return;
+            if (what == "Receiving objects") { if (size != "") got = size; far(part * .92, got); }
+            else if (what == "Resolving deltas") far(.92 + part * .08, got);
+        });
     }
 
     static string[] Between(string from, string to)
@@ -296,13 +343,18 @@ sealed class Updates
         return Array.Exists(Between(Page, Target), (p) => p.StartsWith("public/")) ? Kind.Page : Kind.None;
     }
 
-    /// <summary>Takes the newest version into the folder. Returns what is wrong, or null.</summary>
-    public string Pull()
+    /// <summary>The files that the next version changes, for the list on the screen.</summary>
+    public static string[] Files() { return Between(Here(), Newest()); }
+
+    /// <summary>Takes the newest version into the folder. Returns what is wrong, or null. `now` hears what is being done.</summary>
+    public string Pull(Action<string, double> now = null)
     {
         string before = Here(), newest = Newest();
         if (before == null || newest == before) return null;
-        if (Git("merge --ff-only --quiet " + newest, 60000) == null) return "Somebody is changing the same files in the project folder.";
-        if (Array.Exists(Between(before, newest), (p) => p == "package-lock.json") && Tool.Run("cmd.exe", "/d /c npm install --no-audit --no-fund", 180000) == null) return "A new part of the project could not be installed. It needs internet.";
+        if (!Tool.Follow("merge --ff-only --progress " + newest, 60000, (l) => { string what, size; double part; if (now != null && Read(l, out what, out part, out size) && what == "Updating files") now("files", part); })) return "Somebody is changing the same files in the project folder.";
+        bool more = Array.Exists(Between(before, newest), (p) => p == "package-lock.json");
+        if (now != null) now(more ? "install" : "files", more ? 0 : 1);
+        if (more && Tool.Run("cmd.exe", "/d /c npm install --no-audit --no-fund", 180000) == null) return "A new part of the project could not be installed. It needs internet.";
         return null;
     }
 
@@ -473,6 +525,17 @@ sealed class ControlRoom : Pane
 
     void Tell(string what) { if (Web != null && Web.CoreWebView2 != null) Web.CoreWebView2.PostWebMessageAsString(what); }
 
+    /// <summary>One step of the update for the page: what is done, how far it is from 0 to 1, and a few words. May come from any thread.</summary>
+    void Step(string at, double part = 0, string words = "", string[] files = null)
+    {
+        StringBuilder t = new StringBuilder("update:{\"at\":\"" + at + "\",\"part\":" + part.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + ",\"words\":\"" + Plain(words) + "\"");
+        if (files != null) { t.Append(",\"files\":["); for (int i = 0; i < files.Length && i < 600; i++) t.Append(i > 0 ? "," : "").Append('"').Append(Plain(files[i])).Append('"'); t.Append(']'); }
+        string all = t.Append('}').ToString();
+        if (InvokeRequired) { try { BeginInvoke(new Action(() => Tell(all))); } catch (InvalidOperationException) { } } else Tell(all);
+    }
+    static string Plain(string s) { StringBuilder b = new StringBuilder(); foreach (char c in s) if (c == '"' || c == '\\') b.Append('\\').Append(c); else if (c >= ' ') b.Append(c); return b.ToString(); }
+    TaskCompletionSource<bool> seen; // the page has shown the last step
+
     // ---------- Start ----------
     async Task Open(bool fresh = true)
     {
@@ -492,7 +555,7 @@ sealed class ControlRoom : Pane
             {
                 // Opening Pehara takes the newest version, unless a desk is at work that would have to restart for it.
                 cover.Say("Getting the newest version");
-                await Task.WhenAny(Task.Run(() => { Updates.Ask(5000); if (there == null || updates.Look(desk.Ours) != Updates.Kind.Desk) { string old = Updates.Here(); if (updates.Pull() == null && old != Updates.Here()) before = old; } }), Task.Delay(there == null ? 45000 : 6000));
+                await Task.WhenAny(Task.Run(() => { Updates.Ask(5000, cover.Far); if (there == null || updates.Look(desk.Ours) != Updates.Kind.Desk) { string old = Updates.Here(); if (updates.Pull() == null && old != Updates.Here()) before = old; } }), Task.Delay(there == null ? 45000 : 6000));
                 cover.Say("Opening the control room");
                 there = await Desk.Answers();
             }
@@ -523,6 +586,7 @@ sealed class ControlRoom : Pane
                 core.ProcessFailed += Broken;
             }
             updates.Page = await Task.Run(() => Updates.Here());
+            if (seen != null) { Step("open", 1); await Task.WhenAny(seen.Task, Task.Delay(5000)); seen = null; }
             if (opened) await Fresh(); else Web.CoreWebView2.Navigate(Desk.Address + "/admin");
             opened = true; lost = false; failed = 0; waiting = Updates.Kind.None;
         }
@@ -541,7 +605,7 @@ sealed class ControlRoom : Pane
         asking = true;
         try
         {
-            Updates.Kind k = await Task.Run(() => { Updates.Ask(15000); return updates.Look(desk.Ours); });
+            Updates.Kind k = await Task.Run(() => { Updates.Ask(15000, (part, words) => Step("coming", part, words)); return updates.Look(desk.Ours); });
             if (busy || updates.Target == later) return;
             waiting = k;
             Offer();
@@ -549,7 +613,7 @@ sealed class ControlRoom : Pane
         finally { asking = false; }
     }
 
-    void Offer() { Tell(waiting == Updates.Kind.None ? "current" : waiting == Updates.Kind.Desk ? "new-desk" : "new-page"); }
+    void Offer() { if (waiting != Updates.Kind.None) Step("news", 0, "", Updates.Files()); Tell(waiting == Updates.Kind.None ? "current" : waiting == Updates.Kind.Desk ? "new-desk" : "new-page"); }
 
     async Task TakeUpdate()
     {
@@ -558,20 +622,26 @@ sealed class ControlRoom : Pane
         string wrong = null;
         try
         {
-            cover.Say("Getting the newest version"); cover.BringToFront();
+            seen = new TaskCompletionSource<bool>();
             string old = null;
             wrong = await Task.Run(() =>
             {
                 old = updates.Running(desk.Ours) ?? Updates.Here();
-                string no = updates.Pull();
+                Step("download");
+                Updates.Ask(15000, (part, words) => Step("download", part, words)); // something newer may have come since
+                Step("download", 1);
+                Step("files", 0, "", Updates.Files());
+                string no = updates.Pull((at, part) => Step(at, part));
                 if (no != null) return no;
                 if (old == Updates.Here()) old = null;
-                return updates.Look(desk.Ours) != Updates.Kind.Desk || desk.End() ? null : "The running desk could not be stopped.";
+                if (updates.Look(desk.Ours) != Updates.Kind.Desk) return null;
+                Step("desk");
+                return desk.End() ? null : "The running desk could not be stopped.";
             });
             if (wrong == null && old != null) before = old;
         }
         finally { busy = false; }
-        if (wrong != null) { cover.Hide(); Tell("say:The update has to wait. " + wrong); return; }
+        if (wrong != null) { seen = null; cover.Hide(); Step("stopped", 0, wrong); return; }
         await Open(false);
         await Task.Run(() => Updates.Renew());
     }
@@ -584,6 +654,7 @@ sealed class ControlRoom : Pane
         else if (what == "full") Full(!full);
         else if (what == "other") OtherScreen();
         else if (what == "update") { Task go = TakeUpdate(); }
+        else if (what == "seen") { if (seen != null) seen.TrySetResult(true); }
         else if (what == "later") { later = updates.Target; waiting = Updates.Kind.None; }
         else if (what == "start") { if (lost && !desk.Ours) { updates.Desk = Updates.Here(); string wrong = desk.Start(); if (wrong != null) MessageBox.Show(this, wrong, "Pehara"); } }
         else if (what == "ready") { Tell(full ? "full" : "window"); Tell(Screen.AllScreens.Length > 1 ? "screens" : "screen"); if (lost) Tell("lost"); Offer(); if (!greeted && full) Tell("hello"); greeted = true; }
@@ -645,7 +716,8 @@ sealed class Cover : Control
     readonly System.Windows.Forms.Timer beat = new System.Windows.Forms.Timer { Interval = 16 };
     readonly Stopwatch clock = Stopwatch.StartNew();
     readonly Button again, back, details, close;
-    string text = "";
+    string text = "", more = "";
+    double far = -1, shown; // how much has arrived, below 0 when nobody can say
     bool wrong;
     public event Action Again, Back;
 
@@ -656,7 +728,7 @@ sealed class Cover : Control
         back = Key("Version before", false, () => { if (Back != null) Back(); });
         details = Key("Show details", false, () => { try { Process.Start("notepad.exe", "\"" + Desk.Log + "\""); } catch (System.ComponentModel.Win32Exception) { } });
         close = Key("Close", false, () => FindForm().Close());
-        beat.Tick += (s, e) => Invalidate(new Rectangle(0, Height / 2 + U(58), Width, U(12)));
+        beat.Tick += (s, e) => { shown += (Math.Max(far, 0) - shown) * .12; Invalidate(new Rectangle(0, Height / 2 + U(54), Width, U(56))); };
     }
 
     int U(float n) { return (int)Math.Round(n * DeviceDpi / 96f); }
@@ -670,7 +742,10 @@ sealed class Cover : Control
         return b;
     }
 
-    public void Say(string what) { text = what; wrong = false; again.Visible = back.Visible = details.Visible = close.Visible = false; if (SystemInformation.UIEffectsEnabled) beat.Start(); Show(); Invalidate(); }
+    /// <summary>How much of the new version has arrived. May come from any thread.</summary>
+    public void Far(double part, string words) { try { BeginInvoke(new Action(() => { if (wrong) return; if (far < 0) { shown = 0; text = "Downloading the newest version"; Invalidate(); } far = part; more = words; })); } catch (InvalidOperationException) { } }
+
+    public void Say(string what) { text = what; wrong = false; far = -1; more = ""; again.Visible = back.Visible = details.Visible = close.Visible = false; if (SystemInformation.UIEffectsEnabled) beat.Start(); Show(); Invalidate(); }
 
     public void Fail(string what, bool log = false, bool older = false)
     {
@@ -706,6 +781,15 @@ sealed class Cover : Control
         int wide = Math.Min(Width - U(48), U(620));
         using (Font small = new Font("Segoe UI", 11.5f)) TextRenderer.DrawText(g, text, small, new Rectangle((Width - wide) / 2, mid + U(22), wide, U(90)), wrong ? Ink : Muted, centre);
         if (wrong) return;
+        if (far >= 0)
+        {
+            float full = U(340), from = (Width - full) / 2f, at = mid + U(66), done = (float)Math.Max(.02, shown) * full;
+            using (Pen under = new Pen(Line, U(10)) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawLine(under, from, at, from + full, at);
+            using (LinearGradientBrush colour = new LinearGradientBrush(new RectangleF(from - U(8), at - U(8), full + U(16), U(16)), ColorTranslator.FromHtml("#12a89c"), ColorTranslator.FromHtml("#075273"), 0f))
+            using (Pen over = new Pen(colour, U(10)) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawLine(over, from, at, from + done, at);
+            using (Font small = new Font("Segoe UI", 10.5f)) TextRenderer.DrawText(g, Math.Round(shown * 100) + " %" + (more == "" ? "" : "   " + more), small, new Rectangle((Width - wide) / 2, mid + U(82), wide, U(26)), Muted, centre);
+            return;
+        }
         float track = U(160), left = (Width - track) / 2f, y = mid + U(64), part = track * .35f;
         double t = SystemInformation.UIEffectsEnabled ? (Math.Sin(clock.ElapsedMilliseconds / 520.0) + 1) / 2 : .5;
         using (Pen back = Round(Line)) g.DrawLine(back, left, y, left + track, y);

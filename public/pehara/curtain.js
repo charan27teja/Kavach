@@ -23,6 +23,9 @@ export function raise(quick) {
 }
 let ready = null;
 const root = document.getElementById("loader");
-if (root && !still.matches) { ready = raise(false); root.append(ready.canvas); }
+// After an update the logo already stands on the screen, so it goes on from there.
+const standing = !!globalThis.sessionStorage?.peharaStanding;
+if (standing) sessionStorage.removeItem("peharaStanding");
+if (root && !still.matches) { ready = raise(standing); root.append(ready.canvas); }
 /** The opening that already runs since the page began, once. */
 export const taken = () => { const it = ready; ready = null; return it; };
