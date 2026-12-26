@@ -263,7 +263,8 @@ function answerCalls(desk: number, keyFile: string) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT ?? 3215), key = "var/kavach-exercise.key";
   const locations = cities.map(({ id, center }: { id: string; center: { lat: number; lng: number } }) => ({ id, ...center }));
-  const environment = environmentMonitor(fetch, Date.now, locations);
+  mkdirSync("var", { recursive: true });
+  const environment = environmentMonitor(fetch, Date.now, locations, false, "var/kavach-forecast.json");
   const storms = cycloneMonitor();
   const ground = seismograph();
   let readers: PracticeReaders | undefined;

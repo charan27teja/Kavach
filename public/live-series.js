@@ -7,32 +7,33 @@ export const quakeName = e => "M " + (e.magnitude ?? "?");
 const point = grid => grid && ({ lat: grid.latitude, lng: grid.longitude });
 // The v1 weather and river slots are reserved for external forecasts. Older
 // servers omit provider. A local estimate must never replace or fill a sample.
-function externalForecast(feed, provider) {
+const names = { "open-meteo": "Open-Meteo", "noaa-gfs": "NOAA GFS", glofas: "GloFAS" };
+function externalForecast(feed, ...providers) {
   if (feed?.status === "loading") return { status: "loading" };
   if (!["fresh", "cached"].includes(feed?.status) || !feed.data ||
-      (feed.provider !== undefined && feed.provider !== provider)) {
-    return { status: "unavailable", checked: feed?.checked };
+      (feed.provider !== undefined && !providers.includes(feed.provider))) {
+    return { status: "unavailable", checked: feed?.checked, ...(feed?.reason ? { reason: feed.reason } : {}) };
   }
   return feed;
 }
 export function series(snapshot) {
   const missing = { status: snapshot === undefined ? "loading" : "unavailable" };
   const { quakes = missing } = snapshot?.feeds ?? {};
-  const weather = externalForecast(snapshot?.feeds?.weather ?? missing, "open-meteo");
+  const weather = externalForecast(snapshot?.feeds?.weather ?? missing, "open-meteo", "noaa-gfs"), forecaster = names[weather.provider] ?? names["open-meteo"];
   const river = externalForecast(snapshot?.feeds?.river ?? missing, "glofas");
   const storms = snapshot?.storms;
   const rain = weather.data, flow = river.data, catalog = quakes.data;
   const rainfall = {
-    source: "Open-Meteo", title: "Hourly precipitation", feed: weather, unit: "mm", bars: true,
+    source: forecaster, title: rain?.stepHours > 1 ? "Precipitation" : "Hourly precipitation", feed: weather, unit: "mm", bars: true,
     value: metric(rain?.forecastMm, "mm"), amount: rain?.forecastMm, label: "24-hour rain forecast", point: point(rain?.grid),
-    times: rain?.times, values: rain?.rainMm, range: "Next 24 hourly totals",
+    times: rain?.times, values: rain?.rainMm, range: rain?.stepHours > 1 ? "Next 24 hours, totals of " + rain.stepHours + " hours" : "Next 24 hourly totals",
   };
   // Bins are anchored to the catalogue's generation time, including the newest endpoint.
   const times = catalog && Array.from({ length: 24 }, (_, i) => quakes.at - (23 - i) * hour);
   const counts = times?.map((end, i) => catalog.events.filter(e =>
     (e.time > end - hour || (i === 0 && e.time === end - hour)) && e.time <= end).length);
   // Everything the next 24 hours are expected to bring, from the same samples as the charts.
-  const ahead = rain && { times: rain.times, rain: rain.rainMm, chance: rain.rainChance, wind: rain.windSeries, gusts: rain.gusts, temperature: rain.temperatures, received: weather.received, status: weather.status };
+  const ahead = rain && { source: forecaster, step: rain.stepHours ?? 1, times: rain.times, rain: rain.rainMm, chance: rain.rainChance, wind: rain.windSeries, gusts: rain.gusts, temperature: rain.temperatures, received: weather.received, status: weather.status };
   return {
     ahead: { feed: weather, ...ahead },
     jal: {
@@ -51,7 +52,7 @@ export function series(snapshot) {
       note: "EMSC lists earthquakes after they are located, including reports from India's national network. Early entries can be revised.",
     },
     cyclone: {
-      source: "Open-Meteo", title: "Local wind at 10 m", feed: weather, unit: "km/h",
+      source: forecaster, title: "Local wind at 10 m", feed: weather, unit: "km/h",
       value: metric(rain?.windKmh, "km/h"), amount: rain?.windKmh, label: "Current model wind", point: point(rain?.grid),
       times: rain?.times, values: rain?.windSeries, range: "Next 24 hours", points: storms?.points,
       map: "Wind grid · GDACS locations", note: "Local wind is a weather forecast. GDACS reports cyclones affecting India separately.",

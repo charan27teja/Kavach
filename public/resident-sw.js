@@ -1,6 +1,6 @@
 // Bump with changes to the offline bundle. Never cache API traffic or user input.
 const prefix = "kavach-resident-";
-const version = prefix + "v16";
+const version = prefix + "v18";
 const files = new Set(`
   resident resident.webmanifest resident.js resident-client.js resident-map.js resident-voice.js practice-sync.js
   dom.js command-art.js hazards.js command-cities.js vessel.js roads.js water-level.js

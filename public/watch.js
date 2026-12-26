@@ -148,7 +148,7 @@ export function watchPanel({ request, say, switchTo, locate, reports, meters, se
   }
 
   const levelOf = (row) => ({loading:"Loading",unavailable:"Unavailable",cached:"Cached"})[row.feed.status];
-  const sourceOf = (key, row) => h("small",{},key==="cyclone" ? "GDACS · "+row.bulletin : key==="landslide" ? "Rain only · No slope feed" : row.source,
+  const sourceOf = (key, row) => h("small",{},(row.feed.received && key!=="jal" && key!=="bhu" ? row.source+" · " : "")+(key==="cyclone" ? "GDACS · "+row.bulletin : key==="landslide" ? "Rain only · No slope feed" : row.source),
     row.feed.received && " · "+time(row.feed.received).slice(0,5)+" IST");
   const wordsOf = (key, row) => { const words = plainWords(key, row); return words && h("small",{class:"in-words l"+words.level},words.text); };
   const nextOf = (key) => { const text = outlookLine(key, outlook(currentFeeds)); return text && h("small",{class:"next-day"},text); };

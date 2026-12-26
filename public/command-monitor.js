@@ -69,6 +69,7 @@ export function commandMonitor({ read, render, locate }) {
   }
   const link = (href, name) => h("a", {href, target:"_blank", rel:"noopener"}, name);
   const credits = () => h("small",{class:"feed-credits"}, "Public data · ", link("https://open-meteo.com/","Open-Meteo"),
+    " · ", link("https://pae-paha.pacioos.hawaii.edu/erddap/info/ncep_global/index.html","NOAA GFS via PacIOOS"),
     " · ", link("https://global-flood.emergency.copernicus.eu/","GloFAS"),
     " · ", link("https://www.seismicportal.eu/","EMSC-CSEM SeismicPortal (CC BY 4.0)"),
     " · ", link("https://doi.org/10.7914/SN/II","Global Seismograph Network via EarthScope"),

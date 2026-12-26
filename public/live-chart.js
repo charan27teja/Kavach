@@ -17,7 +17,7 @@ export function chart(row, size) {
   const mini = size === "mini", wide = size === "wide";
   const { times, values, bars, unit } = row;
   if (!values?.some(Number.isFinite)) return h("div", { class: "empty-plot" },
-    row.feed.status === "loading" ? "Connecting…" : "No data available");
+    row.feed.status === "loading" ? "Connecting…" : row.feed.reason === "limit" ? "The weather services are not answering right now. Trying again soon." : "No data available");
   const daily = unit === "m³/s";
   const W = mini ? 136 : wide ? 720 : 460, H = mini ? 48 : wide ? 142 : 195;
   const left = mini ? 4 : 57, floor = H - (mini ? 5 : wide ? 26 : 30), top = mini ? 5 : wide ? 12 : 18;
@@ -33,7 +33,8 @@ export function chart(row, size) {
       svg.append(s("line", { class: "guide", x1: left, x2: left + span, y1: y(v), y2: y(v) }),
         s("text", { x: left - 10, y: y(v) + 4, "text-anchor": "end" }, String(+v.toPrecision(3))));
     }
-    for (const i of daily ? [0, 3, 7, 9] : [0, 6, 12, 18, 23]) {
+    const n = values.length; // 24 hours or 8 steps of 3 hours
+    for (const i of daily ? [0, 3, 7, 9] : [0, n / 4, n / 2, 3 * n / 4, n - 1]) {
       svg.append(s("text", { x: x(i), y: H - 6, "text-anchor": "middle" },
         daily ? day.format(times[i]) : clock.format(times[i])));
     }
