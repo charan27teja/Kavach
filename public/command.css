@@ -286,6 +286,46 @@ body:not([data-view=desk]) #stage{pointer-events:none}
 .english{font-size:13.5px;color:var(--muted)}
 @keyframes reading{from{opacity:.25}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){.reading.wait i{animation:none}}
+/* The talk with somebody who wrote, and the lines people can use */
+.talk{display:grid;gap:12px;margin-left:57px}
+.talk ol{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.talk li{display:grid;gap:3px;justify-items:start;max-width:88%}
+.talk li :is(p,details){margin:0;padding:10px 14px;border-radius:5px 16px 16px;background:var(--subtle);font-size:14.5px;line-height:1.45;white-space:pre-line;overflow-wrap:anywhere}
+.talk li .pinned,.talk summary{display:flex;align-items:center;gap:6px}
+.talk summary{cursor:pointer;font-weight:640;list-style:none}
+.talk details[open] summary{margin-bottom:8px}
+.talk li small{padding:0 4px;color:var(--muted);font-size:12px}
+.talk li:is(.kavach,.officer){justify-self:end;justify-items:end}
+.talk li.kavach :is(p,details){border-radius:16px 5px 16px 16px;background:var(--tint);color:var(--deep)}
+.talk li.officer p{border-radius:16px 5px 16px 16px;background:var(--hue);color:#fff}
+.write{display:grid;grid-template-columns:minmax(0,1fr) 46px;gap:8px}
+.write input{min-width:0;height:46px;padding:0 16px;border:1px solid var(--line);border-radius:14px;background:#fff;font:inherit;font-size:15px;color:var(--ink)}
+.write .send{display:grid;place-items:center;height:46px;border-radius:14px;background:var(--hue);color:#fff}
+.write .send:disabled{opacity:.5}
+.lines{display:grid;gap:12px}
+.row-of-lines{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.line-in{display:grid;grid-template-columns:38px minmax(0,1fr) 10px;align-items:center;gap:10px;padding:9px 12px 9px 9px;border-radius:14px;background:var(--subtle);text-align:left;color:var(--ink)}
+.line-in:not(:disabled):hover,.line-in[aria-expanded=true]{background:var(--tint)}
+.line-in>i{display:grid;place-items:center;width:38px;height:38px;border-radius:11px;background:#fff;color:var(--hue)}
+.line-in span{display:grid;min-width:0}
+.line-in strong{font-size:14px}
+.line-in small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:12.5px}
+.line-in b{width:9px;height:9px;border-radius:50%;background:#b8c4cf}
+.line-in.on b{background:var(--safe);box-shadow:0 0 0 3px var(--safe-wash)}
+.line-in:is(.wait,.down) b{background:var(--urgent);box-shadow:0 0 0 3px var(--urgent-wash)}
+.line-in.off{opacity:.62}
+.code{display:flex;align-items:center;gap:18px;margin:0;padding:14px;border-radius:18px;background:var(--tint)}
+.code img{border-radius:12px;background:#fff;image-rendering:pixelated}
+.code figcaption{display:grid;gap:4px;min-width:0}
+.code strong{font-size:18px;line-height:1.25}
+.code span{color:var(--muted);overflow-wrap:anywhere}
+.asks{display:grid;gap:12px}
+.asks h2{margin:0;font-size:15px}
+.ask-one{display:grid;grid-template-columns:38px minmax(0,1fr);gap:12px}
+.ask-one>i{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:var(--tint);color:var(--hue)}
+.ask-one>div{display:grid;gap:6px}
+.ask-one q{font-size:15px;line-height:1.4}
+.ask-one small{color:var(--muted)}
 
 /* Dashboard: crews, how bad it is, and room */
 .lanes{display:grid;gap:4px;margin:0 -10px}
@@ -584,7 +624,7 @@ body:not([data-city=hyderabad]) #atlas :is(.urban-menu,.urban-info){display:none
 .picking :is(#region,#layers,#legend,#brief,#gauge,#gaugeButton){visibility:hidden}
 
 /* The river's staff gauge: a painted board, as they stand on bridges, with the water in front of it */
-#gaugeButton{position:absolute;left:211px;top:76px;z-index:3;min-height:44px;padding:0 15px 0 12px;display:flex;align-items:center;gap:9px;font-size:14px;font-weight:680;background:#fff;border-radius:13px;box-shadow:var(--shadow);transition:background .2s,color .2s}
+#gaugeButton{position:absolute;left:270px;top:76px;z-index:3;min-height:44px;padding:0 15px 0 12px;display:flex;align-items:center;gap:9px;font-size:14px;font-weight:680;background:#fff;border-radius:13px;box-shadow:var(--shadow);transition:background .2s,color .2s}
 #gaugeButton .i{color:var(--hue)}
 #gaugeButton:hover{background:var(--subtle)}
 #gaugeButton[aria-expanded=true]{background:var(--hue);color:#fff}
@@ -640,7 +680,10 @@ body:not([data-city=hyderabad]) #atlas :is(.urban-menu,.urban-info){display:none
 .pin.mirror img{transform:scaleX(-1)}
 /* A report is a round ping with its centre on the place. While nobody has been sent, Critical sends out quick waves and High one slow ring. */
 .pin.report{--s:42px;transform:scale(max(.86,var(--near,1)))}
-.pin.report.critical{--s:50px}.pin.report.standard{--s:36px}.pin.report.chosen{--s:60px}
+.pin.report.group{--s:58px}
+.report.group .ping{box-shadow:0 0 0 3px #fff,0 0 0 7px color-mix(in srgb,var(--l) 55%,#fff),0 5px 14px #102b4366}
+.report.group .count{min-width:30px;height:28px;border-radius:14px;font-size:15px}
+.pin.report.critical:not(.group){--s:50px}.pin.report.standard{--s:36px}.pin.report.chosen{--s:60px}
 .report .body{isolation:isolate;border-radius:50%;animation-name:pop}
 .report .ping{position:relative;width:100%;height:100%;box-shadow:0 0 0 3px #fff,0 4px 11px #102b4366;transition:box-shadow .25s}
 .report .ping .i{width:58%;height:58%}

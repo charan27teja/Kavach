@@ -86,6 +86,9 @@ export function decodeAnswers(b: Uint8Array): { id: number; answer: Answer }[] |
 }
 export const toHex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 export const fromHex = (hex: string) => /^(?:[0-9a-f]{2}){1,64}$/i.test(hex) ? new Uint8Array(Buffer.from(hex, "hex")) : new Uint8Array();
+/** The desk's answer by text message. The app reads the code, a person reads the rest. */
+export const answerSms = (id: number, a: Answer) => "KAVACH OK " + id.toString(16).padStart(8, "0").toUpperCase() + " " + answersOf.indexOf(a) + ". " +
+  (a === "sent" ? "A crew is on the way." : a === "safe" ? "The desk has noted that you are safe." : "The desk has your SOS.");
 /** Four signs that the caller sees on the phone and the officer on the desk. */
 export const codeOf = (id: number) => id.toString(16).padStart(8, "0").slice(-4).toUpperCase();
 
@@ -94,7 +97,8 @@ export function smsOf(s: Omit<Sos, "priority">) {
   const facts = [s.people && s.people + (s.people === 1 ? " person" : " people"), s.where !== "unknown" && s.where, s.depth !== "unknown" && "water " + s.depth, s.point && s.point.lat + "," + s.point.lng].filter(Boolean).join(", ");
   return "KAVACH SOS " + Buffer.from(encodeSos(s)).toString("base64url") + " " + facts;
 }
+export const sosInSms = /KAVACH SOS ([\w-]{27})(?![\w-])/;
 export function sosOfSms(text: string, now = Date.now()) {
-  const code = /KAVACH SOS ([\w-]{27})(?![\w-])/.exec(text)?.[1];
+  const code = sosInSms.exec(text)?.[1];
   return code ? decodeSos(new Uint8Array(Buffer.from(code, "base64url")), now) : null;
 }

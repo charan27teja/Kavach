@@ -10,12 +10,14 @@ import { distance, live, people as crowdBar, toGo } from "./command-dash.js";
 import { load } from "./command-loader.js";
 import { directory, finder } from "./command-directory.js";
 import { markers, names } from "./command-map.js";
+import { bundle } from "./pins.js";
 import { driven, forget, nextMove, send, tempo, trip, watch } from "./command-crew.js";
 import { metres } from "./roads.js";
 import { nextPace, pace } from "./tracks.js";
 import { banner, eta, minutes as mins } from "./ride.js";
 import { staff } from "./water-level.js";
 import { modelReader } from "./command-reader.js";
+import { talks } from "./command-talk.js";
 
 const ground = (hazard, name, steps) => ({ ...original.bhu, hazard, prefix: name, danger: name,
   layers: ["crews", "grounds", "closures"],
@@ -71,6 +73,7 @@ async function request(path, body, again = true) {
 }
 const api = exerciseClient({ request });
 const reads = modelReader({ request, say, changed: () => render() });
+const talk = talks({ request, say, changed: () => render() });
 
 function say(text, bad = false, open) {
   const box = $("toast");
@@ -101,6 +104,7 @@ async function sync() {
     offline = false;
     if (changed) render();
     void reads.sync();
+    void talk.sync();
     news();
   } catch (error) {
     if (n !== sequence) return;
@@ -272,7 +276,7 @@ const pages = {
     const top = h("div", { class: "stack" }), list = lister("notes");
     return { node: h("div", { class: "page" }, top, list.node), update() {
       const all = here().sort((a, b) => b.receivedAt.localeCompare(a.receivedAt)), rows = all.filter((i) => !via || i.report.channel === via), n = (key) => all.filter((i) => i.report.channel === key).length;
-      mount(top, JSON.stringify([via, shield, all.map((i) => i.report.channel), reads.key()]), () => [h("div", { class: "title" }, h("h1", {}, "Messages"), reads.badge()), h("div", { class: "origins", role: "group", "aria-label": "Messages by how they came in" }, Object.entries(sources).map(([key, { label, icon: sign, by }]) =>
+      mount(top, JSON.stringify([via, shield, all.map((i) => i.report.channel), reads.key(), talk.key()]), () => [h("div", { class: "title" }, h("h1", {}, "Messages"), reads.badge()), talk.lines(), talk.waiting(), h("div", { class: "origins", role: "group", "aria-label": "Messages by how they came in" }, Object.entries(sources).map(([key, { label, icon: sign, by }]) =>
         h("button", { type: "button", class: "origin" + (n(key) ? "" : " empty"), title: "Received " + by, "data-k": "via-" + key, "aria-pressed": String(via === key), onclick: () => { via = via === key ? "" : key; render(); } }, h("i", {}, icon(sign, 21)), h("strong", {}, String(n(key))), h("span", {}, label))))]);
       list.fill(rows.map((i) => [i.id, i.status === "delivered", linked(i.id), twins(i).length, reads.of(i.id)?.english]), (_, n) => {
         const i = rows[n], { icon: sign, label: name } = sources[i.report.channel], parent = data.links.find((l) => l.witness === i.id)?.parent;
@@ -344,7 +348,7 @@ const head = () => s("svg", { viewBox: "0 0 24 34", fill: "currentColor" }, s("c
 /** One message, headed by the way it came in. */
 const quote = (i) => h("div", { class: "quote" }, h("i", {}, icon(i.resident?.recording ? "microphone" : sources[i.report.channel].icon, 21)),
   h("div", {}, h("span", { class: "line" }, h("strong", {}, i.resident?.recording ? "Voice report" : sources[i.report.channel].label), h("time", {}, clock(i.receivedAt))),
-    h("q", {}, i.report.details),
+    h("q", {}, talk.first(i.id) ?? i.report.details),
     i.sos && h("small", {}, journey(i)),
     i.resident?.phone && h("small", {}, "Contact · " + i.resident.phone),
     i.resident?.recording && button("link", "play", "Listen to recording", async (event) => {
@@ -370,7 +374,7 @@ function casePage(id) {
   node.append(body, foot);
   return { node, update() {
     const i = chosen(), u = data.units.find((x) => x.id === i.unitId), pair = twins(i)[0], { grade, facts: more } = known4(i);
-    const moving = u && open(i) && !there(i) && !!trip.get(i.id), key = JSON.stringify([stamp(i), pair?.id, witnesses(i).length, u?.name, moving, reads.key(i.id)]);
+    const moving = u && open(i) && !there(i) && !!trip.get(i.id), key = JSON.stringify([stamp(i), pair?.id, witnesses(i).length, u?.name, moving, reads.key(i.id), [i, ...witnesses(i)].map((x) => talk.key(x.id))]);
     mount(body, key, () => [heading(i, back, tabs[tab][0]), crowd(i),
       h("ol", { class: "track" }, steps.map(([name, sign], n) => h("li", { class: n < reached[i.status] ? "done" : n === reached[i.status] ? "now" : "" }, h("i", {}, icon(n < reached[i.status] ? "check" : n ? sign ?? kit[kavach.crew].icon : sources[i.report.channel].icon, 16)), name))),
       u && h("div", { class: "row still" }, picture(kit[u.equipment].model), h("span", { class: "about" }, h("strong", {}, short(u)), h("small", {}, i.status === "assigned" ? "Waiting for their answer" : !open(i) ? "Back at base" : there(i) ? "Bringing people out" : i.lastPosition ? "Position updated live" : "Getting ready")), moving ? button("soft follow", "follow", "Follow", () => rideWith(u, i)) : h("span", { class: "tag " + (open(i) ? "busy" : "safe") }, state(i)[1])),
@@ -378,7 +382,7 @@ function casePage(id) {
       pair && match(i, pair),
       i.resident?.remindedAt && h("strong", {}, "Still unresolved · reminder at " + clock(i.resident.remindedAt)),
       h("div", { class: "scenecard" }, gauge(shield, grade), h("dl", {}, [[kavach.map.key, grade ? kavach.map.steps[grade - 1] : "Not known"], ...more].map(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]))),
-      h("section", { class: "stack" }, h("h2", {}, "How it reached us", witnesses(i).length ? h("small", {}, witnesses(i).length + 1 + " reports, counted once") : null), [i, ...witnesses(i)].map(quote), reads.card(i)),
+      h("section", { class: "stack" }, h("h2", {}, "How it reached us", witnesses(i).length ? h("small", {}, witnesses(i).length + 1 + " reports, counted once") : null), [i, ...witnesses(i)].map((x) => [quote(x), talk.card(x.id)]), reads.card(i)),
       h("details", { class: "past" }, h("summary", {}, "History", icon("down", 15)), h("ul", {}, i.events.map((e, n) => [happened(i, e, n), e]).filter(([x]) => x).reverse().map(([[text], e]) => h("li", {}, text, ago(e.at)))))]);
     safeBefore = i.rescued;
     mount(foot, key, () => [i.status === "delivered" ? button("go wide", "check", "Review and choose a crew", async () => { if (await act(() => api.update(i, { action: "acknowledge" }))) plan(); })
@@ -520,9 +524,10 @@ function draw() {
     if (arrived && riding?.key !== key) continue; // its picture stands beside the report
     units.push({ unit: u, task: job, point, live: track ? (now) => track.where(now) : null, leg: arrived || !track ? null : way(key, track, job.verifiedPoint, map3d) });
   }
-  const { list, legs } = markers({ shield, reports, units, selected, riding: riding?.key, draft: sending?.point && sending.picking === false && !sending.sure ? null : sending?.point, color: getComputedStyle(document.body).getPropertyValue("--hue").trim(),
+  const packed = bundle(reports, Math.round((map.zoomed?.() ?? 12) * 4) / 4, selected);
+  const { list, legs } = markers({ shield, reports: packed.single, groups: packed.groups, units, selected, riding: riding?.key, draft: sending?.point && sending.picking === false && !sending.sure ? null : sending?.point, color: getComputedStyle(document.body).getPropertyValue("--hue").trim(),
     places: scene.places.filter((p) => kinds.includes(p.kind)), closures: shown("closures") ? scene.closures : [], quakes: shown("quakes") ? scene.quakes : [],
-    short, under: river.wet, act: { report: (i) => inspect(i.id), unit: (u, job) => job && trip.get(job.id) && !there(job) ? rideWith(u, job) : job ? inspect(job.id) : (tab = "fleet", selected = "", render()), place: visit } });
+    short, under: river.wet, act: { report: (i) => inspect(i.id), group: closer, unit: (u, job) => job && trip.get(job.id) && !there(job) ? rideWith(u, job) : job ? inspect(job.id) : (tab = "fleet", selected = "", render()), place: visit } });
   if (river.open) void river.look();
   const signature = JSON.stringify([city.id, shield, list.map((p) => [p.key, p.signature, p.live ? "live" : p.point]), legs, [...trips()]]);
   if (signature !== drawn) { drawn = signature; map.pins(list, legs); map.convoy?.(convoy); }
@@ -534,6 +539,12 @@ function draw() {
   const cells = shown("heat") ? cases().filter((i) => open(i) && point(i) && known4(i).grade).map((i) => ({ ...point(i), id: i.id, level: known4(i).grade, count: 1, size: Math.min(1, (i.outstanding ?? 4) / 12) })).sort((a, b) => a.level - b.level) : [];
   const danger = JSON.stringify([city.id, shield, cells, shown("quakes")]);
   if (heat !== danger) { heat = danger; if (!map.danger?.(cells, original[shield] ? shield : "bhu", shown("quakes") ? scene.quakes.map((q) => q.point) : [])) map.heat(cells, cells.length ? "depth" : "off", 44); }
+}
+/** Opens a group of pins: nearer until they part. Reports from one and the same house open the most urgent one. */
+function closer(g) {
+  const wide = Math.max(...g.of.map((r) => metres(r.point, g.point)));
+  if (wide < 12 || map.zoomed() > 17.4) return inspect(g.of[0].item.id);
+  map.focus(g.point, Math.min(18, Math.max(map.zoomed() + 1.2, 23.2 - Math.log2(wide))));
 }
 /** Whether a crew stands at its report: it said so, and its vehicle has finished the last stretch on the map. */
 function home(i) {
@@ -652,7 +663,7 @@ let starting;
 const openMap = () => starting ??= makeMap().catch((error) => { console.error(error); $("map").append(h("p", { class: "nomap" }, "The map did not load. Everything else still works.")); });
 async function makeMap() {
   const { createMap } = await import("./map.js");
-  map = await createMap($("map"), { mode() {}, select() {}, pick(p) { if (sending?.picking) { Object.assign(sending, { point: p, sure: true }); aim(false); render(); } } });
+  map = await createMap($("map"), { mode() {}, select() {}, zoomed() { draw(); }, pick(p) { if (sending?.picking) { Object.assign(sending, { point: p, sure: true }); aim(false); render(); } } });
   map.settled(tidy);
 }
 
@@ -901,6 +912,7 @@ $("simulation").onclick = async () => {
     if (!simulation) {
       data = emptyDesk();
       reads.clear();
+      talk.clear();
       token = "";
       known = null;
       landed.clear();

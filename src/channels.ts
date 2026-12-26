@@ -2,12 +2,14 @@
 // Telegram and Bluesky are asked for new messages. WhatsApp and SMS call a small separate web server
 // that serves nothing else, so a public link to it never reaches the desk.
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import type { Server } from "node:http";
+import type { IncomingMessage, Server } from "node:http";
+import type { Duplex } from "node:stream";
 import express from "express";
 import { z } from "zod";
 import { Calls, callRoutes } from "./calls.ts";
-import type { Incoming, Intake, Via } from "./intake.ts";
+import type { Ask, Incoming, Intake, Via } from "./intake.ts";
 import { say } from "./replies.ts";
+import { sosInSms } from "./sos-packet.ts";
 import type { Speak } from "./speech.ts";
 import { openLink } from "./tunnel.ts";
 
@@ -15,6 +17,8 @@ export type Link = { via: Via; state: "off" | "wait" | "on" | "down"; note: stri
 type Env = Record<string, string | undefined>;
 type Inbox = Pick<Intake, "receive" | "connect"> & Partial<Pick<Intake, "needs" | "missed" | "talking">>;
 type Get = typeof fetch;
+/** A phone line that shares the public link. It answers WebSockets, the message services answer everything else. */
+export type LineIn = { upgrade(req: IncomingMessage, socket: Duplex, head: Buffer): void; ready(link: string): void; down(why: string): void };
 const MAX_MEDIA = 8_000_000;
 // Any one of these is enough for Gemini to read a text, in English, Hindi, Telugu or Urdu, with the usual
 // slips. Too wide is the safe side: Gemini decides, and an everyday text is deleted without an answer.
@@ -42,6 +46,7 @@ const same = (a: string, b: string) => {
   const x = Buffer.from(a), y = Buffer.from(b);
   return x.length === y.length && timingSafeEqual(x, y);
 };
+const pin = (ask: Ask) => ask === true || (typeof ask === "object" && !!ask.pin);
 const hmac = (key: string, text: string | Buffer) => createHmac("sha256", key).update(text).digest("hex");
 
 export class Channels {
@@ -59,10 +64,14 @@ export class Channels {
   #link = ""; // the public address of the hooks server while it is open
   #calls: Calls;
   #demo: boolean;
+  #phone?: LineIn;
+  #commands?: { command: string; description: string }[];
   #rang = new Map<string, number>();
   #again = 8000;
 
-  constructor(env: Env, intake: Inbox, get: Get = fetch, speak: Speak | null = null, about: { demo: boolean; again?: number } = { demo: true }) {
+  constructor(env: Env, intake: Inbox, get: Get = fetch, speak: Speak | null = null, about: { demo: boolean; again?: number; phone?: LineIn; commands?: { command: string; description: string }[] } = { demo: true }) {
+    this.#phone = about.phone;
+    this.#commands = about.commands;
     this.#again = about.again ?? this.#again;
     this.#calls = new Calls({ receive: (m) => intake.receive(m), needs: (via, from) => intake.needs?.(via, from) ?? [], missed: (via, id, from) => intake.missed?.(via, id, from) }, about.demo);
     this.#speak = speak;
@@ -98,7 +107,7 @@ export class Channels {
     const sms = !!(e.SMS_GATE_USER && e.SMS_GATE_PASSWORD), whatsapp = !!(e.WHATSAPP_TOKEN && e.WHATSAPP_PHONE_ID && e.WHATSAPP_APP_SECRET && e.WHATSAPP_VERIFY);
     const call = !!(e.TWILIO_ACCOUNT_SID && e.TWILIO_AUTH_TOKEN && e.TWILIO_NUMBER);
     const hooked = ([sms && "sms", whatsapp && "whatsapp", call && "call"] as const).filter((x) => !!x);
-    if (!hooked.length) return;
+    if (!hooked.length && !this.#phone) return;
     for (const via of hooked) this.#set(via, { state: "wait", note: "Opening the public link" });
     if (sms) this.#intake.connect("sms", async (to, text, _ask, _aloud, later) => {
       // The phone sends its newest message first, unless the older one matters more.
@@ -108,7 +117,8 @@ export class Channels {
     if (whatsapp) this.#intake.connect("whatsapp", (to, text, ask) => this.#whatsappSend(to, text, ask));
     const port = Number(e.HOOK_PORT || 3100);
     this.#server = this.hooks().listen(port, "127.0.0.1", () => void this.#open(port, hooked));
-    this.#server.on("error", () => { for (const via of hooked) this.#set(via, { state: "down", note: "Port " + port + " is in use" }); });
+    if (this.#phone) this.#server.on("upgrade", (req, socket, head) => this.#phone!.upgrade(req, socket, head));
+    this.#server.on("error", () => { this.#phone?.down("Port " + port + " is in use"); for (const via of hooked) this.#set(via, { state: "down", note: "Port " + port + " is in use" }); });
   }
   async stop() {
     this.#stopped = true;
@@ -149,7 +159,7 @@ export class Channels {
       } catch (error) {
         if (this.#stopped) return;
         const e = error as Error & { status?: number };
-        this.#set(via, { state: "down", note: e.status === 409 ? "Another copy of JalKavach is using this account" : e.status === 401 ? "The key was not accepted" : e.message });
+        this.#set(via, { state: "down", note: e.status === 409 ? "Another program is using this account" : e.status === 401 ? "The key was not accepted" : e.message });
         await wait(Math.min(60_000, 3000 * 2 ** Math.min(failed++, 5)));
       }
     }
@@ -160,8 +170,8 @@ export class Channels {
     const api = "https://api.telegram.org/bot" + token + "/";
     const call = async (method: string, body: object, ms?: number) => (await this.#json("Telegram", api + method, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }, ms)).result;
     this.#intake.connect("telegram", async (to, text, ask, aloud) => {
-      await call("sendMessage", { chat_id: to, text, reply_markup: ask
-        ? { keyboard: [[{ text: "📍 Send my location", request_location: true }]], resize_keyboard: true, one_time_keyboard: true } : { remove_keyboard: true } });
+      const rows = [...(pin(ask) ? [[{ text: "📍 Send my location", request_location: true }]] : []), ...(typeof ask === "object" && ask.keys ? ask.keys.map((row) => row.map((text) => ({ text }))) : [])];
+      await call("sendMessage", { chat_id: to, text, reply_markup: rows.length ? { keyboard: rows, resize_keyboard: true, one_time_keyboard: true } : { remove_keyboard: true } });
       // Somebody who spoke gets an answer they can listen to. The words are already there if this fails.
       const sound = aloud && this.#speak ? await this.#speak(text).catch((error) => void console.error((error as Error).message)) : null;
       if (!sound) return;
@@ -180,6 +190,7 @@ export class Channels {
       if (!named) {
         const me = await call("getMe", {});
         await call("deleteWebhook", {});
+        if (this.#commands) await call("setMyCommands", { commands: this.#commands }).catch(() => {}); // only the menu of the bot
         this.#set("telegram", { url: "https://t.me/" + me.username });
         named = true;
       }
@@ -243,9 +254,9 @@ export class Channels {
     return this.#json("WhatsApp", "https://graph.facebook.com/" + (this.#env.WHATSAPP_VERSION || "v24.0") + "/" + path, { method: body ? "POST" : "GET", body: body && JSON.stringify(body),
       headers: { Authorization: "Bearer " + this.#env.WHATSAPP_TOKEN!.trim(), ...(body ? { "Content-Type": "application/json" } : {}) } });
   }
-  async #whatsappSend(to: string, text: string, ask: boolean) {
+  async #whatsappSend(to: string, text: string, ask: Ask) {
     await this.#whatsapp(this.#env.WHATSAPP_PHONE_ID!.trim() + "/messages", { messaging_product: "whatsapp", to: to.replace("+", ""),
-      ...(ask ? { type: "interactive", interactive: { type: "location_request_message", body: { text }, action: { name: "send_location" } } } : { type: "text", text: { body: text } }) });
+      ...(pin(ask) ? { type: "interactive", interactive: { type: "location_request_message", body: { text }, action: { name: "send_location" } } } : { type: "text", text: { body: text } }) });
   }
 
   // Calls: Twilio rings the phone in .env, because a call to its foreign number would cost the caller.
@@ -314,7 +325,7 @@ export class Channels {
       }
       if (own && from.endsWith(own)) return drop("sent by this phone itself"); // or our own reply would come back as a new message
       if (/\b(otp|one[- ]time|verification code|passcode)\b/i.test(m.data.payload.message)) return drop("a login code");
-      const body = m.data.payload.message.trim(), known = this.#intake.talking?.("sms", from), said = known ? { text: body, sure: true } : meant(body, word);
+      const body = m.data.payload.message.trim(), known = this.#intake.talking?.("sms", from), said = known || sosInSms.test(body) ? { text: body, sure: true } : meant(body, word);
       if (!said) return drop("no sign of water, danger or people in need");
       const at = Date.parse(m.data.payload.receivedAt ?? "");
       void this.#intake.receive({ via: "sms", id: m.data.payload.messageId, from, to: from, text: said.text, ...(said.sure ? {} : { unsure: true }), ...(at ? { at } : {}) });
@@ -347,6 +358,7 @@ export class Channels {
     const [sms, whatsapp, call] = [hooked.includes("sms"), hooked.includes("whatsapp"), hooked.includes("call")];
     const down = (note: string) => {
       this.#link = "";
+      this.#phone?.down(note);
       for (const via of hooked) this.#set(via, { state: "down", note });
     };
     // Right after a change of network the first tries often fail. Keep at it until the service answers,
@@ -367,6 +379,7 @@ export class Channels {
     };
     const ready = async (link: string) => {
       this.#link = link;
+      this.#phone?.ready(link);
       if (whatsapp) {
         this.#set("whatsapp", { state: "on", note: "", ...(this.#env.WHATSAPP_NUMBER ? { url: "https://wa.me/" + this.#env.WHATSAPP_NUMBER.replace(/\D/g, "") } : {}) });
         console.log("WhatsApp callback URL: " + link + "/hooks/whatsapp");

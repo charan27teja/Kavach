@@ -22,7 +22,9 @@ export type Incoming = {
 };
 /** What a report still lacks, most important first. `again` means no incident was understood. */
 export type Need = "place" | "people" | "depth" | "landmark" | "again" | null;
-export type Sender = (to: string, text: string, ask: boolean, aloud: boolean, later?: boolean) => Promise<void>; // later: it belongs after the message before it
+/** What to offer with a question: a button for the location, or a few answers to tap. */
+export type Ask = boolean | { pin?: boolean; keys?: string[][] };
+export type Sender = (to: string, text: string, ask: Ask, aloud: boolean, later?: boolean) => Promise<void>; // later: it belongs after the message before it
 
 const schema = z.object({
   hazard: hazard.optional(),

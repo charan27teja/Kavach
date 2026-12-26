@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import express from "express";
 import { practiceReport } from "../src/practice-report.ts";
 import { commandDatabase, SqliteIncidents } from "../src/shared/sqlite-incidents.ts";
 import { receipt, sosDesk } from "../src/sos-desk.ts";
@@ -114,4 +115,35 @@ test("a report from the website is not mixed up with an SOS", () => {
   const { desk, store, items } = setup();
   store.insert("someone", practiceReport({ clientReportId: receipt(base), region: "hyderabad", hazard: "flood", channel: "app", details: "x", priority: "urgent", people: 2 }));
   assert.equal(desk.take(send(), "bluetooth").result, "new"); assert.equal(items().length, 2);
+});
+
+test("an SOS sent as a text message is the same case, and the answers are in words the app reads", () => {
+  const { store, desk, items } = setup();
+  desk.take(send(), "bluetooth", "a");
+  const first = desk.bySms(smsOf({ ...base, update: base.update }), "sender")!;
+  assert.equal(items().length, 1);
+  assert.equal(first.incident, items()[0].id);
+  assert.match(first.answer, /^KAVACH OK A1B2C3D4 1\. The desk has your SOS\.$/);
+  assert.deepEqual(items()[0].sos!.ways, ["bluetooth", "sms"]);
+  assert.equal(desk.bySms("KAVACH SOS " + "A".repeat(27) + " 6 people", "sender"), null);
+  assert.equal(desk.bySms("Six people on a roof, please help", "sender"), null);
+  assert.equal(desk.newsBySms("nobody"), null);
+  assert.match(desk.newsBySms(first.incident)!, /^KAVACH OK A1B2C3D4 1/);
+  store.db.close();
+});
+test("one address can bring a whole street: known calls always get an answer, only a flood of new ones waits", async () => {
+  const { desk, items, later } = setup(), app = express().use(desk.router), server = app.listen(0);
+  try {
+    const url = "http://127.0.0.1:" + (server.address() as { port: number }).port + "/api/v1/resident/sos";
+    const bring = (ids: number[]) => fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ packets: ids.map((id) => toHex(send({ id }))) }) });
+    const ids = (from: number, n: number) => Array.from({ length: n }, (_, i) => from + i);
+    for (let i = 0; i < 12; i++) assert.equal((await bring(ids(1 + i * 50, 50))).status, 200);
+    assert.equal(items().length, 600);
+    const late = await bring([9001]);
+    assert.equal(late.status, 429);
+    assert.ok(Number(late.headers.get("retry-after")) > 0);
+    for (let i = 0; i < 300; i++) if (i % 50 === 0) assert.equal((await bring(ids(1 + i, 50))).status, 200);
+    later(61_000);
+    assert.equal((await bring([9001])).status, 200);
+  } finally { server.close(); }
 });

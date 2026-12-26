@@ -377,12 +377,13 @@ export function operations(options: { file: string; exercise?: boolean; commandF
         decisionActor.run(res.locals.staff ? res.locals.token : res.locals.owner, next);
       });
       app.locals.incidents = store; // the support desks work on the same exercise
-      processing = reportQueue(store, options.practiceReaders);
+      processing = app.locals.reading = reportQueue(store, options.practiceReaders);
       const command = commandApi(store,home.id,()=>state,options.environment);
       desks = coordination(store, () => state, home.id, token => (sessions.get(token)?.until ?? 0) > Date.now());
       store.canDispatch = (item, unit) => !reviewBlocks(store, item.id, item.revision, unit);
       command.use("/coordination", desks.router);
       command.use("/intake", practiceIntake(store, processing));
+      app.locals.command = command; // src/messages.ts adds its page behind the same officer check
       api.use("/command", command);
       api.use("/v1/resident", residentApi(store,home.id));
     }

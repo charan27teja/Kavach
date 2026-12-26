@@ -6,12 +6,14 @@ import { haversineKm } from "./geo.ts";
 import { practiceReport } from "./practice-report.ts";
 import type { Incident } from "./shared/contracts.ts";
 import type { SqliteIncidents } from "./shared/sqlite-incidents.ts";
-import { type Answer, codeOf, decodeSos, encodeAnswers, fromHex, type Sos, toHex } from "./sos-packet.ts";
+import { type Answer, answerSms, codeOf, decodeSos, encodeAnswers, encodeSos, fromHex, type Sos, sosOfSms, toHex } from "./sos-packet.ts";
 
 export type Way = "bluetooth" | "internet" | "sms";
 type Place = { name: string; point: { lat: number; lng: number } };
 type City = { id: string; center: { lat: number; lng: number } };
 const OWNER = "offline-sos", QUIET = 10 * 60_000, OLD = 24 * 3600_000, AHEAD = 40;
+/** New cases a minute from one address. Many phones can share one address, and a listening box brings the calls of a whole street, so this is far above any real flood. */
+const FRESH = 600;
 const clean = (s: Sos) => ({ update: s.update, people: s.people, vulnerable: s.vulnerable, where: s.where, safe: s.safe, hops: s.hops, ...(s.accuracy ? { accuracy: s.accuracy } : {}) });
 
 /** The same SOS always gets the same receipt, whoever brings it. */
@@ -30,6 +32,8 @@ const grade = (s: Sos) => ["unknown", "ankle", "knee", "waist", "chest"].indexOf
 export function sosDesk(store: SqliteIncidents, options: { cities: City[]; places(city: string): Place[]; home?: string; clock?: () => number }) {
   const now = options.clock ?? Date.now, home = options.home ?? "hyderabad";
   const heard = new Map<number, { last: number; phones: Set<string>; ways: Set<Way>; best: number }>();
+  // Only an SOS that came by text needs its number later, for the answers by text.
+  store.db.exec("CREATE TABLE IF NOT EXISTS sos_texts(incident TEXT PRIMARY KEY REFERENCES incidents(id) ON DELETE CASCADE, number INTEGER NOT NULL) STRICT");
   const listeners = new Set<() => void>();
   const changed = () => { for (const f of listeners) f(); };
   const row = (id: number) => store.db.prepare("SELECT id FROM incidents WHERE owner=? AND receipt=?").get(OWNER, receipt({ id }));
@@ -105,19 +109,40 @@ export function sosDesk(store: SqliteIncidents, options: { cities: City[]; place
     return Array.from({ length: Math.ceil(list.length / 4) }, (_, i) => encodeAnswers(list.slice(i * 4, i * 4 + 4)));
   }
 
+  /** An SOS that the app sent as a text message. Null when the text holds none. */
+  function bySms(text: string, from: string): { incident: string; answer: string; about: string } | null {
+    const s = sosOfSms(text, now()), r = s && take(encodeSos(s), "sms", from), item = s && r!.result !== "refused" && find(s.id);
+    if (!s || !item) return null;
+    store.db.prepare("INSERT OR IGNORE INTO sos_texts(incident,number) VALUES (?,?)").run(item.id, s.id);
+    return { incident: item.id, answer: answerSms(s.id, r!.answer!), about: words(s) };
+  }
+  /** The news for somebody who sent the SOS as a text message. */
+  function newsBySms(incident: string) {
+    const r = store.db.prepare("SELECT number FROM sos_texts WHERE incident=?").get(incident);
+    return r ? answerSms(Number(r.number), answer(Number(r.number))) : null;
+  }
+
   const router = express.Router(), calls = new Map<string, { n: number; until: number }>();
   /** A phone that has internet brings its own SOS and those it carries for others. */
   router.post("/api/v1/resident/sos", express.json({ limit: "4kb" }), (req, res) => {
     const key = req.socket.remoteAddress ?? "", seen = calls.get(key), c = seen && seen.until > now() ? seen : { n: 0, until: now() + 60_000 };
     calls.set(key, c); if (calls.size > 5000) calls.clear();
-    if (++c.n > 240) return res.status(429).json({ error: "Too many requests. Try again in a minute." });
     const body = z.strictObject({ packets: z.string().regex(/^[0-9a-f]{40}$/i).array().min(1).max(50) }).safeParse(req.body);
     if (!body.success) return res.status(400).json({ error: "Send up to 50 SOS packets." });
-    res.json({ exercise: true, answers: body.data.packets.map((hex) => { const r = take(fromHex(hex), "internet", key); return { id: r.id ?? 0, answer: r.answer ?? "none" }; }) });
+    const answers = [];
+    for (const hex of body.data.packets) {
+      // An SOS the desk already knows is always answered. Only new ones count, and the phone keeps what was refused and tries again.
+      const packet = fromHex(hex), s = decodeSos(packet, now()), fresh = !!s && !find(s.id);
+      if (fresh && c.n >= FRESH) return res.status(429).set("Retry-After", String(Math.ceil((c.until - now()) / 1000))).json({ error: "Too many new calls from one address. Try again in a minute." });
+      const r = take(packet, "internet", key);
+      if (r.result === "new") c.n++;
+      answers.push({ id: r.id ?? 0, answer: r.answer ?? "none" });
+    }
+    res.json({ exercise: true, answers });
   });
   router.use("/api/v1/resident/sos", ((_e, _req, res, _next) => { res.status(400).json({ error: "Send JSON." }); }) as express.ErrorRequestHandler);
 
-  return { take, answers, answer, find, router, onChange(f: () => void) { listeners.add(f); return () => listeners.delete(f); }, hex: () => answers().map(toHex),
+  return { take, bySms, newsBySms, answers, answer, find, router, onChange(f: () => void) { listeners.add(f); return () => listeners.delete(f); }, hex: () => answers().map(toHex),
     stats: () => ({ inTheAir: [...heard.values()].filter((h) => now() - h.last < QUIET).length }) };
 }
 export type SosDesk = ReturnType<typeof sosDesk>;
