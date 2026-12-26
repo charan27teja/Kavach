@@ -1,0 +1,35 @@
+/* The practice page for posts that tag the desk. */
+@font-face{font-family:Archivo;src:url(/fonts/archivo.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{--ink:#102c49;--muted:#55677a;--line:#d9e1e8;--wash:#f4f7fa;--blue:#1059b6}
+*{box-sizing:border-box}
+body{margin:0;font:500 16px/1.45 Archivo,system-ui,sans-serif;color:var(--ink);background:var(--wash)}
+header{display:flex;align-items:center;gap:12px;padding:14px max(20px,calc(50vw - 520px));background:#fff;border-bottom:1px solid var(--line)}
+h1{margin:0;font-size:20px;line-height:1.2}
+header p{margin:0;font-size:14px;color:#9a3f06;font-weight:600}
+header a{margin-left:auto}
+a{color:var(--blue);font-weight:600}
+main{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);gap:28px;max-width:1080px;margin:0 auto;padding:24px 20px 60px;align-items:start}
+form{display:grid;gap:14px}
+label{display:grid;gap:6px;font-size:14px;font-weight:600}
+input,textarea{width:100%;font:inherit;font-weight:500;color:inherit;background:#fff;border:1px solid #b9c6d2;border-radius:8px;padding:10px 12px;resize:vertical}
+.at{position:relative}.at::before{content:"@";position:absolute;left:12px;top:10px;font-size:16px;color:var(--muted)}.at input{padding-left:30px;font-size:16px}
+textarea{font-size:16px}
+button{font:inherit;font-weight:600;color:var(--blue);background:none;border:0;cursor:pointer;border-radius:8px;min-height:40px}
+.send{color:#fff;background:var(--blue);padding:0 26px;min-height:44px}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid #5eb1ef;outline-offset:2px}
+.row{display:flex;align-items:center;gap:14px}
+#left{color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums}
+.hint{margin:8px 0 -6px;font-size:14px;color:var(--muted)}
+#examples{display:grid;border-top:1px solid var(--line)}
+#examples button{text-align:left;padding:10px 2px;border-bottom:1px solid var(--line);border-radius:0}
+#posts{display:grid;gap:16px}
+.empty{margin:0;color:var(--muted);padding:28px 0}
+.thread{background:#fff;border:1px solid var(--line);border-radius:12px;padding:6px 18px}
+.post{padding:14px 0}.post+.post{border-top:1px solid var(--line)}
+.post strong{font-size:15px}.post p{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.post.desk{padding-left:16px;margin-left:4px;border-left:3px solid var(--blue);border-top:0;margin-bottom:10px}
+.post.quoted{font-size:14px;color:var(--muted)}
+.fate{font-size:14px;color:var(--muted);margin:0;padding:10px 0;border-top:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px}
+.bad{color:#a80f2c}
+@media(max-width:800px){main{grid-template-columns:minmax(0,1fr)}header a{font-size:14px}}

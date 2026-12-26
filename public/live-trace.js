@@ -56,7 +56,7 @@ export function groundTrace(size, quiet) {
     canvas.hidden = !has;
     rest.hidden = has;
     const now = strongest();
-    const text = has ? (now === null ? "No signal" : now.toFixed(2) + " µm/s") + (size === "mini" ? " · Kandy sensor · " : " now · Kandy, Sri Lanka · ") + Math.round((Date.now() + skew - end) / 1000) + " s behind"
+    const text = has ? (now === null ? "No signal" : now.toFixed(2) + " µm/s") + (size === "mini" ? " · " : " now · ") + Math.round((Date.now() + skew - end) / 1000) + " s behind"
       : ground.status === "connecting" ? "Connecting to the ground sensor…" : "Ground sensor not available";
     if (words.textContent !== text && (t - (words.t ?? -1e9) > 1000)) { words.textContent = text; words.t = t; }
     if (!has) return;

@@ -3,7 +3,7 @@ import express from "express";
 import { SqliteIncidentStore } from "./shared/sqlite-incident-store.ts";
 import type { AlertFeed, Escalation } from "./shared/alerts.ts";
 import { exerciseApi } from "./exercise-api.ts";
-import { commandApi } from "./command-api.ts";
+import { commandApi, type Advise } from "./command-api.ts";
 import { residentApi } from "./resident-api.ts";
 import { commandDatabase, decisionActor, SqliteIncidents } from "./shared/sqlite-incidents.ts";
 import { region } from "./shared/contracts.ts";
@@ -159,7 +159,7 @@ function check(ok: unknown, message: string, status = 409): asserts ok {
 }
 
 // Single server, serialized synchronous mutations. Persist before making any write visible.
-export function operations(options: { file: string; exercise?: boolean; commandFile?: string; environment?: (region: string) => object | null; alerts?: AlertFeed; escalation?: Escalation; adminKey?: string; localSetup?: boolean; ai?: AiGateway | null; reader?: AiGateway | null; exerciseReader?: AiGateway | null; voice?: { key: string; get?: typeof fetch } | null; random?: () => number; showcase?: { phoneOrigin: string | null }; remoteAdmin?: boolean; shared?: Share }) {
+export function operations(options: { file: string; exercise?: boolean; commandFile?: string; environment?: (region: string) => object | null; advice?: Advise; alerts?: AlertFeed; escalation?: Escalation; adminKey?: string; localSetup?: boolean; ai?: AiGateway | null; reader?: AiGateway | null; exerciseReader?: AiGateway | null; voice?: { key: string; get?: typeof fetch } | null; random?: () => number; showcase?: { phoneOrigin: string | null }; remoteAdmin?: boolean; shared?: Share }) {
   if (options.commandFile && (!options.exercise || options.shared || options.adminKey || options.remoteAdmin || options.voice || options.ai || options.reader || options.exerciseReader))
     throw Error("Command storage is for isolated exercises only.");
   if (options.exercise && (options.file !== ":memory:" || options.showcase || options.shared))
@@ -361,12 +361,13 @@ export function operations(options: { file: string; exercise?: boolean; commandF
     const crew = (id: string) => state.units.find(u => u.city === home.id && u.id === id);
     const store = options.commandFile ? new SqliteIncidents(db,crew) : undefined;
     if (store) {
+      app.locals.incidents = store;
       api.use((req,res,next) => {
         if (!/^\/(access|login|logout|desk|units|command|v1)(\/|$)/.test(req.path))
           return res.status(404).json({error:"Unavailable in the command exercise."});
         decisionActor.run(res.locals.staff ? res.locals.token : res.locals.owner, next);
       });
-      api.use("/command", commandApi(store,home.id,()=>state,options.environment));
+      api.use("/command", commandApi(store,home.id,()=>state,options.environment,options.advice));
       api.use("/v1/resident", residentApi(store,home.id));
     }
     if (options.environment) {

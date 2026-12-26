@@ -7,6 +7,7 @@
     "node": ">=24"
   },
   "scripts": {
+    "kavach": "node --env-file-if-exists=.env src/kavach.ts",
     "command": "node src/command.ts",
     "exercise": "node src/exercise.ts",
     "monitor": "node src/exercise.ts --monitor",
@@ -21,6 +22,7 @@
     "check": "tsc --noEmit",
     "smoke": "node --env-file-if-exists=.env scripts/smoke-gemini.ts",
     "warm-cache": "node --env-file-if-exists=.env scripts/warm-cache.ts",
+    "warm-desk": "node --env-file-if-exists=.env scripts/warm-desk.ts",
     "eval": "node --env-file-if-exists=.env scripts/eval.ts",
     "example": "node scripts/exercise-example.mjs",
     "voice:demo": "node --env-file-if-exists=.env scripts/voice-demo.ts",

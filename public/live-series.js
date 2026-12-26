@@ -5,9 +5,21 @@ export const format = options => new Intl.DateTimeFormat("en-GB", { ...options, 
 export const day = format({ day: "numeric", month: "short" });
 export const quakeName = e => "M " + (e.magnitude ?? "?");
 const point = grid => grid && ({ lat: grid.latitude, lng: grid.longitude });
+// The v1 weather and river slots are reserved for external forecasts. Older
+// servers omit provider. A local estimate must never replace or fill a sample.
+function externalForecast(feed, provider) {
+  if (feed?.status === "loading") return { status: "loading" };
+  if (!["fresh", "cached"].includes(feed?.status) || !feed.data ||
+      (feed.provider !== undefined && feed.provider !== provider)) {
+    return { status: "unavailable", checked: feed?.checked };
+  }
+  return feed;
+}
 export function series(snapshot) {
   const missing = { status: snapshot === undefined ? "loading" : "unavailable" };
-  const { weather = missing, river = missing, quakes = missing } = snapshot?.feeds ?? {};
+  const { quakes = missing } = snapshot?.feeds ?? {};
+  const weather = externalForecast(snapshot?.feeds?.weather ?? missing, "open-meteo");
+  const river = externalForecast(snapshot?.feeds?.river ?? missing, "glofas");
   const storms = snapshot?.storms;
   const rain = weather.data, flow = river.data, catalog = quakes.data;
   const rainfall = {

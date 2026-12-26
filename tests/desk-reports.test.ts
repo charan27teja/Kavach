@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 // @ts-expect-error Shared browser rules.
-import { exerciseDesk, nextAlert, openByHazard } from "../public/test-meters.js";
+import { newReports } from "../public/command-alerts.js";
+// @ts-expect-error Shared browser rules.
+import { exerciseDesk, openByHazard } from "../public/test-meters.js";
 
 const item = (id: string, priority: string, hazard = "flood", extra = {}) =>
   ({ id, status: "delivered", report: { region: "hyderabad", hazard, priority, clientReportId: id }, ...extra });
@@ -9,13 +11,10 @@ const madeUp = (i: { id: string }) => i.id.startsWith("test");
 
 test("a resident is announced before any made-up report, and the most urgent one first", () => {
   const reports = [item("old", "critical"), item("test1", "critical"), item("r1", "standard"), item("r2", "critical", "fire"), item("test2", "urgent")];
-  const first = nextAlert(reports, new Set(["old"]), madeUp);
-  assert.equal(first.report.id, "r2", "another hazard still reaches the officer");
-  assert.equal(first.madeUp, false);
-  assert.equal(first.others, 1, "made-up reports are not counted with residents");
-  const practice = nextAlert(reports, new Set(["old", "r1", "r2"]), madeUp);
-  assert.deepEqual([practice.report.id, practice.madeUp, practice.others], ["test1", true, 1]);
-  assert.equal(nextAlert(reports, new Set(reports.map(r => r.id)), madeUp), undefined);
+  const ids = (known: string[]) => newReports(reports, new Set(known), madeUp).map((i: any) => i.id);
+  assert.deepEqual(ids(["old"]), ["r2", "r1", "test1", "test2"], "another hazard still reaches the officer");
+  assert.deepEqual(ids(["old", "r1", "r2"]), ["test1", "test2"]);
+  assert.deepEqual(ids(reports.map((r) => r.id)), []);
 });
 
 test("open reports and people are counted for every hazard of one city, joined reports once", () => {

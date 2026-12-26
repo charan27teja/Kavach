@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Tag the desk | Kavach</title>
+  <link rel="icon" href="/kavach/marks/kavach.svg">
+  <link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/tagged.css">
+  <script type="module" src="/tagged.js"></script>
+</head>
+<body>
+  <header>
+    <img src="/kavach/marks/kavach.svg" alt="" width="34" height="34">
+    <div><h1>Tag the desk</h1><p>Practice. Nothing here is posted online.</p></div>
+    <a href="/admin" target="kavach-desk">Open the control room</a>
+  </header>
+  <main>
+    <form id="write">
+      <label>Made-up name<span class="at"><input id="author" maxlength="15" pattern="\w{1,15}" value="ravi_hyd" required autocomplete="off"></span></label>
+      <label>Post<textarea id="text" maxlength="280" rows="4" required dir="auto"></textarea></label>
+      <label>Tagged under somebody else's post (optional)<textarea id="under" maxlength="280" rows="2" dir="auto" placeholder="Paste the words of their post"></textarea></label>
+      <div class="row"><button class="send">Post</button><span id="left"></span></div>
+      <p class="hint">Try one of these</p>
+      <div id="examples"></div>
+    </form>
+    <section aria-label="Posts" aria-live="polite" id="posts"><p class="empty">Posts and the desk's answers appear here.</p></section>
+  </main>
+  <noscript>Turn on JavaScript to try a post.</noscript>
+</body>
+</html>

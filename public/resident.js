@@ -1,7 +1,9 @@
 import { h } from "./dom.js";
 import { brand, face, icon, picture, wear } from "./command-art.js";
 import { cityOf, cities } from "./command-cities.js";
-import { kavachs, shields, shieldFor } from "./hazards.js";
+import { artOf, carded, desks, keyFor, residentKey } from "./hazard-desks.js";
+import { hazardSign, signs } from "./hazard-signs.js";
+import { safetyCard } from "./resident-outlook.js";
 import { vessel } from "./vessel.js";
 import { metres } from "./command-route.js";
 import { residentMap } from "./resident-map.js";
@@ -15,14 +17,15 @@ const pair = (...children) => h("div", { class: "pair" }, ...children);
 const coords = point => point.lat.toFixed(5) + ", " + point.lng.toFixed(5);
 const words = {
   jal: ["Flood assistance", "Report flooding", "Water depth", "flooding"],
-  agni: ["Fire assistance", "Report a fire", "Fire spread", "a fire"],
   bhu: ["Earthquake assistance", "Report damage", "Building damage", "earthquake damage"],
+  cyclone: ["Cyclone assistance", "Report storm damage", "Storm damage", "storm damage"],
+  landslide: ["Landslide assistance", "Report a landslide", "Ground movement", "a landslide"],
 };
 const urgency = [["critical", "Critical · immediate danger"], ["urgent", "High · need help soon"], ["standard", "Moderate · no immediate danger"]];
 const state = { delivered: "Received by the desk", acknowledged: "Reviewed by the desk", assigned: "Crew assigned",
   accepted: "Crew accepted", in_progress: "Rescue in progress", rescued: "Rescue complete" };
 const query = new URLSearchParams(location.search);
-let key = [query.get("kavach"), localStorage.residentShield].find(k => shields.includes(k)) || "jal";
+let key = residentKey(query.get("kavach"), localStorage.residentShield);
 let city = cityOf(query.get("city")) || cityOf(localStorage.residentCity) || cityOf("hyderabad");
 let point = null, accuracy, nearbyText = "", page, clip, controller, sending = false, locating = false, locationTicket = 0;
 let reports = [], outbox = [], disconnected = false, messageTimer, retrying = false;
@@ -34,20 +37,45 @@ function notify(message, bad = false) {
   $("toast").hidden = false;
   messageTimer = setTimeout(() => { $("toast").hidden = true; }, 4600);
 }
+// The same public forecast as the control room, and whether a practice test runs in this city.
+const safety = safetyCard();
+let tests = [];
+function showTests() {
+  const running = tests.map(k => signs[k]?.name).filter(Boolean);
+  atlas.setTesting(tests.includes(key));
+  document.body.dataset.mode = running.length ? "test" : "monitor";
+  safety.test(running);
+}
+async function forecast() {
+  const where = city;
+  const snapshot = await request("v1/environment/" + where.id).catch(() => null);
+  if (where !== city) return;
+  // The server may still be fetching its first forecast. Ask again soon instead of calling it missing.
+  if (Object.values(snapshot?.feeds ?? {}).some(feed => feed.status === "loading")) return void setTimeout(forecast, 3000);
+  safety.update(snapshot, city.name);
+}
+async function checkTests() {
+  const where = city;
+  const answer = await request("v1/tests/" + where.id).catch(() => null);
+  if (where !== city || !answer) return;
+  tests = answer.running.filter(k => carded.includes(k));
+  showTests();
+}
 const atlas = residentMap({ notify, changeCity, onPin: setPoint, nearby: message => {
   nearbyText = message;
   if ($("nearby")) $("nearby").textContent = message;
 } });
-const logo = brand(key);
+const brandOf = k => artOf(k) === k ? k : "kavach";
+const logo = brand(brandOf(key));
 document.querySelector(".emergency").prepend(icon("call", 18));
 document.querySelector(".end .plain").prepend(icon("shield", 19));
 function header() {
   document.body.dataset.kavach = key;
-  document.title = kavachs[key].prefix + "Kavach · " + words[key][0];
-  document.querySelector("link[rel=icon]").href = face(key);
-  wear(logo, key);
-  $("switch").replaceChildren(h("summary", { "aria-label": kavachs[key].prefix + "Kavach, change disaster" }, logo, icon("down", 17)),
-    h("div", { class: "drop shields" }, shields.map(k => h("button", { type: "button", "data-kavach": k,
+  document.title = "Kavach · " + words[key][0];
+  document.querySelector("link[rel=icon]").href = face(brandOf(key));
+  wear(logo, brandOf(key));
+  $("switch").replaceChildren(h("summary", { "aria-label": signs[key].name + ", change disaster" }, logo, icon("down", 17)),
+    h("div", { class: "drop shields" }, carded.map(k => h("button", { type: "button", "data-kavach": k,
       "aria-current": String(k === key), onclick: () => {
         $("switch").open = false;
         if (k === key || !canLeave()) return;
@@ -55,9 +83,10 @@ function header() {
         localStorage.residentShield = key;
         header();
         home();
-      } }, h("img", { src: face(k), alt: "" }), h("span", {}, h("strong", {}, kavachs[k].prefix + "Kavach"),
-        h("small", {}, kavachs[k].danger)), k === key && icon("check")))));
+      } }, h("i", { class: "hazard-chip", style: { "--ink": signs[k].hue } }, hazardSign(k, 23)), h("span", {}, h("strong", {}, signs[k].name),
+        h("small", {}, words[k][1])), k === key && icon("check")))));
   atlas.configure(city, key, point);
+  showTests();
 }
 function canLeave() {
   return !sending && (page !== "form" || confirm("Leave this report and discard the draft?"));
@@ -68,6 +97,11 @@ function changeCity(next) {
   localStorage.residentCity = next.id;
   clearPoint();
   atlas.configure(city, key, null);
+  tests = [];
+  showTests();
+  safety.clear(city.name);
+  void forecast();
+  void checkTests();
   showLocation();
 }
 function render(next, ...children) {
@@ -105,7 +139,7 @@ function locate() {
     if (id !== locationTicket) return;
     const pin = { lat: c.latitude, lng: c.longitude };
     const nearest = cities.reduce((a, b) => metres(a.center, pin) < metres(b.center, pin) ? a : b);
-    if (nearest !== city && metres(city.center, pin) > 45000 && confirm("Use " + nearest.name + " as the practice desk for this pin?")) changeCity(nearest);
+    if (nearest !== city && metres(city.center, pin) > 45000 && confirm("Use " + nearest.name + " as the desk for this pin?")) changeCity(nearest);
     setPoint({ ...pin, accuracy: c.accuracy });
   }, () => {
     if (id !== locationTicket) return;
@@ -121,7 +155,7 @@ function showLocation() {
   box.replaceChildren(h("div", { class: "where" }, icon(point ? "map-city" : "pin", 23),
     h("div", {}, h("strong", {}, locating ? "Finding your location…" : point ? coords(point) : "Your location"),
       h("small", {}, point ? (accuracy === undefined ? "Selected on map" : "Device location · ±" + Math.round(accuracy) + " m") : unknown ? "Location unknown" :
-        page === "home" ? "Check nearby reports or request help." : city.name + " · Use GPS or set a map pin")),
+        page === "home" ? "Share it to get help faster." : city.name + " · Use GPS or set a map pin")),
     point && btn("Clear", null, clearPoint, "link")),
     pair(btn(point ? "Use GPS" : "Use my location", "center", locate), btn(point ? "Move pin" : "Set pin", "pin", () => atlas.pick())),
     h("small", { id: "nearby" }, nearbyText));
@@ -133,21 +167,22 @@ function showLocation() {
   if ($("submitReport")) $("submitReport").disabled = sending || locating || !!clip?.busy;
 }
 const locationBox = () => h("section", { id: "location", "aria-label": "Location" });
-const disclaimer = () => h("small", { class: "disclaimer" }, icon("info", 16), "Practice only. No emergency services will be contacted.");
+const disclaimer = () => h("small", { class: "disclaimer" }, icon("info", 16), "This desk is not connected to the emergency services. In danger, call 112.");
 function home() {
   if (page === "mine") clearPoint();
   controller?.abort();
   clip?.reset();
   clip = null;
-  const model = key === "jal" ? vessel(64, 218) : picture(kavachs[key].ride, true);
+  const model = key === "jal" ? vessel(64, 218) : picture(desks[key].ride, true);
   render("home",
-    h("div", { class: "scene", "aria-hidden": "true" }, h("div", { class: "sky on", "data-kavach": key }), model),
+    h("div", { class: "scene", "aria-hidden": "true" }, h("div", { class: "sky on", "data-kavach": artOf(key) }), model),
+    safety.node,
     heading(words[key][0]), locationBox(),
-    h("button", { class: "speak", type: "button", onclick: () => reportForm(false, true) },
+    h("button", { class: "speak", type: "button", onclick: speak },
       h("i", {}, icon("microphone", 27)), h("span", {}, "Speak to report", h("small", {}, "తెలుగు, हिन्दी, English"))),
     h("div", { class: "resident-actions" },
       btn("Request rescue", "rescue", () => reportForm(true), "rescue-button"),
-      btn(words[key][1], kavachs[key].map.icon, () => reportForm(false), "report-button")),
+      btn(words[key][1], desks[key].map.icon, () => reportForm(false), "report-button")),
     h("div", { id: "mineLink" }), disclaimer());
   showLocation();
   refreshLink();
@@ -158,8 +193,37 @@ function refreshLink() {
     outbox.length ? h("small", {}, outbox.length + " waiting to send") : disconnected ? h("small", {}, "Desk offline") : "");
 }
 
-function reportForm(rescue, voice = false) {
-  const reportKey = key, info = kavachs[key].map;
+/** Talks to Gemini, as in JalKavach: it asks the questions and the report fills in on screen. Without it there is still the recording. */
+async function speak() {
+  const line = navigator.onLine && await request("v1/voice").catch(() => null);
+  if (!line?.on) { notify("Live voice is unavailable. Record a message or write instead."); return reportForm(false, true); }
+  const { talk } = await import("./voice.js"), { spokenReport } = await import("./voice-report.js"), id = crypto.randomUUID();
+  if (!point) locate(); // asks for the position now, so that it is there when the caller agrees to share it
+  let receipt = null;
+  talk({ request: (path, body) => request("v1/" + path, { ...body, city: city.id }) }, {
+    demo: false, name: "Pehara", notify: text => notify(text, true), city: () => city.id,
+    where: () => point && { ...point, ...(accuracy === undefined ? {} : { accuracy }) },
+    async submit(facts, at) {
+      receipt = await deliver(spokenReport(facts, at, city.id, id));
+      if (!receipt) throw Error("The desk has not confirmed it. The report is kept on this device and will be sent again.");
+      return receipt;
+    },
+    async done() {
+      if (receipt) reports = [receipt, ...reports.filter(r => r.id !== receipt.id)];
+      await refresh();
+      mine();
+      notify("Received by the desk.");
+    },
+    form(facts) {
+      const next = keyFor(facts.hazard);
+      if (carded.includes(next) && next !== key) { key = next; header(); }
+      reportForm(facts.people > 0 || (!!facts.danger && facts.danger !== "standard"), false, facts);
+    },
+  });
+}
+/** `facts` is what somebody already told the voice line. */
+function reportForm(rescue, voice = false, facts = null) {
+  const reportKey = key, info = desks[key].map;
   const title = heading(voice ? "Speak to report" : rescue ? "Request rescue" : words[key][1]);
   const person = h("input", { type: "number", name: "people", min: 1, max: 999, inputmode: "numeric", value: 1 });
   const count = h("label", {}, "People needing rescue", person);
@@ -195,10 +259,10 @@ function reportForm(rescue, voice = false) {
     if (voice && !clip.audio && !fields.details.trim()) {
       err.textContent = "Record a message or enter details first."; return;
     }
-    if (point && metres(city.center, point) > 45000 && !confirm("This pin is outside " + city.name + ". Send it to this practice desk anyway?")) return;
+    if (point && metres(city.center, point) > 45000 && !confirm("This pin is outside " + city.name + ". Send it to this desk anyway?")) return;
     const grade = Number(fields.grade);
     const report = {
-      clientReportId: crypto.randomUUID(), region: city.id, hazard: kavachs[reportKey].hazard,
+      clientReportId: crypto.randomUUID(), region: city.id, hazard: desks[reportKey].hazard,
       channel: clip.audio ? "voice" : "app", priority: fields.priority,
       people: rescue ? Number(fields.people) : null,
       details: [rescue ? "Rescue requested." : "Resident observed " + words[reportKey][3] + ".",
@@ -216,7 +280,7 @@ function reportForm(rescue, voice = false) {
       if (receipt) reports = [receipt, ...reports.filter(r => r.id !== receipt.id)];
       await refresh();
       mine();
-      notify(receipt ? "Received by the practice desk." : "Saved on this device. Waiting to send.");
+      notify(receipt ? "Received by the desk." : "Saved on this device. Waiting to send.");
     } catch (error) {
       err.textContent = error.message;
       submit.replaceChildren(icon("send"), "Try again");
@@ -224,7 +288,7 @@ function reportForm(rescue, voice = false) {
   } },
     voice && h("label", {}, "Report type", h("select", { onchange: e => setKind(e.target.value === "rescue") },
       h("option", { value: "observe" }, words[key][1]), h("option", { value: "rescue" }, "Request rescue"))),
-    voice && h("small", {}, "Record up to one minute in any language. Review it before sending to the practice desk."),
+    voice && h("small", {}, "Record up to one minute in any language. Review it before sending."),
     voice && clip.node,
     locationBox(),
     h("label", { class: "tick" }, unknown, "I don’t know where I am"),
@@ -234,23 +298,29 @@ function reportForm(rescue, voice = false) {
       info.steps.map((step, i) => h("option", { value: i + 1 }, step)))),
     h("label", {}, "What’s happening?", details),
     !voice && clip.node,
-    h("label", {}, "Contact number · optional", h("input", { type: "tel", name: "phone", maxlength: 24, pattern: "[+0-9 \\(\\)\\-]*", placeholder: "Practice number only" })),
-    h("small", {}, "Use fictional details. Sending shares the report and any pin, contact or recording with this local practice desk. Unsent reports stay on this device for retry."),
+    h("label", {}, "Contact number · optional", h("input", { type: "tel", name: "phone", maxlength: 24, pattern: "[+0-9 \\(\\)\\-]*", placeholder: "Phone number" })),
+    h("small", {}, "Sending shares the report and any pin, contact or recording with the desk. Unsent reports stay on this device for retry."),
     err, submit);
+  if (facts) {
+    if (facts.people) person.value = facts.people;
+    if (facts.danger) priority.value = facts.danger;
+    place.value = facts.place ?? "";
+    details.value = facts.what ?? "";
+    if (key === "jal") form.elements.grade.value = ["ankle", "knee", "waist", "chest"].indexOf(facts.depth) + 1;
+  }
   render("form", btn("Home", "prev", () => { if (canLeave()) home(); }, "back"), title, form);
   showLocation();
 }
 
 // Report receipts and progress belong to this resident browser only.
 const connection = h("div", { id: "connection", role: "status" });
-let offlineKit = "Preparing offline access…", storageError = false, generation = 0;
+let offlineWarning = "", storageError = false, generation = 0;
 function status() {
   const offline = disconnected || !navigator.onLine;
   const failed = outbox.filter(row => row.failed).length;
-  connection.classList.toggle("attention", offline || storageError || !!outbox.length);
   connection.textContent = [
     offline && "Desk offline. Live updates unavailable.",
-    storageError ? "Cannot read saved reports." : offlineKit,
+    storageError ? "Cannot read saved reports." : offlineWarning,
     outbox.length && (outbox.length + " unconfirmed on this device."),
     failed && (failed + " need review in My reports."),
     outbox.length > failed && "Keep this page open or reopen it online to retry.",
@@ -268,9 +338,10 @@ async function prepare() {
       worker.addEventListener("statechange", check);
       check();
     });
-    offlineKit = "Offline access ready";
-  } catch { offlineKit = "Offline reopening unavailable. Keep this page open."; }
-  status();
+  } catch {
+    offlineWarning = "Offline reopening unavailable. Keep this page open.";
+    status();
+  }
 }
 async function refresh() {
   const ticket = ++generation;
@@ -313,7 +384,7 @@ async function retry(id) {
 }
 function mine() {
   render("mine", btn("Home", "prev", home, "back"), heading("My reports"),
-    h("p", {}, "Practice requests and updates for this browser."),
+    h("p", {}, "Your requests and updates from this browser."),
     h("div", { id: "receipts" }));
   refreshList();
   void refresh();
@@ -340,20 +411,21 @@ function refreshList() {
 async function change(item, action, pin) {
   try {
     await request("v1/resident/" + item.id + "/changes", { action, point: pin });
-    notify({ remind: "Practice desk reminded.", withdraw: "Report withdrawn.", locate: "Pin added." }[action]);
+    notify({ remind: "The desk was reminded.", withdraw: "Report withdrawn.", locate: "Pin added." }[action]);
   } catch (error) { notify(error.message, true); }
   await refresh();
 }
 function receipt(item) {
   const { report, resident, status } = item;
-  const k = shieldFor(report.hazard), info = kavachs[k], where = cityOf(report.region);
+  const k = keyFor(report.hazard), info = desks[k] ?? desks.bhu, where = cityOf(report.region);
   const pin = item.verifiedPoint ?? report.point ?? resident?.addedPoint;
   const closed = resident?.withdrawnAt || status === "rescued";
   const focus = () => {
-    if (city !== where || key !== k) {
+    const next = residentKey(k, key);
+    if (city !== where || key !== next) {
       point = null;
       city = where;
-      key = k;
+      key = next;
       header();
     }
     atlas.setPin(pin);
@@ -364,7 +436,7 @@ function receipt(item) {
     if (!pin && !item.unitId) actions.push(btn("Add my location", "map-city", () => {
       focus();
       atlas.pick(p => {
-        if (confirm("Share this pin with the practice desk?")) {
+        if (confirm("Share this pin with the desk?")) {
           atlas.setPin(p);
           void change(item, "locate", p);
         }
@@ -375,7 +447,7 @@ function receipt(item) {
       else void change(item, "remind");
     }, "link"));
     if (!item.unitId) actions.push(btn("Withdraw report", "close", () => {
-      if (confirm("Withdraw this report from the practice desk?")) void change(item, "withdraw");
+      if (confirm("Withdraw this report?")) void change(item, "withdraw");
     }, "link withdraw"));
   }
   const date = new Date(item.receivedAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
@@ -408,6 +480,11 @@ header();
 home();
 status();
 void prepare();
+void forecast();
+void checkTests();
+setInterval(() => { if (!document.hidden) void forecast(); }, 60000);
+setInterval(() => { if (!document.hidden) void checkTests(); }, 4000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { void forecast(); void checkTests(); } });
 void refresh().then(() => { if (outbox.length) void retry(); });
 window.addEventListener("online", () => retry());
 window.addEventListener("offline", refresh);

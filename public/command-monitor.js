@@ -48,7 +48,7 @@ export function commandMonitor({ read, render, locate }) {
   function groundSection() {
     return h("section", {class:"feed-chart"},
       h("h2",{},"Live ground movement"), h("small",{},"Last 2 minutes · real sensor"), groundTrace("large", h("div",{class:"empty-plot"},"Waiting for the sensor")),
-      h("small",{},"This sensor stands in Sri Lanka, about 1,150 km from Hyderabad. It shows live ground movement there and never raises an alert here."));
+      h("small",{},"This sensor is about 1,150 km from Hyderabad. It shows live ground movement there and never raises an alert here."));
   }
   function context(row) {
     const words = plainWords(key, row);

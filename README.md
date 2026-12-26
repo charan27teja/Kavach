@@ -30,6 +30,14 @@ Read the [API guide](docs/shared-api.md), [shared types](src/shared/contracts.ts
 
 Run `node src/kavach.ts` and open [the control room](http://127.0.0.1:3215/admin). Select a city and open Floods, Earthquakes, Cyclones or Landslides for a full map and time series. The [monitoring guide](docs/monitoring.md) explains data coverage and gaps. Use the **Test** meter on a hazard card to trigger its rescue exercise. Public feeds keep updating. Lower the meter or use **Reset** to return to monitoring.
 
+## Take reports from social media posts
+
+Somebody tags the desk's account in a post, the post becomes a report in the control room, and a bot answers them once. It works on Bluesky, which is free, and on X, which is paid. Run `npm run kavach` and open [the practice page](http://127.0.0.1:3215/tagged) to try it without an account. The [guide](docs/social-posts.md) covers the setup, costs and rules.
+
+## Speak to report
+
+Run `npm run kavach` with a `GEMINI_API_KEY` in `.env` and open [the resident page](http://127.0.0.1:3215/resident). **Speak to report** opens a live conversation with Gemini in English, Hindi or Telugu, as in JalKavach. It asks what happened, where, and how many people need help, and sends the report to the control room. The browser gets a pass that works once, never the key. One person can start six calls in ten minutes. Without a key the page offers a recording and the written form. Phones allow the microphone only on https or on this computer.
+
 ## Monitor public environmental data
 
 Run `npm run monitor` for the [monitoring drill](http://127.0.0.1:3102/exercise). For optional Gemini voice, run `npm run monitor -- <path-to-private-env-file>`. The three environmental sources require no key. The separate exercise command keeps the public feeds off. Use fictional reports.
@@ -100,7 +108,6 @@ Each region could operate independently in Normal, Watch, Alert, Emergency, Reco
 | Proposed module | Focus |
 | --- | --- |
 | JalKavach | Floods |
-| AgniKavach | Fires |
 | BhuKavach | Earthquakes and landslides |
 | VayuKavach | Cyclones and atmospheric threats |
 | SamudraKavach | Tsunamis and coastal hazards |

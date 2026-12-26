@@ -1,17 +1,17 @@
 // Bump with changes to the offline bundle. Never cache API traffic or user input.
 const prefix = "kavach-resident-";
-const version = prefix + "v2";
+const version = prefix + "v15";
 const files = new Set(`
   resident resident.js resident-client.js resident-map.js resident-voice.js
   dom.js command-art.js hazards.js command-cities.js vessel.js command-route.js
-  command-directory.js command-map.js hazard-signs.js practice.js map.js flood-map.js danger-map.js
+  command-directory.js command-map.js hazard-signs.js hazard-desks.js resident-outlook.js outlook.js plain-words.js live-series.js practice.js map.js flood-map.js danger-map.js
   emergency-data.js voice-report.js buildings.js city.js atlas/pm.js
   atlas/landmarks.js atlas/monument.js exercise-client.js
-  vendor/maplibre/maplibre-gl.css city.css command.css flood-desk.css voice.css resident.css
+  vendor/maplibre/maplibre-gl.css city.css command.css flood-desk.css voice.css resident.css resident-outlook.css
   fonts/archivo.woff2 fonts/anek-telugu.woff2 fonts/anek-devanagari.woff2
   river.svg hyderabad.svg rescue.svg icons.svg cities.svg kavach/glyphs.svg
   kavach/cities/portraits.svg kavach/cities/street.svg kavach/cities/ground.svg
-  kavach/marks/jal.svg kavach/marks/agni.svg kavach/marks/bhu.svg
+  kavach/marks/jal.svg kavach/marks/kavach.svg kavach/marks/bhu.svg
   kavach/models/large/engine.webp kavach/models/large/truck.webp
   kavach/places.json kavach/practice.json geo/base.json geo/region.json geo/campus.json
 `.trim().split(/\s+/).map(path => "/" + path));

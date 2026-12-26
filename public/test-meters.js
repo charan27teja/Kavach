@@ -1,4 +1,5 @@
 // Illustrative drill settings. Never evaluate a public feed against these limits.
+import { runsOf } from "./command-runs.js";
 export const profiles = [
   { key: "jal", name: "Flood", metric: "River rise", unit: "m", threshold: 4, step: 0.1 },
   { key: "bhu", name: "Earthquake", metric: "Ground motion", unit: "mg", threshold: 80, step: 1 },
@@ -49,22 +50,13 @@ export function openByHazard(snapshot, region) {
   return counts;
 }
 
-const urgency = ["critical", "urgent", "standard"];
-/** The new report an officer should hear about first. A resident always comes before a made-up report. */
-export function nextAlert(incidents, known, madeUp) {
-  const fresh = incidents.filter(i => !known.has(i.id));
-  const real = fresh.filter(i => !madeUp(i)), list = real.length ? real : fresh;
-  const [first] = [...list].sort((a, b) => urgency.indexOf(a.report.priority) - urgency.indexOf(b.report.priority));
-  return first && { report: first, madeUp: !real.length, others: list.length - 1 };
-}
-
 // Shared crews can already be occupied in another exercise. Do not offer those
 // crews or show another hazard's reports on this desk. Without a hazard, one desk holds them all.
 export function exerciseDesk(snapshot, region, hazard) {
   const matches = i => i.report.region === region && (!hazard || i.report.hazard === hazard);
   const incidents = snapshot.incidents.filter(matches);
   const ids = new Set(incidents.map(i => i.id));
-  const away = new Set(snapshot.incidents.filter(i => !matches(i) && i.unitId && i.status !== "rescued").map(i => i.unitId));
+  const away = new Set(snapshot.incidents.filter(i => !matches(i)).flatMap(runsOf).map(i => i.unitId));
   return { ...snapshot, incidents, links: snapshot.links.filter(l => ids.has(l.witness) && ids.has(l.parent)),
     units: snapshot.units.filter(u => u.region === region && !away.has(u.id)) };
 }

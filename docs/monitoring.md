@@ -4,11 +4,13 @@ Run `node src/kavach.ts` and open [the local command room](http://127.0.0.1:3215
 
 ## Live monitoring
 
+Both dashboards use Open-Meteo for weather and GloFAS via Open-Meteo for river flow. These forecasts take precedence in either direction of a disagreement. The local Hyderabad models run offline for comparison only. Their estimates cannot change a forecast, fill a gap or trigger a public warning. A cached provider reading retains its timestamp until it expires. Missing readings stay unavailable. Resident reports and SOS requests remain independent of the forecast.
+
 The control room at `/admin` is always the full desk: reports, map, crews, relief points and the four hazard cards. The first time it opens there are no reports, so every page starts at zero. Live charts sit under **Live readings** at the bottom of the dashboard, and **Map layers** can add the same readings to the map. For example, [Hyderabad floods](http://127.0.0.1:3215/admin?city=hyderabad&hazard=jal) shows daily river flow and hourly rain. Select a sample to inspect its time and value. Dates and times use IST.
 
 ## All disasters and one disaster
 
-The desk opens on **All disasters**. It holds every open report of the city, and each marker, card and alert carries the sign of its hazard. A crew of the right kind is offered for each report: boats for floods, ground teams for earthquakes, cyclones and landslides, engines for fires. The button at the top right of the map changes between all disasters and one, and below it turns map layers on and off. Selecting a hazard card opens that hazard alone: the side bar closes, and its reading, chart and test slider run in a strip above the map. **All disasters** in that strip closes it and brings the side bar back. The number in the header always counts everybody waiting in the city. On a single hazard it adds that hazard's share, for example "Cyclone: 9 of 59 people waiting". Fire has no monitoring card and appears in the menu once somebody reports one.
+The desk opens on **All disasters**. It holds every open report of the city, and each marker, card and alert carries the sign of its hazard. A crew of the right kind is offered for each report: boats for floods, ground teams for earthquakes, cyclones and landslides, engines for fires. The button at the top right of the map changes between all disasters and one, and below it turns map layers on and off. Selecting a hazard card opens that hazard alone: the side bar closes, and its reading, chart and test slider run in a strip above the map. **All disasters** in that strip closes it and brings the side bar back. The number in the header always counts everybody waiting in the city. On a single hazard it adds that hazard's share, for example "Cyclone: 9 of 59 people waiting". The menu always lists flood, earthquake, cyclone and landslide. Existing fire reports remain accessible under **All disasters**.
 
 ## Where reports come from
 
@@ -24,6 +26,12 @@ When a test ends, its made-up reports, zones, closed roads and epicentre leave t
 The server reads the public feeds around the clock while it runs, whether or not a window is open and whether or not a test runs. **Live** in the header is green while the desk shows only real data. It turns grey as soon as any meter leaves zero, even below its threshold. Pressing it ends the tests of this city in every window and returns to all disasters. Real readings do not raise alerts yet.
 
 The browser checks the local cache every minute while visible. All command cities share upstream requests. Weather updates every 15 minutes, river discharge every 6 hours, EMSC earthquakes every 5 minutes and GDACS every 15 minutes. Source data can change more slowly. Cached samples retain their receipt times and expire. A missing observation leaves a gap. Operational incident and fleet feeds are not connected. Zero people waiting cannot establish that a city is safe.
+
+## The resident page
+
+`/resident` shows the same 24-hour forecast in plain words: calm, be ready or danger possible, what is coming and when, and what to do. The advice is shortened from the India Meteorological Department's [flood leaflet](https://mausam.imd.gov.in/raipur/docs/flood.pdf) and the National Disaster Management Authority's [cyclone leaflet](https://revenue.py.gov.in/downloads/dm/NDMA%20-%20Cyclone%20-%20Does%20and%20Donts.pdf). It is a forecast, not an official warning, and an officer still approves every public warning.
+
+Residents can report floods, earthquakes, cyclones and landslides. Opening an older fire receipt keeps the current disaster selection. Relief points and hospitals are always on their map. Made-up reports, closed roads and an epicentre appear only while the control room runs that test in the same city, with a note that the markers are not real. `GET /api/v1/tests/:city` answers only which tests run.
 
 ## Test a hazard
 

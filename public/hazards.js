@@ -1,9 +1,9 @@
-// One place for everything that differs between the three Kavachs. Any city can wear any of them.
+// One place for everything that differs between the Kavachs. Any city can wear any of them.
 // Layout, words for actions and priority colours are the same for all of them.
 export const kavachs = {
   jal: {
     prefix: "Jal", hazard: "flood", danger: "Floods", room: "Flood control room",
-    crew: "boat", fleet: "Boats", tale: ["boat", "shelter"], ride: "boat", follows: "agni",
+    crew: "boat", fleet: "Boats", tale: ["boat", "shelter"], ride: "boat",
     map: {
       name: "Flood map", icon: "map-flood", key: "Depth", layer: "Water depth",
       steps: ["Ankle", "Knee", "Waist", "Chest+"],
@@ -11,19 +11,9 @@ export const kavachs = {
     },
     layers: ["crews", "shelters", "hospitals", "closures"],
   },
-  agni: {
-    prefix: "Agni", hazard: "fire", danger: "Fires", room: "Fire control room",
-    crew: "ladder", fleet: "Engines", tale: ["fire", "engine", "station"], ride: "engine",
-    map: {
-      name: "Fire map", icon: "map-fire", key: "Fire", layer: "Fire spread",
-      steps: ["Smoke", "One room", "One floor", "Spreading"],
-      stepIcons: ["map-smoke", "map-room", "map-floor", "map-spreading"],
-    },
-    layers: ["crews", "stations", "grounds", "hospitals", "closures"],
-  },
   bhu: {
     prefix: "Bhu", hazard: "earthquake", danger: "Earthquakes", room: "Earthquake control room",
-    crew: "ground", fleet: "Rescue teams", tale: ["quake", "truck", "ground"], ride: "truck", follows: "agni",
+    crew: "ground", fleet: "Rescue teams", tale: ["quake", "truck", "ground"], ride: "truck",
     map: {
       name: "Damage map", icon: "map-damage", key: "Damage", layer: "Damage",
       steps: ["Cracked", "Wall down", "Part down", "Collapsed"],
@@ -33,12 +23,11 @@ export const kavachs = {
   },
 };
 export const shields = Object.keys(kavachs);
-/** The Kavach that looks after a kind of report. Landslides and industrial accidents have no desk here yet. */
+/** The Kavach that looks after a kind of report. The others have no shield of their own. */
 export const shieldFor = (hazard) => shields.find((k) => kavachs[k].hazard === hazard);
 
 export const layers = {
   shelters: { label: "Relief points", icon: "map-shelter", kind: "shelter" },
-  stations: { label: "Fire stations", icon: "map-station", kind: "station" },
   grounds: { label: "Safe open ground", icon: "map-ground", kind: "ground" },
   hospitals: { label: "Hospitals", icon: "map-hospital", kind: "hospital" },
   closures: { label: "Closed roads", icon: "map-barrier" },
@@ -54,6 +43,7 @@ export const sources = {
   voice: { label: "Phone call", by: "by phone call", icon: "call" },
   sms: { label: "SMS", by: "by SMS", icon: "sms" },
   telegram: { label: "Telegram", by: "on Telegram", icon: "plane" },
+  social: { label: "Social", by: "by a social media post", icon: "social" },
   app: { label: "App", by: "in the app", icon: "mobile" },
   field: { label: "Field radio", by: "by field radio", icon: "radio" },
 };
@@ -74,7 +64,6 @@ export const placeModel = (kind) => (kind === "hospital" ? "ambulance" : kind);
 export function unfit(report, outstanding, crew, busy) {
   if (busy) return "Already out";
   if (crew.paused) return "Paused";
-  if (report.hazard === "fire" && crew.equipment !== "ladder") return "Needs a ladder";
   if (report.hazard === "flood" && crew.kind !== "boat") return "Needs a boat";
   if (report.hazard !== "flood" && crew.kind === "boat") return "Needs a ground crew";
   if (outstanding !== null && outstanding > crew.capacity) return "Only " + crew.capacity + " places";

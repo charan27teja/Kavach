@@ -41,3 +41,14 @@
   #voice { width: 100vw; max-width: none; height: 100dvh; border-radius: 0; justify-content: center; padding-top: 58px; }
   .voice-art { width: min(44vw, 24dvh); }
 }
+/* The dialog brings its own colours and buttons, because the resident page has another set. */
+#voice { --blue: #1059b6; --blue-dark: #0c417f; --tint: #eaf3ff; --subtle: #f4f7fa; --ink: #102c49; --muted: #536b7e; }
+#voice .link { justify-content: center; color: var(--blue); }
+#voice .soft { width: 100%; min-height: 50px; justify-content: center; border-radius: 16px; background: none; color: var(--blue); }
+#voice .soft:hover { background: var(--subtle); }
+#voice .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+#voice .voice-actions button, #voice .voice-languages button { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; }
+#voice .primary { background: var(--blue); color: white; }
+#voice .primary:hover { background: var(--blue-dark); }
+#voice .secondary { background: var(--tint); color: var(--blue-dark); }
+#voice .fact small { font-size: 12.5px; }

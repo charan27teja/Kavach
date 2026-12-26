@@ -5,6 +5,7 @@ import { AlertFeed, drillPolicy, pendingSOS, type Escalation } from "./shared/al
 import { randomUUID } from "node:crypto";
 import { MemoryIncidentStore, type IncidentStore, type Entry } from "./shared/incident-store.ts";
 import { filters, reportInput, updateInput, hazards } from "./shared/contracts.ts";
+import { acceptRun, addRuns, advanceRun, viewOf } from "./shared/crews.ts";
 import type { Incident, IncidentEvent, Queue } from "./shared/contracts.ts";
 
 type Staff = { role: "admin" | "operator" | "super"; unitId?: string; city: string; auditId: string };
@@ -20,23 +21,30 @@ export function exerciseApi(desk: string, unitExists: (id: string) => boolean,
       && policy.backupMs > 0 && policy.commandMs > policy.backupMs)) throw Error("Invalid escalation policy.");
   const router = express.Router();
   const timestamp = () => new Date(clock()).toISOString();
-  function record(item: Incident, actor: IncidentEvent["actor"], action: IncidentEvent["action"], decisionBy?: string) {
+  function record(item: Incident, actor: IncidentEvent["actor"], action: IncidentEvent["action"], decisionBy?: string, unitId = item.unitId) {
     item.events.push({
       revision: item.revision, status: item.status, at: timestamp(),
-      actor, action, unitId: item.unitId, ...(decisionBy ? { decisionBy } : {}), rescued: item.rescued, accessBlocked: item.accessBlocked,
+      actor, action, unitId, ...(decisionBy ? { decisionBy } : {}), rescued: item.rescued, accessBlocked: item.accessBlocked,
     });
   }
   function project(item: Incident, res: express.Response) {
     if (res.locals.staff?.role === "admin") return item;
-    return { ...item, events: item.events.map(({ decisionBy, ...event }) => event) };
+    // A crew sees its own share of the people, never the plans of the others.
+    const own = res.locals.staff?.role === "operator" ? viewOf(item, res.locals.staff.unitId) : item, { runs, ...seen } = own;
+    return { ...seen, events: item.events.map(({ decisionBy, ...event }) => event) };
   }
   function visible(entry: Entry, res: express.Response) {
     const who: Staff | undefined = res.locals.staff;
     if (!who) return entry.owner === res.locals.owner;
     return who.city === desk && (who.role === "admin" ||
-      (who.role === "operator" && who.unitId === entry.incident.unitId));
+      (who.role === "operator" && !!who.unitId && (who.unitId === entry.incident.unitId || !!entry.incident.runs?.some((r) => r.unitId === who.unitId))));
   }
 
+  /** Several crews for one report. Only a desk that knows how many people each crew takes can do this. */
+  function send(item: Incident, units: string[]): string | null {
+    if (!store.seats) return "This desk sends one crew to each report.";
+    return addRuns(item, units.map((id) => ({ id, seats: store.seats!(id) ?? 0 })));
+  }
   router.get("/hazards", (_req, res) => res.json({ exercise: true, hazards }));
   router.get("/inbox", (req, res) => {
     const who: Staff | undefined = res.locals.staff;
@@ -93,7 +101,7 @@ export function exerciseApi(desk: string, unitExists: (id: string) => boolean,
     const who: Staff | undefined = res.locals.staff;
     if (!who) return res.status(401).json({ error: "Staff login required." });
     const { revision, command } = updateInput.parse(req.body);
-    const officerAction = command.action === "acknowledge" || command.action === "dispatch";
+    const officerAction = command.action === "acknowledge" || command.action === "dispatch" || command.action === "reinforce";
     if (who.city !== desk || who.role === "super" || (who.role === "admin") !== officerAction)
       return res.status(403).json({ error: "Wrong role or desk." });
     const entry = store.get(req.params.id);
@@ -108,16 +116,38 @@ export function exerciseApi(desk: string, unitExists: (id: string) => boolean,
         break;
       case "dispatch":
         if (item.status !== "acknowledged") return conflict("Expected an acknowledged report.");
-        if (!unitExists(command.unitId)) return res.status(404).json({ error: "Unknown unit." });
-        item.unitId = command.unitId;
+        if (![command.unitId, ...(command.more ?? [])].every(unitExists)) return res.status(404).json({ error: "Unknown unit." });
         item.verifiedPoint = command.verifiedPoint;
+        if (command.more && (command.more.length || (item.outstanding ?? 0) > (store.seats?.(command.unitId) ?? Infinity))) {
+          const no = send(item, [command.unitId, ...command.more]);
+          if (no) return conflict(no);
+          break;
+        }
+        item.unitId = command.unitId;
         item.status = "assigned";
         break;
+      case "reinforce": {
+        if (!["assigned", "accepted", "in_progress"].includes(item.status)) return conflict("Expected a report that a crew is working on.");
+        if (!command.units.every(unitExists)) return res.status(404).json({ error: "Unknown unit." });
+        const no = send(item, command.units);
+        if (no) return conflict(no);
+        break;
+      }
       case "accept":
+        if (item.runs) {
+          const no = acceptRun(item, who.unitId!);
+          if (no) return conflict(no);
+          break;
+        }
         if (item.status !== "assigned") return conflict("Expected an assignment.");
         item.status = "accepted";
         break;
       case "progress":
+        if (item.runs) {
+          const no = advanceRun(item, who.unitId!, command, timestamp());
+          if (no) return conflict(no);
+          break;
+        }
         if (item.status !== "accepted" && item.status !== "in_progress")
           return conflict("Expected an accepted, active assignment.");
         if (command.rescued < item.rescued || (item.report.people !== null && command.rescued > item.report.people))
@@ -130,7 +160,7 @@ export function exerciseApi(desk: string, unitExists: (id: string) => boolean,
         break;
     }
     item.revision++;
-    record(item, who.role, command.action, who.auditId);
+    record(item, who.role, command.action, who.auditId, who.role === "operator" && item.runs ? who.unitId! : command.action === "reinforce" ? command.units[0] : item.unitId);
     const result = store.commit(revision, item);
     if (!result.ok) return conflict(result.error);
     res.json(project(result.incident, res));

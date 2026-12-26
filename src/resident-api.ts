@@ -12,10 +12,12 @@ function residentView(item: Incident) {
 const submission = z.strictObject({
   report: reportInput.safeExtend({
     region: reportInput.shape.region.refine(id => !!cityOf(id)),
-    hazard: z.enum(["flood", "fire", "earthquake"]),
+    hazard: z.enum(["flood", "earthquake", "cyclone", "landslide", "other"]),
     channel: z.enum(["app", "voice"]),
   }),
   grade: z.int().min(0).max(4),
+  spoken: z.literal(true).optional(),
+  approx: z.literal(true).optional(),
   phone: z.string().trim().max(24).regex(/^[+0-9 ()-]+$/).optional(),
   audio: z.strictObject({
     mime: z.enum(["audio/webm", "audio/ogg", "audio/mp4"]),
@@ -34,15 +36,16 @@ export function residentApi(store: SqliteIncidents, desk: string) {
   router.post("/reports", (req, res) => {
     const parsed = submission.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: "Check the report fields and recording." });
-    const { report, grade, phone, audio } = parsed.data;
-    if (!!audio !== (report.channel === "voice")) return res.status(400).json({ error: "Check your recording." });
+    const { report, grade, phone, audio, spoken, approx } = parsed.data;
+    // A voice report is a recording or a conversation, never both.
+    if (report.channel === "voice" ? !audio === !spoken : !!audio || !!spoken) return res.status(400).json({ error: "Check your recording." });
     const attachment = audio && { mime: audio.mime, clip: Buffer.from(audio.data, "base64") };
     if (attachment && attachment.clip.length > 2097152) return res.status(413).json({ error: "Record a shorter message." });
     const at = new Date().toISOString();
     const item: Incident = {
       id: randomUUID(), exercise: true, report, receivedAt: at, revision: 1, status: "delivered",
       verifiedPoint: null, unitId: null, lastPosition: null, rescued: 0, outstanding: report.people, accessBlocked: false,
-      resident: { grade, phone, recording: !!audio },
+      resident: { grade, phone, recording: !!audio, ...(spoken ? { spoken } : {}), ...(approx ? { approx } : {}) },
       events: [{ at, action: "submit", unitId: null, actor: "resident", status: "delivered", revision: 1, rescued: 0, accessBlocked: false }],
     };
     const result = store.insert(res.locals.owner, item, attachment);

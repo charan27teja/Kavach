@@ -71,7 +71,7 @@ class Call {
     if (m.setupComplete) {
       this.ready = true;
       this.on.ready();
-      this.send({ realtimeInput: { text: "(The caller just connected. In one short sentence, introduce the automated Kavach disaster line and ask what happened. Follow the session language and practice rules.)" } });
+      this.send({ realtimeInput: { text: "(The caller just connected. In one short sentence, introduce the automated " + this.on.name + " disaster line and ask what happened. Follow the session language and rules.)" } });
     }
     const c = m.serverContent;
     if (c?.interrupted) this.hush();
@@ -135,7 +135,7 @@ class Call {
  * `where()` gives the phone's position or null. `done(id)` runs when the caller wants to follow the report.
  * `form(facts)` opens the written form with whatever was collected.
  */
-export function talk(api, { where, city, done, form, notify, demo, submit }) {
+export function talk(api, { where, city, done, form, notify, demo, submit, name = "Kavach" }) {
   if (document.getElementById("voice")) return;
   let call = null, frame = 0, facts = {}, spot = null, reference = "", lines = [], language = "en", near = null, starting = false;
   const box = h("dialog", { id: "voice", "aria-labelledby": "voice-title" });
@@ -166,7 +166,7 @@ export function talk(api, { where, city, done, form, notify, demo, submit }) {
       const point = where(), pass = await api.request("voice", { language, ...(point ? { point } : {}), ...(again ? { retry: true } : {}) });
       near = pass.near;
       if (!box.open) throw Error("");
-      call = new Call({ ready: show, said, tool, over: (failed) => {
+      call = new Call({ name, ready: show, said, tool, over: (failed) => {
         cancelAnimationFrame(frame);
         if (!box.open) return;
         if (failed && !again) return void begin(k, true);

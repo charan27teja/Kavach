@@ -6,10 +6,14 @@ import { readFileSync } from "node:fs";
 import { hazard, region, reportInput } from "./shared/contracts.ts";
 import type { State } from "./operations.ts";
 import type { SqliteIncidents } from "./shared/sqlite-incidents.ts";
+import type { Entry } from "./shared/incident-store.ts";
+
+export type DeskView = { entries: Entry[]; links: { witness: string; parent: string }[]; units: { id: string; name: string; kind: "boat" | "team"; capacity: number; paused: boolean; point: { lat: number; lng: number }; region?: string; equipment?: string }[] };
+export type Advise = (region: string, view: DeskView) => object | null;
 
 const link = z.strictObject({ parent:z.uuid(), revision:z.int().positive(), witness:z.uuid(), otherRevision:z.int().positive() });
 
-export function commandApi(store: SqliteIncidents, desk: string, state: () => State, environment?: (region: string) => object | null) {
+export function commandApi(store: SqliteIncidents, desk: string, state: () => State, environment?: (region: string) => object | null, advice?: Advise) {
   const router = express.Router();
   const [fire,flood,quake] = reportInput.array().parse(JSON.parse(
     readFileSync(new URL("../data/exercise-reports.json",import.meta.url),"utf8")));
@@ -36,6 +40,14 @@ export function commandApi(store: SqliteIncidents, desk: string, state: () => St
       ({ id,name,kind,capacity,paused,point,measured,region,equipment }));
     res.json({ exercise:true, version:version(), units, links:store.links(), tests:store.pastTests(),
       incidents:store.list().map(e => e.incident).filter(i => !i.resident?.withdrawnAt) });
+  });
+  // Who could go next. It never sends anybody: the officer does.
+  router.get("/advice/:region", (req,res) => {
+    const found = region.safeParse(req.params.region);
+    if (!found.success) return res.status(404).json({error:"Unknown region."});
+    const entries = store.list().filter(e => e.incident.report.region === found.data && !e.incident.resident?.withdrawnAt);
+    const units = state().units.filter(u => u.city === desk && u.region === found.data).map(({id,name,kind,capacity,paused,point,region,equipment}) => ({id,name,kind,capacity,paused,point,region,equipment}));
+    res.set("Cache-Control","no-store").json(advice?.(found.data,{entries,links:store.links(),units}) ?? {on:false,suggestions:[],checks:[]});
   });
   router.post("/link", (req,res) => {
     const {parent,revision,witness,otherRevision} = link.parse(req.body);

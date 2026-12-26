@@ -46,6 +46,8 @@ test("each public provider refreshes once for all regions and only nearby catalo
   const base = await listen(app);
   const request = (region: string) => fetch(base + "/api/v1/environment/" + region, { headers: { "x-session-id": "1".repeat(32) } });
   const { feeds } = await (await request("hyderabad")).json();
+  assert.equal(feeds.weather.provider, "open-meteo");
+  assert.equal(feeds.river.provider, "glofas");
   assert.equal(feeds.weather.data.forecastMm, 24);
   assert.deepEqual(feeds.river.data.dischargeM3s, [0, 1, 2]);
   assert.deepEqual(feeds.river.data.flow, river[0].daily.river_discharge);
@@ -91,6 +93,7 @@ test("bad river data is isolated by city and stale weather disappears after an o
   await monitor.refresh("weather");
   assert.equal(read().weather.status, "cached");
   const cached = read().weather;
+  assert.ok("provider" in cached && cached.provider === "open-meteo");
   assert.ok("received" in cached && cached.received === now);
   time += 2 * hour;
   assert.equal(read().weather.status, "unavailable");

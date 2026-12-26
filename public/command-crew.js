@@ -25,10 +25,11 @@ export const forget = () => trips.clear();
 /** The road a crew takes to its report, worked out once. */
 export function trip(item, crew, streets) {
   const goal = item.verifiedPoint, from = item.lastPosition?.point ?? crew.point;
-  let t = trips.get(item.id);
+  const key = item.key ?? item.id;
+  let t = trips.get(key);
   if (t || !goal) return t;
   const path = metres(from, goal) > 30 && route(streets(), from, goal);
-  trips.set(item.id, (t = { path: path || [from, goal], onRoads: !!path, gone: 0, was: 0, held: 0 }));
+  trips.set(key, (t = { path: path || [from, goal], onRoads: !!path, gone: 0, was: 0, held: 0 }));
   return t;
 }
 trip.get = (id) => trips.get(id);

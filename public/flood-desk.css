@@ -7,9 +7,6 @@ body[data-kavach="cyclone"] .dash,
 body[data-kavach="landslide"] .dash {
   --sent-mark: url("/kavach/desk-icons.svg#rescue");
 }
-body[data-kavach="agni"] .dash {
-  --sent-mark: url("/kavach/desk-icons.svg#engine");
-}
 body[data-kavach="bhu"] .dash {
   --sent-mark: url("/kavach/desk-icons.svg#rescue");
 }
@@ -113,6 +110,7 @@ body[data-kavach] .dash {
   & [data-k="via-voice"], & .via:has(use[href$="#call"]) { --mark: url("/kavach/desk-icons.svg#voice"); }
   & [data-k="via-sms"], & .via:has(use[href$="#sms"]) { --mark: url("/kavach/desk-icons.svg#sms"); }
   & [data-k="via-telegram"], & .via:has(use[href$="#plane"]) { --mark: url("/kavach/desk-icons.svg#telegram"); }
+  & [data-k="via-social"], & .via:has(use[href$="#social"]) { --mark: url("/kavach/desk-icons.svg#social"); }
   & [data-k="via-app"], & .via:has(use[href$="#mobile"]) { --mark: url("/kavach/desk-icons.svg#app"); }
   & [data-k="via-field"], & .via:has(use[href$="#radio"]) { --mark: url("/kavach/desk-icons.svg#field"); }
 

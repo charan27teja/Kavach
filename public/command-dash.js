@@ -1,5 +1,6 @@
 // The numbers of the dashboard: how many people are still waiting, where every crew is on its way, how bad the
 // reports are and where there is room. Every piece is made once and then only moved, so a change is seen as movement.
+import { unseated } from "./command-runs.js";
 import { h, mount } from "./dom.js";
 import { calm, icon, picture } from "./command-art.js";
 import { length, metres } from "./command-route.js";
@@ -28,7 +29,7 @@ export function people() {
   const unknown = h("p", { class: "unknown", hidden: true });
   return { node: h("section", { class: "flow", "aria-label": "People" }, h("h1", { class: "hero" }, total, words), bar, key, unknown), update(cases, open, vehicle) {
     const active = cases.filter(open), sum = (list, of) => list.reduce((n, i) => n + of(i), 0), left = (i) => i.outstanding ?? 0;
-    const n = { none: sum(active.filter((i) => !i.unitId), left), sent: sum(active.filter((i) => i.unitId), left), safe: sum(cases, (i) => i.rescued) };
+    const n = { none: sum(active, unseated), sent: sum(active, (i) => left(i) - unseated(i)), safe: sum(cases, (i) => i.rescued) };
     roll(total, n.none + n.sent);
     words.textContent = n.none + n.sent === 1 ? "person needs help" : n.none + n.sent ? "people need help" : "Nobody is waiting";
     const text = { none: "no crew yet", sent: "crew sent", safe: "safe" }, sign = { none: "people", sent: vehicle, safe: "check" };
@@ -51,7 +52,7 @@ export const distance = (m) => (m > 950 ? (m / 1000).toFixed(1) + " km" : Math.r
 /** Metres a crew still has to go. Null when it is not moving. */
 export function toGo(u, job, trip, there) {
   if (!job || job.status === "assigned" || there(job)) return null;
-  const t = trip(job.id);
+  const t = trip(job.key ?? job.id);
   return t ? length(t.path) - t.was : metres(u.point, job.verifiedPoint);
 }
 /** Crews on their way, how bad the reports are, and room for people. */

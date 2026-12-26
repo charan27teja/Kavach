@@ -52,7 +52,7 @@ const catalog = z.object({
 });
 const placeName = (s: string) => s.toLowerCase().replace(/(^|[\s.(-])\p{L}/gu, c => c.toUpperCase());
 type Source = keyof ReturnType<typeof endpoints>;
-type Sample = { at: number; data: object };
+type Sample = { provider: "open-meteo" | "glofas" | "emsc"; at: number; data: object };
 type State = { checked: number; received: number; failed: boolean; sample?: Sample };
 
 function parse(source: Source, input: unknown, now: number, regions: typeof defaults): (Sample | undefined)[] {
@@ -71,7 +71,7 @@ function parse(source: Source, input: unknown, now: number, regions: typeof defa
           magnitude: p.mag, place: p.flynn_region && placeName(p.flynn_region) }] : [];
       }).sort((a, b) => b.time - a.time);
       const events = month.filter(e => e.time >= now - day);
-      return { at: now, data: { withinKm: quakeKm, events, count: events.length, latest: events[0] ?? null, last: month[0] ?? null } };
+      return { provider: "emsc", at: now, data: { withinKm: quakeKm, events, count: events.length, latest: events[0] ?? null, last: month[0] ?? null } };
     });
   }
   if (!Array.isArray(input) || input.length !== regions.length) throw Error("Unexpected location count");
@@ -85,7 +85,7 @@ function parse(source: Source, input: unknown, now: number, regions: typeof defa
       // Hourly precipitation totals end at the timestamp. Exclude the previous hour.
       if (Math.abs(now - at) > hour || hourly.time.some((t, j) => t !== Math.floor(current.time / 3600) * 3600 + j * 3600)) return;
       const mm = hourly.precipitation.slice(1).reduce((a, b) => a + b, 0);
-      return { at, data: {
+      return { provider: "open-meteo", at, data: {
         grid: cell.data, times: hourly.time.slice(1).map(t => t * 1000),
         rainMm: hourly.precipitation.slice(1), windSeries: hourly.wind_speed_10m.slice(1),
         gusts: hourly.wind_gusts_10m.slice(1), temperatures: hourly.temperature_2m.slice(1), rainChance: hourly.precipitation_probability.slice(1),
@@ -97,7 +97,7 @@ function parse(source: Source, input: unknown, now: number, regions: typeof defa
     const { time, river_discharge } = row.data.daily, at = time[7] * 1000;
     if (river_discharge[7] === null || at > now || now - at >= 24 * hour
       || time.some((t, j) => t !== time[0] + j * 86400)) return;
-    return { at, data: { grid: cell.data, dischargeM3s: river_discharge.slice(7),
+    return { provider: "glofas", at, data: { grid: cell.data, dischargeM3s: river_discharge.slice(7),
       times: time.map(t => t * 1000), flow: river_discharge } };
   });
 }

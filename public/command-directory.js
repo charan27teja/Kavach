@@ -1,4 +1,4 @@
-// The officer directory opens the flood dashboard. Resident search retains its hazard filters.
+// Residents keep their selected hazard when changing cities.
 import { h } from "./dom.js";
 import { calm, ease, face, icon, picture, portrait } from "./command-art.js";
 import { cities, cityOf } from "./command-cities.js";

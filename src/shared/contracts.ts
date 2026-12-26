@@ -14,7 +14,7 @@ export const reportInput = z.strictObject({
   clientReportId: z.uuid(),
   region,
   hazard,
-  channel: z.enum(["app", "voice", "sms", "telegram", "field"]),
+  channel: z.enum(["app", "voice", "sms", "telegram", "social", "field"]),
   details: z.string().trim().min(1).max(1000),
   priority: z.enum(["standard", "urgent", "critical"]),
   people: z.int().positive().max(1000000).nullable(),
@@ -25,7 +25,10 @@ export const reportInput = z.strictObject({
 }).refine(r => !r.depth || r.hazard === "flood", "Depth is only valid for a flood.");
 export const command = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("acknowledge") }),
-  z.strictObject({ action: z.literal("dispatch"), unitId: z.string().min(1).max(100), verifiedPoint: point }),
+  z.strictObject({ action: z.literal("dispatch"), unitId: z.string().min(1).max(100), verifiedPoint: point,
+    // Further crews for a group that is too big for one. An empty list means that some people will still wait.
+    more: z.array(z.string().min(1).max(100)).max(5).optional() }),
+  z.strictObject({ action: z.literal("reinforce"), units: z.array(z.string().min(1).max(100)).min(1).max(5) }),
   z.strictObject({ action: z.literal("accept") }),
   z.strictObject({ action: z.literal("progress"), rescued: z.int().nonnegative(),
     accessBlocked: z.boolean(), position: point.optional() }),
@@ -43,7 +46,7 @@ export interface IncidentEvent {
   status: IncidentStatus;
   at: string;
   actor: "resident" | "admin" | "operator";
-  action: "submit" | "locate" | "remind" | "withdraw" | "link" | UpdateInput["command"]["action"];
+  action: "submit" | "update" | "locate" | "remind" | "withdraw" | "link" | UpdateInput["command"]["action"];
   unitId: string | null;
   // Random per-login reference, removed from resident and crew responses.
   decisionBy?: string;
@@ -51,11 +54,18 @@ export interface IncidentEvent {
   accessBlocked: boolean;
 }
 export interface Incident {
+  /** Only when more than one crew is needed. The fields below are then the sum of these. See shared/crews.ts. */
+  runs?: { unitId: string; seats: number; status: "assigned" | "accepted" | "in_progress" | "done"; rescued: number;
+    accessBlocked: boolean; lastPosition: { point: Point; at: string } | null }[];
   /** Optional practice-only follow-up. The originally submitted report is immutable. */
   resident?: {
-    grade: number; phone?: string; recording?: boolean; addedPoint?: Point;
+    grade: number; phone?: string; recording?: boolean;
+    /** Told to the voice line. `approx`: the place was only named, so the pin is near it. */
+    spoken?: boolean; approx?: boolean; addedPoint?: Point;
     remindedAt?: string; withdrawnAt?: string;
   };
+  /** The public post it came from, so that an officer can check it. */
+  post?: { network: string; thread: string; author?: string; url?: string; private?: true; unsure?: true }; // unsure: nobody has said yet what happened
   id: string;
   exercise: true;
   report: ReportInput;
