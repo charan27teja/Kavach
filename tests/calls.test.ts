@@ -8,7 +8,7 @@ import type { Intake, Need, Read } from "../src/intake.ts";
 import { operations } from "../src/operations.ts";
 import { listen } from "./helpers/app.ts";
 
-const blank: Read = { about: "rescue", transcript: "", language: "English", reply_in: "en", english: "Help", people: -1, depth: "unknown", priority: "urgent", place: "", area: "", same_rescue: true, correction: false };
+const blank: Read = { hazard: "flood", about: "rescue", transcript: "", language: "English", reply_in: "en", english: "Help", people: -1, depth: "unknown", priority: "urgent", place: "", area: "", same_rescue: true, correction: false };
 const sid = () => "CA" + randomBytes(16).toString("hex"), me = "+919800000009";
 function desk(t: TestContext, ...answers: Partial<Read>[]) {
   const ai = { generateJson: async (req: any) => req.schema.parse({ ...blank, ...answers.shift() }), embed: async () => [], stats: () => ({ live_calls: 0, failures: 0, last_model: null, degraded: false }) } as AiGateway;
@@ -32,7 +32,7 @@ test("a call asks only for what is missing, and the report is on the desk before
   assert.deepEqual([c.via, c.place, c.people, c.depth], ["call", "Chaderghat", 4, "unknown"], "saved before the call is over");
   assert.match(await say({ SpeechResult: "up to the chest" }), /landmark are you closest to/);
   const end = await say({ SpeechResult: "next to the mosque" });
-  assert.match(end, /The rescue desk has your report.*No real boat will come.*<Hangup\/>/s);
+  assert.match(end, /The rescue desk has your report.*No real crew will be sent.*<Hangup\/>/s);
   assert.ok(!/on the way|coming to you/.test(end));
   const list = (await admin("desk")).cases;
   [c] = list;
@@ -202,3 +202,16 @@ async function login(app: ReturnType<typeof operations>) {
   headers.Authorization = "Bearer " + (await ask("login", { role: "admin", password: "owner-passphrase-1" })).token;
   return ask;
 }
+
+test("telephone reports preserve non-flood hazards and skip water questions", async t => {
+  const { app, intake } = desk(t, { hazard: "industrial_accident", place: "Chaderghat", people: 2, depth: "chest" });
+  const calls = new Calls(intake, true), CallSid = sid();
+  const say = (extra: object) => calls.step({ CallSid, From: me, ...extra }, "n");
+  assert.doesNotMatch(await say({}), /flood line/i);
+  assert.doesNotMatch(await say({ Digits: "1" }), /water/i);
+  assert.doesNotMatch(await say({ SpeechResult: "Gas leak near Chaderghat, two trapped" }), /water/i);
+  const [c] = (await (await login(app))("desk")).cases;
+  assert.equal(c.hazard, "industrial_accident");
+  assert.equal(c.depth, undefined);
+  assert.ok(!intake.needs("call", me).includes("depth"));
+});

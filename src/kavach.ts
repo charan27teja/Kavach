@@ -1,5 +1,7 @@
 // The Kavach practice desk. It opens without a passphrase, but only in a browser on this computer,
 // and only over the separate exercise database. Nothing here can reach a real rescue desk.
+import { cycloneMonitor } from "./cyclones.ts";
+import { environmentMonitor } from "./environment.ts";
 import express from "express";
 import { createHmac, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -17,7 +19,7 @@ import { region, reportInput, type ReportInput } from "./shared/contracts.ts";
 import { openLink } from "./tunnel.ts";
 // The page and the server make the same practice scene from the same file, so it is never sent between them.
 // @ts-expect-error Browser code has no type file.
-import { cityOf } from "../public/command-cities.js";
+import { cities, cityOf } from "../public/command-cities.js";
 // @ts-expect-error Browser code has no type file.
 import { kavachs, shields } from "../public/hazards.js";
 // @ts-expect-error Browser code has no type file.
@@ -29,14 +31,21 @@ const file = (name: string) => JSON.parse(readFileSync(new URL("../public/kavach
 const places = file("places.json"), written = file("practice.json").cities;
 
 const ask = z.strictObject({ crew: z.string().max(100).optional() });
-const fill = z.strictObject({ city: region.refine((id) => cityOf(id), "There is no desk for this city."), kavach: z.enum(shields as [string, ...string[]]), next: z.boolean().optional() });
+const fill = z.strictObject({ city: region.refine((id) => cityOf(id), "There is no desk for this city."), kavach: z.enum(["cyclone", "landslide", ...shields]), next: z.boolean().optional() });
 
-export function kavach(options: { file: string; key: string }) {
+export function kavach(options: { file: string; key: string; environment?: ReturnType<typeof environmentMonitor>; storms?: ReturnType<typeof cycloneMonitor> }) {
   mkdirSync(dirname(options.file), { recursive: true });
   if (!existsSync(options.key)) writeFileSync(options.key, randomBytes(32).toString("hex"), { mode: 0o600 });
   const key = readFileSync(options.key, "utf8").trim();
   const secret = (use: string) => createHmac("sha256", key).update(use).digest("hex");
-  const desk = operations({ file: ":memory:", exercise: true, localSetup: true, commandFile: options.file });
+  const history = JSON.parse(readFileSync(new URL("../data/landslide-history.json", import.meta.url), "utf8")).counts;
+  const desk = operations({
+    file: ":memory:", exercise: true, localSetup: true, commandFile: options.file,
+    environment: options.environment && (region => {
+      const snapshot = options.environment?.snapshot(region);
+      return snapshot ? { ...snapshot, storms: options.storms?.snapshot(), landslideHistory: history[region] } : null;
+    }),
+  });
   const app = express();
   app.locals = desk.locals;
   let officer = "";
@@ -161,13 +170,18 @@ function answerCalls(desk: number, keyFile: string) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT ?? 3215), key = "var/kavach-exercise.key";
-  kavach({ file: "var/kavach-exercise.sqlite", key })
+  const locations = cities.map(({ id, center }: { id: string; center: { lat: number; lng: number } }) => ({ id, ...center }));
+  const environment = environmentMonitor(fetch, Date.now, locations);
+  const storms = cycloneMonitor();
+  kavach({ environment, storms, file: "var/kavach-exercise.sqlite", key })
     .listen(port, "127.0.0.1", (error?: Error) => { // Express also calls this when the port cannot be opened
       if (error) {
         console.error((error as NodeJS.ErrnoException).code === "EADDRINUSE" ? "Port " + port + " is in use. Close the other copy of Kavach first, or set PORT." : error.message);
         process.exit(1);
       }
-      console.log("Kavach practice desk: http://127.0.0.1:" + port + "/admin");
+      storms.start();
+      environment.start();
+      console.log("Kavach control room: http://127.0.0.1:" + port + "/admin");
       if (process.argv.includes("--phone")) answerCalls(port, key);
-    });
+    }).on("close", () => { environment.stop(); storms.stop(); });
 }

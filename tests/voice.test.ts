@@ -1,3 +1,8 @@
+import { hazards } from "../src/shared/contracts.ts";
+import { followUps } from "../src/voice.ts";
+import { readByRule } from "../src/intake.ts";
+import { Places } from "../src/places.ts";
+import { loadCity } from "../src/city.ts";
 import { test, type TestContext } from "node:test";
 import { strict as assert } from "node:assert";
 import { randomBytes } from "node:crypto";
@@ -84,7 +89,7 @@ test("the voice is told what it may not promise, and where the phone is only whe
   assert.match(near, /Do not ask where they are/);
   for (const prompt of [near, without]) {
     assert.ok(prompt.includes("Should I use your location or a different location?"));
-    assert.ok(prompt.includes("Custom location. How many people need help?"));
+    assert.ok(prompt.includes("Never use the phone pin for a different location"));
   }
   assert.match(near, /Golnaka/);
 });
@@ -145,4 +150,90 @@ test("a reply is spoken once, reused after that, and sent to people who used the
   await sends[0]("7", "Hello", false, true);
   console.log = log;
   assert.ok(out.includes("sendVoice:" + sound.length));
+});
+
+const { names, hazardName, readiness, saveFacts, voiceReport } =
+  await import(new URL("../public/voice-report.js", import.meta.url).href);
+const { voiceLocation } = await import(new URL("../public/voice.js", import.meta.url).href);
+const pin = { lat: 17.385, lng: 78.4867 };
+
+test("Gemini Live locks all hazard values and localized labels into the same contract", async t => {
+  const setups: any[] = [];
+  const get: typeof fetch = async (_url, init) => {
+    setups.push(JSON.parse(String(init?.body)).bidiGenerateContentSetup);
+    return Response.json({ name: "auth_tokens/exercise" });
+  };
+  const phone = (await open(t, { key: "fake", get })).client();
+  assert.deepEqual(Object.keys(names), [...hazards]);
+  for (const language of ["en", "hi", "te"]) {
+    await phone("voice", { language });
+    const setup = setups.at(-1);
+    const fields = setup.tools[0].functionDeclarations[0].parameters.properties;
+    assert.deepEqual(fields.hazard.enum, [...hazards]);
+    assert.equal(setup.generationConfig.speechConfig.languageCode, language + "-IN");
+    const prompt = setup.systemInstruction.parts[0].text;
+    for (const hazard of hazards) {
+      assert.ok(hazardName(hazard, language));
+      assert.ok(prompt.includes(followUps[hazard]));
+    }
+    assert.doesNotMatch(prompt, /Stay on flood reports|move to a higher floor/);
+  }
+});
+
+test("all voice hazard types reach the resident and desk separately without polluting flood warnings", async t => {
+  const { client } = await open(t, null, { adminKey: "exercise-password" });
+  const phone = client(), desk = client();
+  await desk("login", { role: "admin", password: "exercise-password" });
+  const ids = new Map<string, string>();
+  for (const hazard of hazards) {
+    const facts = {};
+    saveFacts(facts, { hazard, people: 3, depth: "waist", danger: "urgent", somewhere_else: false, what: "Fictional exercise" });
+    const at = voiceLocation(facts, pin, "Example", null);
+    assert.equal(readiness(facts, at).ready, true);
+    const input = voiceReport(facts, at, "hyderabad");
+    assert.equal(input.depth, hazard === "flood" ? "waist" : undefined);
+    ids.set(hazard, (await phone("reports", input, 201)).id);
+  }
+  const mine = await phone("mine"), cases = (await desk("desk")).cases;
+  for (const list of [mine, cases]) {
+    assert.equal(list.length, hazards.length);
+    for (const c of list) {
+      assert.equal(c.id, ids.get(c.hazard));
+      assert.equal(c.via, "voice");
+    }
+  }
+  assert.equal((await phone("nearby", pin)).count, 1);
+  await desk("cases/" + ids.get("fire") + "/join", { into: ids.get("flood") }, 409);
+  const report = voiceReport({ hazard: "fire", people: 2 }, null, "hyderabad");
+  await phone("reports", { ...report, depth: "chest" }, 400);
+  await phone("reports", { ...report, hazard: "unrecognized" }, 400);
+});
+
+test("corrections clear flood depth and custom locations never substitute phone GPS", () => {
+  const facts: Record<string, unknown> = {};
+  saveFacts(facts, { hazard: "flood", depth: "chest", people: 4 });
+  saveFacts(facts, { hazard: "fire", danger: "critical", people_unknown: true });
+  assert.equal(facts.depth, undefined);
+  assert.equal(facts.people, undefined);
+  assert.equal(voiceLocation(facts, pin, "Phone", null), null);
+  facts.somewhere_else = true;
+  facts.place = "Exercise tower";
+  const at = voiceLocation(facts, pin, "Phone", null);
+  assert.equal(at, null);
+  assert.deepEqual(readiness(facts, at).missing, ["place or landmark"]);
+  const report = voiceReport(facts, at, "hyderabad");
+  assert.equal(report.point, undefined);
+  assert.equal(report.atLeast, true);
+  assert.equal(report.place, "Exercise tower");
+  assert.equal(report.hazard, "fire");
+  assert.equal(readiness({ hazard: "heatwave", danger: "critical", somewhere_else: false }, { point: pin }).ready, true);
+});
+
+test("offline explicit hazard phrases preserve the hazard across languages", () => {
+  const places = new Places(loadCity("hyderabad"));
+  for (const [message, hazard] of [
+    ["Flood near the bridge", "flood"], ["Forest fire", "fire"], ["भूकंप", "earthquake"],
+    ["సునామీ", "tsunami"], ["Cyclone", "cyclone"], ["భారీ కొండచరియలు", "landslide"],
+    ["Heat wave", "heatwave"], ["गैस रिसाव", "industrial_accident"],
+  ]) assert.equal(readByRule(message, places).hazard, hazard);
 });

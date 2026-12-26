@@ -1,10 +1,11 @@
+import { hazardName } from "./voice-report.js";
 // The same classification drives the queue, counters, detail badges and map.
 // Evidence strength is a separate attribute. A weak source still needs review.
 export const categories = {
   critical: { label: "Critical", symbol: "siren", hint: "Immediate attention" },
   high: { label: "High", symbol: "priority", hint: "Urgent help needed" },
   moderate: { label: "Moderate", symbol: "watch", hint: "Assistance needed" },
-  info: { label: "Info", symbol: "observation", hint: "Flood observations" },
+  info: { label: "Info", symbol: "observation", hint: "Hazard observations" },
 };
 const bands = Object.keys(categories);
 const recentLimit = 10;
@@ -53,7 +54,7 @@ export function emergencies(data, scope = "open", band = "", query = "", ring = 
     counts[key]++;
     if (band && band !== "recent" && key !== band) continue;
     if (terms.length) {
-      const text = normalize([c.place, c.details, "#" + c.id.slice(0, 6), c.priority, categories[key].label,
+      const text = normalize([hazardName(c.hazard), c.place, c.details, "#" + c.id.slice(0, 6), c.priority, categories[key].label,
         crews.get(c.id), c.depth, c.closed, r?.summary, c.device ? "phone" : "", c.approved ? "approved" : "unverified", r?.tier === "weak" ? "weak evidence" : "", c.point ? "" : "no location"].join(" "));
       if (!terms.every((word) => text.includes(word))) continue;
     }

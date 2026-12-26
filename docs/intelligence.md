@@ -1,0 +1,10 @@
+# Kavach practice contracts
+
+Use [the four schemas](../src/shared/intelligence.ts) with [synthetic JSON](../data/intelligence-examples.json). Run `node --test tests/intelligence.test.ts` from the repo root. Each lower-case key maps to the validator of the same name. Apply each conflict patch to the matching example and expect validation to fail.
+
+- **Z01 / S01** — Parse a Reading only after storing the original incident. Use the server incident UUID, not the client retry ID. Retain the original words privately. Unknown people and place are null. Ask for location before assigning any crew. A model cannot change the original or authorize an action.
+- **S02 / Z04** — Suggestions reference existing incident IDs and carry reasons and evidence. A null answer means pending. A server must verify role and current revision before accepting officer input. Use decisionCheck inside a transaction with a conditional write and unit reservation. A schema alone does not enforce access or exclusivity.
+- **T03 / Z05** — Forecast area IDs are stable slugs within a region. Each run is one street depth in metres. A null member means unavailable and stays outside the denominator. All missing means review with null probability. Gate input is cubic metres per second. A null release means unknown. Source, mode, model and ISO timestamps travel with the estimate. No model output sends a public warning.
+- **S04 / Z06 / Z07** — HelpRequest names the requesting and receiving desks separately from the destination city. Partial approval may assign fewer units than requested. Escalate only the shortfall and validate unit class, ownership and availability against the roster. Outside desks receive counts, never resident contact details.
+
+Proposed HTTP behavior for future consumers: 400 for invalid data, 403 for forbidden actions, 409 for stale versions. Re-read and review after a conflict. These contracts are independent of the existing incident routes. The examples are synthetic and are not persisted by the application.

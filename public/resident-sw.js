@@ -1,0 +1,46 @@
+// Bump with changes to the offline bundle. Never cache API traffic or user input.
+const prefix = "kavach-resident-";
+const version = prefix + "v1";
+const files = new Set(`
+  resident resident.js resident-client.js resident-map.js resident-voice.js
+  dom.js command-art.js hazards.js command-cities.js vessel.js roads.js water-level.js
+  command-directory.js command-map.js practice.js map.js flood-map.js danger-map.js
+  emergency-data.js voice-report.js buildings.js city.js atlas/pm.js
+  atlas/landmarks.js atlas/monument.js exercise-client.js
+  vendor/maplibre/maplibre-gl.css city.css command.css flood-desk.css voice.css resident.css
+  fonts/archivo.woff2 fonts/anek-telugu.woff2 fonts/anek-devanagari.woff2
+  river.svg hyderabad.svg rescue.svg icons.svg cities.svg kavach/glyphs.svg
+  kavach/cities/portraits.svg kavach/cities/street.svg kavach/cities/ground.svg
+  kavach/marks/jal.svg kavach/marks/agni.svg kavach/marks/bhu.svg
+  kavach/models/large/engine.webp kavach/models/large/truck.webp
+  kavach/places.json kavach/practice.json geo/base.json geo/region.json geo/campus.json
+`.trim().split(/\s+/).map(path => "/" + path));
+
+self.addEventListener("install", event => event.waitUntil((async () => {
+  const cache = await caches.open(version);
+  await cache.addAll([...files].map(path => new Request(path, { cache: "reload" })));
+  await self.skipWaiting();
+})()));
+
+self.addEventListener("activate", event => event.waitUntil((async () => {
+  for (const name of await caches.keys()) {
+    if (name.startsWith(prefix) && name !== version) await caches.delete(name);
+  }
+  await self.clients.claim();
+})()));
+
+self.addEventListener("fetch", event => {
+  const request = event.request;
+  const url = new URL(request.url);
+  if (request.method !== "GET" || url.origin !== self.location.origin) return;
+  const navigation = request.mode === "navigate";
+  const path = navigation && url.pathname === "/resident/" ? "/resident" : url.pathname;
+  if (!files.has(path) || navigation !== (path === "/resident")) return;
+  event.respondWith((async () => {
+    try {
+      const response = await fetch(request, { signal: AbortSignal.timeout(4000) });
+      if (response.ok || response.status < 500) return response;
+    } catch { /* Use the last complete bundle when unreachable. */ }
+    return await caches.match(path, { cacheName: version }) || Response.error();
+  })());
+});

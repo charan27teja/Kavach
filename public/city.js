@@ -492,7 +492,7 @@ export function city(map, GL, box, dive, reduced) {
         orbit.setAttribute("aria-pressed", "true");
         circle();
       },
-    }, "Orbit");
+    }, icon("map-orbit", 18), "Orbit");
     details.append(orbit);
   }
   function inspect(title, body, coords) {
@@ -552,7 +552,7 @@ export function city(map, GL, box, dive, reduced) {
     );
   });
   if (admin) {
-    const toggle = (name, get, set) => {
+    const toggle = (name, symbol, get, set) => {
       const btn = h(
         "button",
         {
@@ -564,7 +564,7 @@ export function city(map, GL, box, dive, reduced) {
             sync();
           },
         },
-        name,
+        icon(symbol, 17), name,
       );
       return btn;
     };
@@ -579,7 +579,7 @@ export function city(map, GL, box, dive, reduced) {
         const arrive = () => map.getZoom() > 15 && introduce(site);
         if (map.isMoving()) map.once("moveend", arrive);
         else arrive();
-      } }, site.name);
+      } }, icon(site.kind === "relief" ? "map-shelter" : "map-landmark", 18), site.name);
     const go = (label, lng, lat, z, school = false) =>
       h(
         "button",
@@ -592,7 +592,7 @@ export function city(map, GL, box, dive, reduced) {
             dive([lng, lat], z);
           },
         },
-        label,
+        icon(school ? "map-school" : "map-area", 18), label,
       );
     const find = (...place) => go(...place, true);
     const input = h("input", { type: "search", placeholder: "Find a landmark, shelter or school", "aria-label": "Find a landmark, shelter or school" });
@@ -625,7 +625,7 @@ export function city(map, GL, box, dive, reduced) {
     });
     show();
     menu.append(
-      h("summary", {}, icon("buildings", 18), "Explore"),
+      h("summary", {}, icon("map-explore", 20), "Explore"),
       h(
         "div",
         { class: "urban-body" },
@@ -634,17 +634,17 @@ export function city(map, GL, box, dive, reduced) {
           "div",
           { class: "urban-toggles" },
           toggle(
-            "Detail",
+            "Detail", "map-detail",
             () => rich,
             (v) => (rich = v),
           ),
           toggle(
-            "Terrain",
+            "Terrain", "map-terrain",
             () => relief,
             (v) => (relief = v),
           ),
           toggle(
-            "Schools",
+            "Schools", "map-school",
             () => schools,
             (v) => (schools = v),
           ),

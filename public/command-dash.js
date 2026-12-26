@@ -2,7 +2,6 @@
 // reports are and where there is room. Every piece is made once and then only moved, so a change is seen as movement.
 import { h, mount } from "./dom.js";
 import { calm, icon, picture } from "./command-art.js";
-import { kit } from "./hazards.js";
 import { metres } from "./roads.js";
 import { minutes } from "./ride.js";
 
@@ -70,8 +69,9 @@ export function live() {
         h("section", { class: "grades" }, h("h2", {}, kavach.map.layer, h("small", {}, "people waiting")), box.steps),
         h("section", { class: "space" }, h("h2", {}, "Room for people"), box.rooms));
       for (const { u, name } of crews) {
-        const r = { name: h("strong", {}, name), goal: h("small"), car: h("span", { class: "car" }, picture(kit[u.equipment].model)), end: h("i", { class: "end" }), state: h("em") };
-        r.node = h("button", { type: "button", class: "lane" }, h("span", { class: "who" }, r.name, r.goal), h("span", { class: "road" }, h("i", { class: "done" }), r.end, r.car), r.state);
+        const r = { goal: h("small"), state: h("em"), hint: h("span", { class: "crew-action", "aria-hidden": true }) };
+        r.node = h("button", { type: "button", class: "lane" },
+          h("span", { class: "crew-name" }, picture(kavach.ride, true), h("strong", {}, name)), r.goal, r.state, r.hint);
         rows.set(u.id, r);
         box.lanes.append(r.node);
       }
@@ -79,13 +79,29 @@ export function live() {
     }
     box.free.textContent = crews.filter((c) => !c.job && !c.u.paused).length + " of " + crews.length + " ready";
     for (const { u, name, job } of crews) {
-      const r = rows.get(u.id), t = job && trip(job.id), arrived = job && there(job), ahead = toGo(u, job, trip, there), whole = t ? t.track.trip.total : 0;
-      r.node.style.setProperty("--p", (arrived ? 1 : ahead !== null && whole ? Math.min(0.94, 1 - ahead / whole) : 0).toFixed(3));
-      r.node.className = "lane" + (job ? " out" : "") + (arrived ? " there" : "") + (job && lost(job) ? " lost" : "");
-      r.goal.textContent = job ? place(job) : u.capacity + " places";
-      r.state.textContent = !job ? (u.paused ? "Paused" : "Ready") : lost(job) ? "Lost contact" : arrived ? job.rescued + (job.report.people ? " of " + job.report.people : "") + " safe" : t ? minutes(t.track.left().seconds) + " min" : states[job.status] ?? distance(ahead);
-      r.node.setAttribute("aria-label", name + ", " + (job ? "to " + place(job) + ", " : "") + r.state.textContent);
-      r.node.onclick = () => (job && t && !arrived ? ride(u, job) : job ? inspect(job.id) : visit({ point: u.point }));
+      const r = rows.get(u.id), t = job && trip(job.id), arrived = job && there(job), offline = job && lost(job), follow = t && !arrived && !offline;
+      const unit = u.kind === "boat" ? "seat" : "place";
+      r.node.className = "lane" + (job ? " out" : "") + (arrived ? " there" : "") + (offline ? " lost" : "");
+      r.node.dataset.mode = job ? "assigned" : u.paused ? "paused" : "ready";
+      r.goal.textContent = job ? place(job) : u.capacity + " " + unit + (u.capacity === 1 ? "" : "s");
+      r.hint.textContent = follow ? "Follow" : job ? "View report" : "Show on map";
+      if (!job) r.state.textContent = u.paused ? "Paused" : "Ready";
+      else if (offline) r.state.textContent = "Lost contact";
+      else if (arrived) r.state.textContent = job.rescued + (job.report.people ? " of " + job.report.people : "") + " safe";
+      else if (t) r.state.textContent = minutes(t.track.left().seconds) + " min away";
+      else if (states[job.status]) r.state.textContent = states[job.status];
+      else {
+        const ahead = toGo(u, job, trip, there);
+        r.state.textContent = ahead < 50 ? "Under 50 m away" : "≈ " + distance(ahead) + " away";
+      }
+      r.node.title = [name, r.goal.textContent, r.state.textContent, r.hint.textContent].join(", ");
+      r.node.setAttribute("aria-label", r.node.title);
+      r.node.onclick = () => {
+        if (follow) return ride(u, job);
+        if (job) return inspect(job.id);
+        visit({ point: u.point });
+        document.getElementById("desk").scrollTop = 0;
+      };
     }
     const sums = kavach.map.steps.map((_, n) => { const l = cases.filter((i) => grade(i) === n + 1); return [l.reduce((x, i) => x + (i.outstanding ?? 0), 0), l.length]; }), most = Math.max(1, ...sums.map(([n]) => n));
     [...box.steps.children].forEach((step, n) => {

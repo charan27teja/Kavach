@@ -11,12 +11,12 @@ const VOICE: Record<Lang, [language: string, voice: string]> = { en: ["en-IN", "
 const STEPS = 9, THINK_MS = 3600, KEEP_MS = 20 * 60_000;
 type Line = Exclude<Need, null> | "what" | "silent" | "wait" | "unsure" | "bye" | "lost" | "person";
 const lines: Record<Line, Record<Lang, string>> = {
-  what: { en: "Tell me where you are, how many people need help, and how deep the water is.", hi: "बताइए आप कहाँ हैं, कितने लोगों को मदद चाहिए, और पानी कितना गहरा है।", te: "మీరు ఎక్కడ ఉన్నారు, ఎంత మందికి సహాయం కావాలి, నీరు ఎంత లోతుగా ఉంది, చెప్పండి." },
+  what: { en: "Tell me where you are, what happened and how many people need help.", hi: "बताइए, क्या हुआ, आप कहाँ हैं और कितने लोगों को मदद चाहिए?", te: "ఏం జరిగింది, మీరు ఎక్కడ ఉన్నారు, ఎంత మందికి సహాయం కావాలో చెప్పండి." },
   place: { en: "Where are you? Say your area, and a landmark near you.", hi: "आप कहाँ हैं? अपना इलाका और पास की कोई पहचान वाली जगह बताइए।", te: "మీరు ఎక్కడ ఉన్నారు? మీ ప్రాంతం, దగ్గరలోని గుర్తు చెప్పండి." },
   people: { en: "How many people need help? Say the number, or press it on the keypad.", hi: "कितने लोगों को मदद चाहिए? संख्या बोलिए, या कीपैड पर दबाइए।", te: "ఎంత మందికి సహాయం కావాలి? సంఖ్య చెప్పండి, లేదా కీప్యాడ్‌పై నొక్కండి." },
   depth: { en: "How deep is the water? Say it, or press 1 for ankle, 2 for knee, 3 for waist, 4 for chest.", hi: "पानी कितना गहरा है? बोलिए, या दबाइए: टखने तक 1, घुटने तक 2, कमर तक 3, छाती तक 4।", te: "నీరు ఎంత లోతుగా ఉంది? చెప్పండి, లేదా నొక్కండి: చీలమండ 1, మోకాలు 2, నడుము 3, ఛాతీ 4." },
   landmark: { en: "Which street, building or landmark are you closest to?", hi: "आप किस गली, इमारत या पहचान वाली जगह के सबसे पास हैं?", te: "మీరు ఏ వీధి, భవనం, లేదా గుర్తుకు దగ్గరగా ఉన్నారు?" },
-  again: { en: "This line is only for floods. Is anyone in danger from water? Tell me where.", hi: "यह लाइन केवल बाढ़ के लिए है। क्या किसी को पानी से खतरा है? बताइए कहाँ।", te: "ఈ లైన్ వరదల కోసం మాత్రమే. నీటి వల్ల ఎవరికైనా ప్రమాదం ఉందా? ఎక్కడో చెప్పండి." },
+  again: { en: "What happened? Tell me the place or a landmark.", hi: "क्या हुआ? जगह या पास की कोई पहचान बताइए।", te: "ఏం జరిగింది? స్థలం లేదా దగ్గరి గుర్తు చెప్పండి." },
   silent: { en: "I did not hear you.", hi: "मुझे आपकी आवाज़ नहीं आई।", te: "మీ మాట వినపడలేదు." },
   wait: { en: "One moment.", hi: "एक पल रुकिए।", te: "ఒక్క క్షణం." },
   unsure: { en: "I did not find that place.", hi: "वह जगह नहीं मिली।", te: "ఆ స్థలం దొరకలేదు." },
@@ -26,7 +26,7 @@ const lines: Record<Line, Record<Lang, string>> = {
 };
 const last = {
   real: { en: "If life is in danger, call 1 1 2 now.", hi: "जान को खतरा हो तो अभी 1 1 2 पर कॉल कीजिए।", te: "ప్రాణాపాయం ఉంటే వెంటనే 1 1 2 కు కాల్ చేయండి." },
-  demo: { en: "This is a simulation. No real boat will come. In a real emergency, call 1 1 2.", hi: "यह केवल अभ्यास है। कोई असली नाव नहीं आएगी। असली आपातकाल में 1 1 2 पर कॉल कीजिए।", te: "ఇది ప్రాక్టీస్ మాత్రమే. నిజమైన పడవ రాదు. నిజమైన అత్యవసరంలో 1 1 2 కు కాల్ చేయండి." },
+  demo: { en: "This is a simulation. No real crew will be sent. In a real emergency, call 1 1 2.", hi: "यह केवल अभ्यास है। कोई असली टीम नहीं भेजी जाएगी। असली आपातकाल में 1 1 2 पर कॉल कीजिए।", te: "ఇది ప్రాక్టీస్ మాత్రమే. నిజమైన బృందాన్ని పంపరు. నిజమైన అత్యవసరంలో 1 1 2 కు కాల్ చేయండి." },
 };
 const xml = (s: string) => s.replace(/[<>&"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
 const speak = (lang: Lang, ...text: string[]) => '<Say language="' + VOICE[lang][0] + '" voice="' + VOICE[lang][1] + '">' + xml(text.join(" ")) + "</Say>";
@@ -62,7 +62,7 @@ export class Calls {
       c = { who: String((/^outbound/.test(String(b.Direction)) ? b.To : b.From) ?? sid), lang: null, steps: 0, quiet: 0, ear: 0, words: false, asked: {}, now: "what", until: now + KEEP_MS };
       this.#live.set(sid, c);
       return reply('<Gather input="dtmf" numDigits="1" timeout="5" actionOnEmptyResult="true" method="POST" action="' + xml(next) + '">' +
-        speak("en", "This is the automated JalKavach flood line. For English, press 1.") + speak("hi", "हिन्दी के लिए 2 दबाइए।") + speak("te", "తెలుగు కోసం 3 నొక్కండి.") + "</Gather>");
+        speak("en", "This is the automated Kavach disaster line. For English, press 1.") + speak("hi", "हिन्दी के लिए 2 दबाइए।") + speak("te", "తెలుగు కోసం 3 నొక్కండి.") + "</Gather>");
     }
     c.steps++;
     if (!c.lang) {

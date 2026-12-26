@@ -1,10 +1,12 @@
 # Kavach exercise API v1
 
-Use fictional data. This is an opt-in localhost exercise with one in-memory desk. Restarting clears all records and credentials. The legacy flood screens and dispatch records are separate. No external dispatch, Gemini, medical service or live alert integration is enabled here.
+Use fictional data. This is an opt-in localhost exercise with one in-memory SQLite desk. Restarting clears its records and credentials. The original resident screens and dispatch records are separate. Voice and a normalized alert gateway are optional. Medical features remain waitlisted. External notifications, public warnings and real dispatch are disabled.
 
 ## Quick start
 
-Use Node 24.22+ and npm. Run `npm ci`, then `npm run example`. The [runnable example](../scripts/exercise-example.mjs) starts a temporary server, submits [three regional fixtures](../data/exercise-reports.json), prints a complete response with event history and exits. Run `npm run exercise` for a persistent process at http://127.0.0.1:3100.
+Use Node 24.22+ and npm. Run `npm ci`, then `npm run example`. The [runnable example](../scripts/exercise-example.mjs) starts a temporary server, submits [three regional fixtures](../data/exercise-reports.json), prints a complete response with event history and exits. Run `npm run exercise` and open [the drill](http://127.0.0.1:3100/exercise). Use a new local password to create the officer session. Resident and officer requests use separate sessions. Submit a report on the left and acknowledge it on the right. The drill supports intake and acknowledgment. Use the API or example for dispatch and progress.
+
+To opt into Gemini, start with `npm run exercise -- <private-env-file>`. It reads GEMINI_API_KEY and optional GEMINI_LIVE_MODEL. Audio goes to Google when the caller connects. This can incur charges. The drill omits device GPS and uses fictional landmarks. A voice failure leaves the written form available. The exercise keeps the selected region and treats area matches as landmarks. The original desk remains available via `npm run voice:demo`.
 
 Every request under /api needs a random lowercase hexadecimal x-session-id of 32–64 characters. Keep it stable per device across retries. Use application/json on POST. Staff also send `Authorization: Bearer <token>` from login.
 
@@ -20,6 +22,7 @@ See [Zod validators and TypeScript types](../src/shared/contracts.ts). Timestamp
 | --- | --- |
 | GET /api/v1/hazards | Eight hazards plus other. Fire covers building and forest exercises. |
 | POST /api/v1/reports | Submit one fixture object. Returns an Incident with 201. Retrying identical content and clientReportId in the same session returns current state with 200. Changed content returns 409. |
+| GET /api/v1/inbox | Officers only. Pending SOS entries and unexpired alerts. Supports region and hazard filters. |
 | GET /api/v1/incidents?region=hyderabad&hazard=fire | Returns exercise and incidents. Both filters are optional. Region is an exercise label within the same desk. |
 | GET /api/v1/incidents/:id | Current report, status, revision, rescue counts, event history and last known crew position. |
 | POST /api/v1/incidents/:id/events | Send the current revision and one command. Returns the updated Incident. |
@@ -40,10 +43,28 @@ Submit the Hyderabad fixture. The response includes `{"status":"delivered","revi
 
 Counts are cumulative. An entire unit is reserved until known outstanding reaches zero. Unknown totals stay open. Each error includes an error string. Handle invalid input (400), missing login (401), wrong role (403), hidden or missing records (404), conflicts (409) and rate limits (429). Refresh before retrying a stale revision.
 
+### Reservations and decisions
+
+The [SQLite adapter](../src/shared/sqlite-incident-store.ts) stores each receipt once per owner. One conditional SQL statement compares the prior revision and writes the new incident, event history and unique unit reservation together. Disabled, unavailable and simulated units cannot be reserved. While reserved, the unit cannot take legacy route actions. The server adds an action and unit ID to each event. Officer responses include a random per-login decisionBy reference. This reference distinguishes test sessions and cannot identify a person. Residents and crews never receive it. A rejected update returns an error and leaves the accepted history untouched.
+
+The exercise uses a single server. The hosted legacy demo's Supabase Storage snapshot cannot enforce atomic reservations across servers. Zaraar's production database adapter must provide transactional writes before enabling shared operational dispatch.
+
+### SOS and alert sources
+
+Every urgent or critical report enters the officer inbox on receipt, even without location, voice or a working alert feed. Acknowledgment removes it. The inbox polls every three seconds. The server derives duty, backup and command targets from the unacknowledged report's receipt time on each read. The default exercise thresholds are 60 and 180 seconds. Override them with `operations({file: ":memory:", exercise: true, escalation: {backupMs: 60000, commandMs: 180000}})`. These are simulation values. No real-world escalation procedure is implied.
+
+The default drill adds a fictional gauge bulletin marked exercise. For an authorized gateway, set KAVACH_ALERT_URL to its HTTPS endpoint and KAVACH_ALERT_SOURCE to the expected source. The server fetches a complete JSON array independently of SOS submissions. Each item follows this [schema](../src/shared/alerts.ts), with ISO timestamps that span the current time for active alerts.
+
+```json
+[{"id":"sample-1","region":"hyderabad","hazard":"flood","headline":"Synthetic rising gauge","source":"Test gateway","severity":"moderate","issuedAt":"2026-01-01T00:00:00Z","expiresAt":"2026-01-01T01:00:00Z"}]
+```
+
+The fixed example is historical. A valid fresh gateway batch is tagged live. Invalid or failed refreshes and records older than five minutes become cached until expiry. An empty valid batch clears that provider's records. Exercise inputs are separate. A live label describes transport freshness only. Specific official provider access, conversion and authentication require a verified upstream gateway.
+
 ## Integration ownership
 
-- **Zaraar #4** can implement [IncidentStore](../src/shared/incident-store.ts) and consume the regional queue. Keep owner digests private, enforce unique receipts per owner and clientReportId, and commit revisions, reservations and events atomically. Coordinate async interface changes with #3.
-- **Sriram #5** can import [exerciseClient](../public/exercise-client.js) with the api object from public/app.js. Use submit, queue, get and update as in the example. Save clientReportId before sending. Poll get or queue for updates. Show the age of lastPosition.
-- **Teja #3** owns routes and shared types. Multi-hazard voice prompts, alerts and production integration are follow-up work. Medical features remain waitlisted.
+- **Zaraar #4** can implement production persistence behind [IncidentStore](../src/shared/incident-store.ts) and consume the regional queue. Keep owner digests private, enforce unique receipts per owner and clientReportId, and commit revisions, reservations and events atomically. Coordinate async interface changes with #3.
+- **Sriram #5** can import [exerciseClient](../public/exercise-client.js) with the api object from public/app.js. Use submit, queue, inbox, get and update as in the example. Save clientReportId before sending. Poll get or queue for updates. Show the age of lastPosition.
+- **Teja #3** owns routes and shared types. The [integrated drill](../README.md#run-the-integrated-reporting-drill) connects Gemini and written reports to v1. The separate legacy voice demo retains its original desk. Medical features remain waitlisted.
 
 Run `npm run test:contracts` for HTTP checks and `npm run check` plus `npm test` for regressions.

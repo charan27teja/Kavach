@@ -10,6 +10,7 @@ export type WriteResult =
 // revision checks, event storage and exclusive unit reservation transactional.
 export interface IncidentStore {
   list(): Iterable<Entry>;
+  links?(): { witness: string }[];
   get(id: string): Entry | undefined;
   insert(owner: string, incident: Incident): WriteResult;
   commit(expectedRevision: number, next: Incident): WriteResult;
