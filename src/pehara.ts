@@ -336,7 +336,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try { readers = practiceReaders(process.env, followModel(process.env)); } catch (error) { console.warn("Reports wait for an officer, no model reads them. " + (error as Error).message); }
   // The quick reader reads the reports first, and Gemma answers when it cannot. Without a clear yes to sharing nothing leaves this computer.
   const quick = backupReader(process.env), gemma = readers && Object.getOwnPropertyDescriptor(readers, "local")?.get;
-  if (readers && quick && gemma) Object.defineProperty(readers, "local", { enumerable: true, get: () => {
+  if (readers && quick && gemma) Object.defineProperty(readers, "local", { configurable: true, enumerable: true, get: () => {
     const own = gemma() as PracticeReaders["local"];
     return own && { ...own, async read(saved, signal) {
       const began = performance.now();
