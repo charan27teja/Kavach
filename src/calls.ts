@@ -37,7 +37,8 @@ const reply = (...parts: string[]) => '<?xml version="1.0" encoding="UTF-8"?><Re
 // automatic one. The first choice did best on a real call. After a silence the other one listens.
 // It does not know the city, so it is told the names that people say most. Deepgram takes about a hundred of them.
 const HINTS = "Uppal, Ghatkesar, Yamnampet, Sreenidhi Institute, Kukatpally, Dilsukhnagar, Secunderabad, Ameerpet, Madhapur, Gachibowli, Hitech City, Kondapur, Miyapur, LB Nagar, Malkajgiri, Tolichowki, Mehdipatnam, Charminar, Nampally, Abids, Koti, Begumpet, Banjara Hills, Jubilee Hills, Himayatnagar, Malakpet, Chaderghat, Moosa Nagar, Moosarambagh, Saroornagar, Vanasthalipuram, Hayathnagar, Nagole, Habsiguda, Tarnaka, Amberpet, Kacheguda, Musheerabad, Alwal, Bowenpally, Balanagar, Jeedimetla, Quthbullapur, Kompally, Medchal, Patancheru, Lingampally, Attapur, Rajendranagar, Falaknuma, Chandrayangutta, Santoshnagar, Kapra, ECIL, Nacharam, Boduppal, Peerzadiguda, Pocharam, Narsingi, Shamshabad, waist level, knee level";
-const EARS: Record<Lang, [string, string]> = { en: [' speechModel="deepgram_nova-3" hints="' + HINTS + '"', ""], hi: ["", ""], te: ["", ""] };
+const EARS: Record<Lang, [string, string]> = { en: [' speechModel="deepgram_nova-3" hints="' + HINTS + '"', ""], hi: [' hints="उप्पल, घटकेसर, कुकटपल्ली, दिलसुखनगर, सिकंदराबाद, अमीरपेट, माधापुर, मियापुर, चारमीनार, नामपल्ली, मेहदीपटनम, मलकपेट, चादरघाट, मूसा नगर, टखने तक, घुटने तक, कमर तक, छाती तक"', ""],
+  te: [' hints="ఉప్పల్, ఘట్‌కేసర్, కూకట్‌పల్లి, దిల్‌సుఖ్‌నగర్, సికింద్రాబాద్, అమీర్‌పేట్, మాదాపూర్, మియాపూర్, చార్మినార్, నాంపల్లి, మెహదీపట్నం, మలక్‌పేట్, చాదర్‌ఘాట్, మూసా నగర్, చీలమండ వరకు, మోకాళ్ల వరకు, నడుము వరకు, ఛాతీ వరకు"', ""] };
 const DEPTHS = ["", "ankle deep", "knee deep", "waist deep", "chest deep"];
 
 // Every call is its own conversation. Neighbours share phones in a flood, so the number is not the person.
@@ -92,7 +93,7 @@ export class Calls {
     c.thinking = undefined;
     // Everything is asked once. Only a place that nobody could find is asked for a second time, in other words, and whoever has
     // already said where they are is not asked again for a street. Whatever is still open, the desk sees.
-    const asked = c.asked, need = this.#intake.needs("call", sid).find((n) => n === "place" ? !asked.name : n === "landmark" ? !asked.landmark && !asked.place : !asked[n]);
+    const asked = c.asked, need = this.#intake.needs("call", sid).find((n) => n === "place" ? !asked.name : n !== "landmark" && !asked[n]);
     if (!need || c.steps >= STEPS) return this.#end(sid, c);
     return this.#ask(c, need === "place" && asked.place ? "name" : need, next);
   }

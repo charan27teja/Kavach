@@ -23,6 +23,7 @@ This message was written down by a telephone speech recogniser from a caller in 
 - A college, hospital, temple, bridge or shop that is clearly named stays, followed by its area if one is named.
 - When nothing in the list sounds alike, write what was heard. Never choose a name only because it is well known.
 - When the caller names a place again after "I did not find that place", the last name counts.
+- After the question how deep the water is, the answer is one of ankle, knee, waist or chest, in English, Hindi or Telugu, and often heard badly: "अमर्त्य समर्थ" or "अमर तक" is कमर तक, the waist. "घुटन" or "गुटने" is the knee, "छाती" or "साथी तक" the chest, "टखने" or "तक ने" the ankle. Then \`english\` contains "water up to the waist" or the like.
 - Use the right name in \`english\` too.
 Areas: ${areaNames().join(", ")}`;
 export function backupReader(env: NodeJS.ProcessEnv, gateway?: Pick<AiGateway, "generateJson">): ((text: string, call?: boolean) => Promise<Facts>) | null {
