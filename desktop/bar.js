@@ -18,8 +18,12 @@
     svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
     .note{position:absolute;top:0;left:50%;translate:-50% 0;padding:14px 20px;white-space:nowrap;display:flex;gap:10px;align-items:center}
     .note[hidden]{display:none}
+    .note.new{padding:10px 4px 10px 14px;gap:8px}.note.new::before{display:none}
+    .note .later{width:30px;height:34px;margin:-4px 0 -4px -4px}.note .later svg{width:16px;height:16px}
+    .note [hidden]{display:none}
     .note .start{width:auto;height:36px;margin:-8px -10px -8px 6px;padding:0 14px;background:#00776f;color:#fff}
     .note .start:hover{background:#005f59}
+    .note.new .start{height:34px;margin:-4px 0;padding:0 12px}
     .note::before{content:"";width:10px;height:10px;border-radius:50%;background:#c0162c}
     @media (prefers-reduced-motion:reduce){.bar{transition:none}}`;
   const make = (tag, set = {}, ...inside) => { const e = Object.assign(document.createElement(tag), set); e.append(...inside); return e; };
@@ -35,7 +39,10 @@
   const start = make("button", { type: "button", className: "start", onclick: () => { start.style.display = "none"; host.postMessage("start"); } }, "Start it here");
   start.style.display = "none";
   const note = make("div", { className: "note", role: "status", hidden: true }, "The desk does not answer. Connecting again", start);
-  root.append(note, bar);
+  const tell = make("span"), later = make("button", { type: "button", className: "later", title: "Later", ariaLabel: "Later", onclick: () => { fresh.hidden = true; host.postMessage("later"); } }, picture(drawings.close));
+  const update = make("button", { type: "button", className: "start", onclick: () => { fresh.hidden = true; host.postMessage("update"); } }, "Update");
+  const fresh = make("div", { className: "note new", role: "status", hidden: true }, tell, update, later);
+  root.append(note, fresh, bar);
 
   let full = false, hint = false, waiting = false, going = false, timer; // narrow and a little late, because the header below has buttons too
   function show(on, later = 0) { clearTimeout(timer); timer = setTimeout(() => bar.classList.toggle("on", on && full), later); }
@@ -50,6 +57,14 @@
     if (data === "screens" || data === "screen") other.style.display = data === "screens" ? "" : "none";
     if (data === "lost" || data === "back") note.hidden = data === "back";
     if (data === "offer" || data === "back") start.style.display = data === "offer" ? "" : "none";
+    if (data === "new-page" || data === "new-desk") {
+      tell.textContent = "New version";
+      fresh.className = "note new";
+      update.title = data === "new-desk" ? "Restarts the desk. Messages and calls wait a few seconds" : "Loads this page again";
+      fresh.hidden = update.hidden = later.hidden = false;
+    }
+    if (data === "current") fresh.hidden = true;
+    if (data.startsWith("say:")) { tell.textContent = data.slice(4); fresh.className = "note"; update.hidden = later.hidden = true; fresh.hidden = false; setTimeout(() => { if (later.hidden) fresh.hidden = true; }, 9000); }
     if (data === "hello") { hint = true; show(true, 500); setTimeout(() => { hint = false; show(false); }, 5000); } // shows once where the buttons are
   });
   const add = () => { document.documentElement.append(box); host.postMessage("ready"); };

@@ -42,7 +42,11 @@ On Windows 11, `npm run desktop` builds `Pehara.exe` and puts it on the desktop.
 
 - **F11** switches between full screen and a window. In full screen, move the mouse to the upper edge for minimise, window and close.
 - A desk that the program started stops when you close it, and it asks first. A desk that was already running goes on, and the program never replaces it by itself.
-- `npm run desktop -- --folder <path>` runs the desk of another copy of the project. Run it again after changes in `desktop`. Changes in the pages need nothing.
+- It follows the branch of the project folder. When it opens, it takes the newest version from GitHub first. While it is open it looks once a minute and shows **New version** with an **Update** button. Nothing changes until somebody presses it. The desk restarts only when its own code changed, and only then do messages and calls wait a few seconds.
+- If a new version does not start, **Version before** goes back to the last one that did. Changes that somebody has not committed in the folder are never overwritten.
+- When a running desk needs a restart, **Update** ends it, also one that was started in a terminal, and the program runs the desk from then on. Its output is in `desk.log`.
+- Changes in `desktop` build the program again by themselves. They are used from the next start on.
+- `npm run desktop -- --folder <path>` runs the desk of another copy of the project.
 - It lives in `%LOCALAPPDATA%\Pehara`, together with `desk.log`. To remove it, delete that folder and the icon.
 
 ## Call for help without a network

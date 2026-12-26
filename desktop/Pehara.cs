@@ -28,11 +28,14 @@ static class Program
 {
     public static int Port = 3215;
     public static string Folder, Flags = "";
+    public static int Look = 60;
     public static bool Windowed;
     public static readonly string Home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Pehara");
+    /// <summary>A program on another port keeps its own files.</summary>
+    public static string Own { get { return Port == 3215 ? "" : "-" + Port; } }
     public static uint Wake;
 
-    // Pehara.exe [--folder <project>] [--port 3215] [--window] [--flags "<switches for the web engine>"]
+    // Pehara.exe [--folder <project>] [--port 3215] [--look <seconds between looks for a new version>] [--window] [--flags "<switches for the web engine>"]
     [STAThread]
     static void Main(string[] args)
     {
@@ -42,6 +45,7 @@ static class Program
             if (args[i] == "--window") Windowed = true;
             else if (args[i] == "--folder") { Folder = next; i++; }
             else if (args[i] == "--port") { int.TryParse(next, out Port); i++; }
+            else if (args[i] == "--look") { int.TryParse(next, out Look); Look = Math.Max(Look, 5); i++; }
             else if (args[i] == "--flags") { Flags = next; i++; }
         }
         if (Folder == null) Folder = Desk.Find();
@@ -71,7 +75,7 @@ sealed class Desk
     StreamWriter log;
     /// <summary>This program has started a desk before, so it is responsible for it.</summary>
     public bool Began { get; private set; }
-    public static readonly string Log = Path.Combine(Program.Home, "desk.log");
+    public static readonly string Log = Path.Combine(Program.Home, "desk" + Program.Own + ".log");
     public static string Address { get { return "http://127.0.0.1:" + Program.Port; } }
     public bool Ours { get { try { return own != null && !own.HasExited; } catch (InvalidOperationException) { return false; } } }
 
@@ -105,7 +109,7 @@ sealed class Desk
         });
     }
 
-    static string Node()
+    public static string Node()
     {
         List<string> at = new List<string>((Environment.GetEnvironmentVariable("PATH") ?? "").Split(';'));
         at.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "nodejs"));
@@ -147,15 +151,52 @@ sealed class Desk
         return null;
     }
 
-    /// <summary>The last line that the desk wrote before it gave up.</summary>
+    /// <summary>The program that holds the port, whoever started it, or null.</summary>
+    public static Process Holder()
+    {
+        int size = 0;
+        Native.GetExtendedTcpTable(IntPtr.Zero, ref size, false, 2, 3, 0);
+        IntPtr table = Marshal.AllocHGlobal(size += 4096);
+        try
+        {
+            if (Native.GetExtendedTcpTable(table, ref size, false, 2, 3, 0) != 0) return null;
+            for (int i = 0, n = Marshal.ReadInt32(table); i < n; i++)
+            {
+                int row = 4 + i * 24, port = Marshal.ReadByte(table, row + 8) << 8 | Marshal.ReadByte(table, row + 9);
+                if (port == Program.Port) return Process.GetProcessById(Marshal.ReadInt32(table, row + 20));
+            }
+        }
+        catch (ArgumentException) { } // it ended this moment
+        finally { Marshal.FreeHGlobal(table); }
+        return null;
+    }
+
+    /// <summary>Ends the desk that runs now, also one that was started elsewhere, with its public link and Bluetooth listener.</summary>
+    public bool End()
+    {
+        if (Ours) { Stop(); return true; }
+        Process p = Holder();
+        if (p == null) return true;
+        if (p.ProcessName != "node") return false;
+        Tool.Run("taskkill", "/T /F /PID " + p.Id, 8000);
+        for (int i = 0; i < 40 && Holder() != null; i++) Thread.Sleep(100);
+        return Holder() == null;
+    }
+
+    /// <summary>The error that the desk wrote before it gave up, or its last line.</summary>
     public static string LastWords()
     {
         try
         {
             using (StreamReader r = new StreamReader(new FileStream(Log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)))
             {
-                string last = "", line;
-                while ((line = r.ReadLine()) != null) if (line.Trim() != "") last = line.Trim();
+                string last = "", error = "", line;
+                while ((line = r.ReadLine()) != null)
+                {
+                    if (line.Trim() != "" && !line.StartsWith("Node.js v")) last = line.Trim();
+                    if (line.Contains("Error") && !line.StartsWith(" ")) error = line.Trim();
+                }
+                if (error != "") last = error;
                 return last.Length > 220 ? last.Substring(0, 220) : last;
             }
         }
@@ -167,6 +208,115 @@ sealed class Desk
         if (job != IntPtr.Zero) { Native.CloseHandle(job); job = IntPtr.Zero; } // takes the public link and the Tealtooth listener along
         if (own != null) { try { if (!own.HasExited) own.WaitForExit(3000); } catch (InvalidOperationException) { } own.Dispose(); own = null; }
         if (log != null) { lock (log) log.Dispose(); log = null; }
+    }
+}
+
+static class Tool
+{
+    /// <summary>Runs a program without a window. Returns what it wrote, or null when it failed or took too long.</summary>
+    public static string Run(string file, string args, int ms)
+    {
+        ProcessStartInfo how = new ProcessStartInfo(file, args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8 };
+        if (Directory.Exists(Program.Folder ?? "")) how.WorkingDirectory = Program.Folder;
+        // git must never ask for a password in a window behind the full screen.
+        how.EnvironmentVariables["GIT_TERMINAL_PROMPT"] = "0"; how.EnvironmentVariables["GCM_INTERACTIVE"] = "never"; how.EnvironmentVariables["GIT_OPTIONAL_LOCKS"] = "0";
+        try
+        {
+            using (Process p = Process.Start(how))
+            {
+                Task<string> text = p.StandardOutput.ReadToEndAsync(), wrong = p.StandardError.ReadToEndAsync();
+                if (!p.WaitForExit(ms)) { try { p.Kill(); } catch (InvalidOperationException) { } return null; }
+                if (!Task.WaitAll(new Task[] { text, wrong }, 2000)) return null;
+                return p.ExitCode == 0 ? text.Result.Trim() : null;
+            }
+        }
+        catch (System.ComponentModel.Win32Exception) { return null; } // not installed
+    }
+}
+
+/// <summary>
+/// Finds newer versions of the project folder with git: on the branch that the folder follows on GitHub, or already in the
+/// folder because a teammate merged them there. It only looks. Pull is the one step that changes files.
+/// </summary>
+sealed class Updates
+{
+    public enum Kind { None, Page, Desk }
+    /// <summary>The commits that the page on the screen and a desk started by this program come from.</summary>
+    public string Page, Desk;
+    public string Target { get; private set; }
+
+    static string Git(string args, int ms = 8000) { return Tool.Run("git", args, ms); }
+    public static string Here() { return Git("rev-parse HEAD"); }
+
+    /// <summary>Asks GitHub whether the branch moved, and fetches it only then.</summary>
+    public static void Ask(int ms)
+    {
+        string branch = Git("symbolic-ref --short HEAD"), remote, name;
+        if (string.IsNullOrEmpty(branch) || string.IsNullOrEmpty(remote = Git("config branch." + branch + ".remote")) || string.IsNullOrEmpty(name = Git("config branch." + branch + ".merge"))) return;
+        string line = Git("ls-remote " + remote + " " + name, ms);
+        if (!string.IsNullOrEmpty(line) && line.Split('\t')[0] != Git("rev-parse @{u}")) Git("fetch --quiet " + remote, 30000);
+    }
+
+    static string[] Between(string from, string to)
+    {
+        if (from == null || to == null || from == to) return new string[0];
+        return (Git("diff --name-only --no-renames " + from + " " + to) ?? "").Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries);
+    }
+
+    /// <summary>Files that a running desk has in its memory. All others are read again when a page opens.</summary>
+    static bool Kept(string path)
+    {
+        if (path.StartsWith("public/")) return path.EndsWith(".json") || path == "public/index.html" || path == "public/resident.html" || path == "public/practice-report.html";
+        foreach (string other in new[] { "docs/", "tests/", "integration/", "android/", "desktop/", "scripts/", "." }) if (path.StartsWith(other)) return false;
+        return !path.EndsWith(".md") && !path.EndsWith(".pdf");
+    }
+
+    /// <summary>What the running desk comes from: noted, or what the folder held when that program started.</summary>
+    public string Running(bool ours)
+    {
+        if (ours && Desk != null) return Desk;
+        Process p = global::Desk.Holder();
+        if (p == null) return null;
+        try { return Git("rev-parse \"HEAD@{" + p.StartTime.ToString("yyyy-MM-dd HH:mm:ss zzz", System.Globalization.CultureInfo.InvariantCulture) + "}\""); }
+        catch (Exception e) { if (e is System.ComponentModel.Win32Exception || e is InvalidOperationException) return null; throw; }
+    }
+
+    /// <summary>The newest commit that this folder can move to without losing anything.</summary>
+    static string Newest()
+    {
+        string there = Git("rev-parse @{u}");
+        return !string.IsNullOrEmpty(there) && Git("merge-base --is-ancestor HEAD @{u}") != null ? there : Here();
+    }
+
+    public Kind Look(bool ours)
+    {
+        Target = Newest();
+        if (Target == null) return Kind.None; // no git, or no repository
+        if (Array.Exists(Between(Running(ours), Target), Kept)) return Kind.Desk;
+        return Array.Exists(Between(Page, Target), (p) => p.StartsWith("public/")) ? Kind.Page : Kind.None;
+    }
+
+    /// <summary>Takes the newest version into the folder. Returns what is wrong, or null.</summary>
+    public string Pull()
+    {
+        string before = Here(), newest = Newest();
+        if (before == null || newest == before) return null;
+        if (Git("merge --ff-only --quiet " + newest, 60000) == null) return "Somebody is changing the same files in the project folder.";
+        if (Array.Exists(Between(before, newest), (p) => p == "package-lock.json") && Tool.Run("cmd.exe", "/d /c npm install --no-audit --no-fund", 180000) == null) return "A new part of the project could not be installed. It needs internet.";
+        return null;
+    }
+
+    /// <summary>Back to an earlier version. Unsaved work of others in the folder stays, or git refuses.</summary>
+    public static bool Back(string to) { return Git("reset --keep " + to, 30000) != null; }
+
+    /// <summary>Builds this program again when its own files changed. The new one runs from the next start on.</summary>
+    public static void Renew()
+    {
+        string note = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "built.txt"), built = File.Exists(note) ? File.ReadAllText(note).Trim() : "";
+        // Only forward: a folder that is behind, or another line of work, must not bring an old program back.
+        if (built == "" || Git("merge-base --is-ancestor " + built + " HEAD") == null || !Array.Exists(Between(built, "HEAD"), (p) => p.StartsWith("desktop/"))) return;
+        string node = global::Desk.Node();
+        if (node != null) Tool.Run(node, "desktop/install.mjs --no-icon --folder \"" + Program.Folder + "\"", 90000);
     }
 }
 
@@ -257,7 +407,11 @@ sealed class ControlRoom : Pane
     readonly Desk desk = new Desk();
     readonly Cover cover = new Cover();
     readonly System.Windows.Forms.Timer watch = new System.Windows.Forms.Timer { Interval = 4000 };
-    bool full, opened, busy, lost, leaving, greeted;
+    readonly System.Windows.Forms.Timer news = new System.Windows.Forms.Timer { Interval = Program.Look * 1000 };
+    readonly Updates updates = new Updates();
+    string later, before; // the version put off for later, and the one from before the last update
+    Updates.Kind waiting;
+    bool full, opened, busy, lost, leaving, greeted, asking;
     Rectangle window;
     int failed;
 
@@ -269,10 +423,12 @@ sealed class ControlRoom : Pane
         MinimumSize = new Size(640, 480);
         cover.Dock = DockStyle.Fill;
         cover.Again += async () => await Open();
+        cover.Back += async () => { string to = before; before = null; later = updates.Target; if (!await Task.Run(() => Updates.Back(to))) cover.Fail("Going back did not work, because somebody is changing the project folder."); else await Open(false); };
         Controls.Add(cover);
         if (!Program.Windowed) Full(true);
         KeyDown += Keys_;
         watch.Tick += async (s, e) => { Fit(); await Watch(); };
+        news.Tick += async (s, e) => await News();
         // The screen of a control room stays on.
         Native.SetThreadExecutionState(0x80000003);
     }
@@ -280,7 +436,7 @@ sealed class ControlRoom : Pane
     // Without a frame Windows would not minimise it from the taskbar.
     protected override CreateParams CreateParams { get { CreateParams p = base.CreateParams; p.Style |= 0x20000 | 0x80000; return p; } }
 
-    protected override async void OnShown(EventArgs e) { base.OnShown(e); Activate(); watch.Start(); await Open(); }
+    protected override async void OnShown(EventArgs e) { base.OnShown(e); Activate(); watch.Start(); news.Start(); await Open(); await News(); await Task.Run(() => Updates.Renew()); }
 
     protected override void WndProc(ref Message m)
     {
@@ -317,9 +473,9 @@ sealed class ControlRoom : Pane
     void Tell(string what) { if (Web != null && Web.CoreWebView2 != null) Web.CoreWebView2.PostWebMessageAsString(what); }
 
     // ---------- Start ----------
-    async Task Open()
+    async Task Open(bool fresh = true)
     {
-        if (busy) return;
+        while (busy) await Task.Delay(50);
         busy = true;
         try
         {
@@ -327,21 +483,30 @@ sealed class ControlRoom : Pane
             if (Engine == null)
             {
                 CoreWebView2EnvironmentOptions how = new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required " + Program.Flags);
-                try { Engine = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Program.Home, "web" + (Program.Port == 3215 ? "" : "-" + Program.Port)), how); }
+                try { Engine = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Program.Home, "web" + Program.Own), how); }
                 catch (WebView2RuntimeNotFoundException) { cover.Fail("A part of Windows is missing.\nInstall \"Microsoft Edge WebView2 Runtime\" from microsoft.com, then try again."); return; }
             }
             bool? there = await Desk.Answers();
+            if (fresh && there != false)
+            {
+                // Opening Pehara takes the newest version, unless a desk is at work that would have to restart for it.
+                cover.Say("Getting the newest version");
+                await Task.WhenAny(Task.Run(() => { Updates.Ask(5000); if (there == null || updates.Look(desk.Ours) != Updates.Kind.Desk) { string old = Updates.Here(); if (updates.Pull() == null && old != Updates.Here()) before = old; } }), Task.Delay(there == null ? 45000 : 6000));
+                cover.Say("Opening the control room");
+                there = await Desk.Answers();
+            }
             if (there == false) { cover.Fail("Another program uses the place of the desk (port " + Program.Port + ").\nClose it, then try again."); return; }
             if (there == null)
             {
+                updates.Desk = await Task.Run(() => Updates.Here());
                 string wrong = desk.Start();
                 if (wrong != null) { cover.Fail(wrong); return; }
                 cover.Say("Starting the desk");
                 for (int i = 0; there != true; i++)
                 {
                     await Task.Delay(300);
-                    if (!desk.Ours) { await Task.Delay(300); cover.Fail("The desk stopped while starting.\n" + Desk.LastWords(), true); return; }
-                    if (i > 150) { cover.Fail("The desk does not answer.", true); return; }
+                    if (!desk.Ours) { await Task.Delay(300); cover.Fail("The desk stopped while starting.\n" + Desk.LastWords(), true, before != null); return; }
+                    if (i > 150) { cover.Fail("The desk does not answer.", true, before != null); return; }
                     there = await Desk.Answers();
                 }
             }
@@ -356,11 +521,58 @@ sealed class ControlRoom : Pane
                 core.NavigationCompleted += (s, e) => { if (e.IsSuccess) { cover.Hide(); Web.Focus(); } };
                 core.ProcessFailed += Broken;
             }
-            Web.CoreWebView2.Navigate(Desk.Address + "/admin");
-            opened = true; lost = false; failed = 0;
+            updates.Page = await Task.Run(() => Updates.Here());
+            if (opened) await Fresh(); else Web.CoreWebView2.Navigate(Desk.Address + "/admin");
+            opened = true; lost = false; failed = 0; waiting = Updates.Kind.None;
         }
         catch (Exception e) { cover.Fail("Pehara could not open.\n" + e.Message, true); }
         finally { busy = false; }
+    }
+
+    /// <summary>Loads the same page again, with nothing from the memory of the browser.</summary>
+    Task Fresh() { return Web.CoreWebView2.CallDevToolsProtocolMethodAsync("Page.reload", "{\"ignoreCache\":true}"); }
+
+    // ---------- New versions ----------
+    /// <summary>Looks once a minute. It never changes anything while somebody works, it only shows the button.</summary>
+    async Task News()
+    {
+        if (!opened || busy || leaving || asking) return;
+        asking = true;
+        try
+        {
+            Updates.Kind k = await Task.Run(() => { Updates.Ask(15000); return updates.Look(desk.Ours); });
+            if (busy || updates.Target == later) return;
+            waiting = k;
+            Offer();
+        }
+        finally { asking = false; }
+    }
+
+    void Offer() { Tell(waiting == Updates.Kind.None ? "current" : waiting == Updates.Kind.Desk ? "new-desk" : "new-page"); }
+
+    async Task TakeUpdate()
+    {
+        while (busy) await Task.Delay(50); // the look at the desk, which must not swallow this click
+        busy = true;
+        string wrong = null;
+        try
+        {
+            cover.Say("Getting the newest version"); cover.BringToFront();
+            string old = null;
+            wrong = await Task.Run(() =>
+            {
+                old = updates.Running(desk.Ours) ?? Updates.Here();
+                string no = updates.Pull();
+                if (no != null) return no;
+                if (old == Updates.Here()) old = null;
+                return updates.Look(desk.Ours) != Updates.Kind.Desk || desk.End() ? null : "The running desk could not be stopped.";
+            });
+            if (wrong == null && old != null) before = old;
+        }
+        finally { busy = false; }
+        if (wrong != null) { cover.Hide(); Tell("say:The update has to wait. " + wrong); return; }
+        await Open(false);
+        await Task.Run(() => Updates.Renew());
     }
 
     void Do(string what)
@@ -369,8 +581,10 @@ sealed class ControlRoom : Pane
         else if (what == "min") WindowState = FormWindowState.Minimized;
         else if (what == "full") Full(!full);
         else if (what == "other") OtherScreen();
-        else if (what == "start") { if (lost && !desk.Ours) { string wrong = desk.Start(); if (wrong != null) MessageBox.Show(this, wrong, "Pehara"); } }
-        else if (what == "ready") { Tell(full ? "full" : "window"); Tell(Screen.AllScreens.Length > 1 ? "screens" : "screen"); if (lost) Tell("lost"); if (!greeted && full) Tell("hello"); greeted = true; }
+        else if (what == "update") { Task go = TakeUpdate(); }
+        else if (what == "later") { later = updates.Target; waiting = Updates.Kind.None; }
+        else if (what == "start") { if (lost && !desk.Ours) { updates.Desk = Updates.Here(); string wrong = desk.Start(); if (wrong != null) MessageBox.Show(this, wrong, "Pehara"); } }
+        else if (what == "ready") { Tell(full ? "full" : "window"); Tell(Screen.AllScreens.Length > 1 ? "screens" : "screen"); if (lost) Tell("lost"); Offer(); if (!greeted && full) Tell("hello"); greeted = true; }
     }
 
     async void Broken(object sender, CoreWebView2ProcessFailedEventArgs e)
@@ -396,13 +610,13 @@ sealed class ControlRoom : Pane
             if (await Desk.Answers() == true)
             {
                 failed = 0;
-                if (lost) { lost = false; Tell("back"); Web.Reload(); } // the sign-in of the old desk is gone
+                if (lost) { lost = false; Tell("back"); updates.Page = await Task.Run(() => Updates.Here()); await Fresh(); } // the sign-in of the old desk is gone
                 return;
             }
             failed++;
             bool gone = desk.Began && !desk.Ours;
             if ((failed >= 2 || gone) && !lost) { lost = true; Tell("lost"); }
-            if (gone) desk.Start();
+            if (gone) { updates.Desk = await Task.Run(() => Updates.Here()); desk.Start(); }
             else if (failed == 8 && !desk.Began) Tell("offer");
         }
         finally { busy = false; }
@@ -414,7 +628,7 @@ sealed class ControlRoom : Pane
             MessageBox.Show(this, "The desk stops too. Messages, calls and SOS are not received until you open Pehara again.", "Close Pehara?", MessageBoxButtons.OKCancel, MessageBoxIcon.None, MessageBoxDefaultButton.Button2) != DialogResult.OK) e.Cancel = true;
         base.OnFormClosing(e);
         if (e.Cancel) return;
-        leaving = true; watch.Stop(); Hide(); desk.Stop();
+        leaving = true; watch.Stop(); news.Stop(); Hide(); desk.Stop();
     }
 }
 
@@ -427,15 +641,16 @@ sealed class Cover : Control
     readonly Image logo = Image.FromStream(Assembly.GetExecutingAssembly().GetManifestResourceStream("pehara.png"));
     readonly System.Windows.Forms.Timer beat = new System.Windows.Forms.Timer { Interval = 16 };
     readonly Stopwatch clock = Stopwatch.StartNew();
-    readonly Button again, details, close;
+    readonly Button again, back, details, close;
     string text = "";
     bool wrong;
-    public event Action Again;
+    public event Action Again, Back;
 
     public Cover()
     {
         DoubleBuffered = true; ResizeRedraw = true; BackColor = Ground;
         again = Key("Try again", true, () => { if (Again != null) Again(); });
+        back = Key("Version before", false, () => { if (Back != null) Back(); });
         details = Key("Show details", false, () => { try { Process.Start("notepad.exe", "\"" + Desk.Log + "\""); } catch (System.ComponentModel.Win32Exception) { } });
         close = Key("Close", false, () => FindForm().Close());
         beat.Tick += (s, e) => Invalidate(new Rectangle(0, Height / 2 + U(58), Width, U(12)));
@@ -452,12 +667,12 @@ sealed class Cover : Control
         return b;
     }
 
-    public void Say(string what) { text = what; wrong = false; again.Visible = details.Visible = close.Visible = false; if (SystemInformation.UIEffectsEnabled) beat.Start(); Show(); Invalidate(); }
+    public void Say(string what) { text = what; wrong = false; again.Visible = back.Visible = details.Visible = close.Visible = false; if (SystemInformation.UIEffectsEnabled) beat.Start(); Show(); Invalidate(); }
 
-    public void Fail(string what, bool log = false)
+    public void Fail(string what, bool log = false, bool older = false)
     {
         text = what; wrong = true; beat.Stop();
-        again.Visible = close.Visible = true; details.Visible = log && File.Exists(Desk.Log);
+        again.Visible = close.Visible = true; details.Visible = log && File.Exists(Desk.Log); back.Visible = older;
         Show(); BringToFront(); PerformLayout(); Invalidate(); again.Focus();
     }
 
@@ -467,7 +682,7 @@ sealed class Cover : Control
     {
         base.OnLayout(e);
         if (close == null) return; // still being built
-        List<Button> row = new List<Button>(); row.Add(again); if (details.Visible) row.Add(details); row.Add(close);
+        List<Button> row = new List<Button>(); row.Add(again); if (back.Visible) row.Add(back); if (details.Visible) row.Add(details); row.Add(close);
         int w = U(132), gap = U(10), x = (Width - row.Count * w - (row.Count - 1) * gap) / 2;
         foreach (Button b in row) { b.Font = new Font("Segoe UI Semibold", 10.5f); b.SetBounds(x, Height / 2 + U(118), w, U(42)); x += w + gap; }
     }
@@ -493,6 +708,7 @@ sealed class Cover : Control
 
 static class Native
 {
+    [DllImport("iphlpapi.dll")] public static extern uint GetExtendedTcpTable(IntPtr table, ref int size, bool order, int family, int kind, int reserved);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern uint RegisterWindowMessage(string name);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr to, uint what, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr to, int what, IntPtr w, IntPtr l);

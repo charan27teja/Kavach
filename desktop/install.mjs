@@ -5,7 +5,7 @@
 // Nothing has to be installed for it: the compiler and the web engine (WebView2) are part of Windows 11.
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -44,9 +44,19 @@ if (process.argv.includes("--build")) { console.log("Built " + join(out, "Pehara
 
 const home = join(process.env.LOCALAPPDATA, "Pehara"), exe = join(home, "Pehara.exe");
 mkdirSync(home, { recursive: true });
-try { for (const name of ["Pehara.exe", "Pehara.exe.config", ...parts.map((p) => p.split("/").at(-1))]) copyFileSync(join(out, name), join(home, name)); }
-catch (e) { stop(["EBUSY", "EPERM", "EACCES"].includes(e.code) ? "Close Pehara first, then run this again." : e.message); }
+for (const name of readdirSync(home)) if (name.endsWith(".old")) try { rmSync(join(home, name)); } catch { /* still open */ }
+for (const name of ["Pehara.exe", "Pehara.exe.config", ...parts.map((p) => p.split("/").at(-1))]) {
+  // Windows lets nobody overwrite a program that is open, but it can be moved aside. The new one runs from the next start on.
+  if (existsSync(join(home, name))) renameSync(join(home, name), join(home, name + "." + Date.now() + ".old"));
+  copyFileSync(join(out, name), join(home, name));
+}
+for (const name of readdirSync(home)) if (name.endsWith(".old")) try { rmSync(join(home, name)); } catch { /* still open */ }
 writeFileSync(join(home, "folder.txt"), folder);
+// The version that this was built from. When the project gets a newer desktop/, the program builds itself again.
+let made = "";
+try { made = execFileSync("git", ["-C", root, "rev-parse", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { /* without git */ }
+writeFileSync(join(home, "built.txt"), made);
+if (process.argv.includes("--no-icon")) { console.log("Pehara.exe is up to date"); process.exit(); }
 const link = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
   "[Console]::OutputEncoding=[Text.Encoding]::UTF8; $p=Join-Path ([Environment]::GetFolderPath('Desktop')) 'Pehara.lnk'; $s=(New-Object -ComObject WScript.Shell).CreateShortcut($p); $s.TargetPath=$env:PEHARA_EXE; $s.WorkingDirectory=Split-Path $env:PEHARA_EXE; $s.Description='Pehara control room'; $s.Save(); $p"],
   { env: { ...process.env, PEHARA_EXE: exe }, encoding: "utf8" }).trim();
