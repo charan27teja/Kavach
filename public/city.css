@@ -232,3 +232,8 @@
   border-top: 0;
   border-bottom: 11px solid #c3312b;
 }
+/* The list scrolls. Its rows keep their height instead of being squeezed into each other. */
+.urban-places {grid-auto-rows:max-content}
+.urban-places>* {flex:none}
+.urban-places button {height:auto;min-height:34px;padding-block:7px;line-height:1.3;overflow:visible;white-space:normal}
+.urban-places small {padding-block:8px 3px;line-height:1.3}
