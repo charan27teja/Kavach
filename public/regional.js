@@ -165,7 +165,7 @@ function layers() {
   if(integrated) {
     const quick=kind==="cyclone"||kind==="landslide";
     const route=quick?"/quick?":"/resident?";
-    const params=new URLSearchParams({city:data.desk,...(quick?{hazard:kind}:{kavach:codes[kind]})});
+    const params=new URLSearchParams({city:data.desk,...(quick?{hazard:kind}:{pehara:codes[kind]})});
     $("residentLink").href=(data.residentOrigin || "http://127.0.0.1:"+data.reportPort)+route+params;
   }
   const release=$("release").checked?850:0;
@@ -251,7 +251,7 @@ function draw() {
     }
     const fill=btn("Load practice reports",()=>run(async()=>{
       if(!integrated&&!["flood","earthquake"].includes(kind)) return;
-      await request("practice/fill",{city:data.desk,kavach:codes[kind]});
+      await request("practice/fill",{city:data.desk,pehara:codes[kind]});
       data=await request("coordination/view");draw();
     }));
     const alert=btn(integrated?(data.watching?"Stop following drill":"Follow city drill"):"Replay warning",()=>run(async()=>{

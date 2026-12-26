@@ -9,9 +9,9 @@
   "scripts": {
     "command": "node src/command.ts",
     "team": "node integration/team.ts",
-    "kavach": "node --env-file-if-exists=.env src/kavach.ts",
+    "pehara": "node --env-file-if-exists=.env src/pehara.ts",
     "connect": "node scripts/connect.mjs",
-    "phone": "node --env-file-if-exists=.env src/kavach.ts --phone",
+    "phone": "node --env-file-if-exists=.env src/pehara.ts --phone",
     "phone:voice": "node --env-file-if-exists=.env scripts/phone-voice.ts",
     "exercise": "node src/exercise.ts",
     "monitor": "node src/exercise.ts --monitor",

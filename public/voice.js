@@ -71,7 +71,7 @@ class Call {
     if (m.setupComplete) {
       this.ready = true;
       this.on.ready();
-      this.send({ realtimeInput: { text: "(The caller just connected. In one short sentence, introduce the automated Kavach disaster line and ask what happened. Follow the session language and practice rules.)" } });
+      this.send({ realtimeInput: { text: "(The caller just connected. In one short sentence, introduce the automated Pehara disaster line and ask what happened. Follow the session language and practice rules.)" } });
     }
     const c = m.serverContent;
     if (c?.interrupted) this.hush();

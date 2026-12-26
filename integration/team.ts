@@ -11,7 +11,7 @@ import { startMobile } from "../src/mobile-access.ts";
 import { practiceReaders } from "../src/ai/practice-readers.ts";
 import type { PracticeReaders } from "../src/report-queue.ts";
 import { directory, DeskError } from "../src/shared/desk-store.ts";
-import { kavach } from "../src/kavach.ts";
+import { pehara } from "../src/pehara.ts";
 import { contracts } from "../src/shared/intelligence.ts";
 import { replay } from "../src/forecast.ts";
 import { drill } from "../src/watch.ts";
@@ -42,7 +42,7 @@ export function team(settings:Settings) {
   }))));
   const bridge:ExerciseBridge={
     offline:settings.offline,
-    command:options=>kavach({...options,environment,storms,ground,practiceReaders:settings.readers,practiceClock:now,alertPolicy:settings.alertPolicy}),
+    command:options=>pehara({...options,environment,storms,ground,practiceReaders:settings.readers,practiceClock:now,alertPolicy:settings.alertPolicy}),
     frames,
     attach(store,app,resident,api,command) {
       const duty:ReturnType<typeof dutyCoordination>=command.locals.coordination;
@@ -162,10 +162,10 @@ export function startTeam(){
   const data=process.env.TEAM_DATA??"var/team";
   const offline=process.env.TEAM_OFFLINE!=="0";
   const desk=team({file:join(data,"exercise.sqlite"),key:join(data,"exercise.key"),reportPort,offline,
-    readers:practiceReaders(offline ? { KAVACH_LOCAL_CHAT_URL:process.env.KAVACH_LOCAL_CHAT_URL,
-      KAVACH_LOCAL_MODEL:process.env.KAVACH_LOCAL_MODEL } : process.env)});
+    readers:practiceReaders(offline ? { PEHARA_LOCAL_CHAT_URL:process.env.PEHARA_LOCAL_CHAT_URL,
+      PEHARA_LOCAL_MODEL:process.env.PEHARA_LOCAL_MODEL } : process.env)});
   const phone=startMobile(desk.command,commandPort,{...process.env,
-    KAVACH_PHONE_ORIGIN:process.env.KAVACH_PHONE_ORIGIN||"http://127.0.0.1:"+reportPort});
+    PEHARA_PHONE_ORIGIN:process.env.PEHARA_PHONE_ORIGIN||"http://127.0.0.1:"+reportPort});
   const servers=[desk.app.listen(commandPort,"127.0.0.1"),phone];
   let stopping=false;
   function stop() {

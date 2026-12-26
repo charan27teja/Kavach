@@ -1,4 +1,4 @@
 pluginManagement {
     repositories { google(); mavenCentral(); gradlePluginPortal() }
 }
-rootProject.name = "KavachPractice"
+rootProject.name = "PeharaPractice"

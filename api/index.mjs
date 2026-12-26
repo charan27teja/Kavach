@@ -711,8 +711,8 @@ shillong|Shillong|Meghalaya|25.575|91.885|bhu|The 1897 earthquake killed about 1
 bhuj|Bhuj|Gujarat|23.2495|69.668|bhu|The 2001 earthquake killed at least 13,800 people.`;
 var also = { delhi: "Dilli", mumbai: "Bombay", bengaluru: "Bangalore", chennai: "Madras", kolkata: "Calcutta", pune: "Poona", kochi: "Cochin Ernakulam", kozhikode: "Calicut", thrissur: "Trichur", vadodara: "Baroda", visakhapatnam: "Vizag Waltair", thiruvananthapuram: "Trivandrum", kannur: "Cannanore", kollam: "Quilon", vijayawada: "Bezawada", varanasi: "Banaras Benares Kashi", prayagraj: "Allahabad", sambhajinagar: "Aurangabad", tiruchirappalli: "Trichy", guwahati: "Gauhati", ghaziabad: "NCR", faridabad: "NCR", coimbatore: "Kovai", shillong: "Meghalaya", hyderabad: "Secunderabad", nashik: "Nasik", kanpur: "Cawnpore", jamshedpur: "Tatanagar" };
 var cities = table.trim().split("\n").map((line) => {
-  const [id2, name2, state, lat2, lng2, kavach, why] = line.split("|");
-  return { id: id2, name: name2, also: also[id2] ?? "", state, kavach, why: why || fires, own: !!why, center: { lat: +lat2, lng: +lng2 } };
+  const [id2, name2, state, lat2, lng2, pehara, why] = line.split("|");
+  return { id: id2, name: name2, also: also[id2] ?? "", state, pehara, why: why || fires, own: !!why, center: { lat: +lat2, lng: +lng2 } };
 });
 var byId = new Map(cities.map((c) => [c.id, c]));
 var cityOf = (id2) => byId.get(id2);
@@ -817,7 +817,7 @@ function commandDatabase(path) {
     const id2 = db.prepare("PRAGMA application_id").get().application_id;
     const version = db.prepare("PRAGMA user_version").get().user_version;
     if (id2 !== application && (id2 !== 0 || version !== 0 || db.prepare("SELECT 1 FROM sqlite_schema").get()))
-      throw Error("Use a dedicated Kavach exercise database.");
+      throw Error("Use a dedicated Pehara exercise database.");
     if (version !== 0 && version !== 1) throw Error("Unsupported exercise schema.");
     if (version === 0) db.exec(`
       CREATE TABLE incidents(
@@ -2566,7 +2566,7 @@ function written(text2) {
 // src/replies.ts
 var lines = {
   hello: {
-    en: "Kavach disaster desk. Tell us what happened, where and how many need help. Send text, voice, a photo or a location.",
+    en: "Pehara disaster desk. Tell us what happened, where and how many need help. Send text, voice, a photo or a location.",
     hi: "\u0915\u0935\u091A \u0938\u0939\u093E\u092F\u0924\u093E \u0915\u0947\u0902\u0926\u094D\u0930\u0964 \u0915\u094D\u092F\u093E \u0939\u0941\u0906, \u0915\u0939\u093E\u0901 \u0914\u0930 \u0915\u093F\u0924\u0928\u0947 \u0932\u094B\u0917\u094B\u0902 \u0915\u094B \u092E\u0926\u0926 \u091A\u093E\u0939\u093F\u090F? \u0906\u092A \u0938\u0902\u0926\u0947\u0936, \u0906\u0935\u093E\u091C\u093C, \u0924\u0938\u094D\u0935\u0940\u0930 \u092F\u093E \u0932\u094B\u0915\u0947\u0936\u0928 \u092D\u0947\u091C \u0938\u0915\u0924\u0947 \u0939\u0948\u0902\u0964",
     te: "\u0C15\u0C35\u0C1A\u0C4D \u0C38\u0C39\u0C3E\u0C2F \u0C15\u0C47\u0C02\u0C26\u0C4D\u0C30\u0C02. \u0C0F\u0C02 \u0C1C\u0C30\u0C3F\u0C17\u0C3F\u0C02\u0C26\u0C3F, \u0C0E\u0C15\u0C4D\u0C15\u0C21, \u0C0E\u0C02\u0C24 \u0C2E\u0C02\u0C26\u0C3F\u0C15\u0C3F \u0C38\u0C39\u0C3E\u0C2F\u0C02 \u0C15\u0C3E\u0C35\u0C3E\u0C32\u0C3F? \u0C38\u0C02\u0C26\u0C47\u0C36\u0C02, \u0C35\u0C3E\u0C2F\u0C3F\u0C38\u0C4D, \u0C2B\u0C4B\u0C1F\u0C4B \u0C32\u0C47\u0C26\u0C3E \u0C32\u0C4A\u0C15\u0C47\u0C37\u0C28\u0C4D \u0C2A\u0C02\u0C2A\u0C35\u0C1A\u0C4D\u0C1A\u0C41."
   },
@@ -3050,7 +3050,7 @@ var followUps = {
   other: "What happened and what help is needed?"
 };
 function instructions(language, near, demo2, places) {
-  return `You are Kavach, an automated disaster reporting line in India. Start in ${LANGUAGE[language]}. Switch to the caller's language. Use one short question per turn, at most 20 words. Never impersonate a human.
+  return `You are Pehara, an automated disaster reporting line in India. Start in ${LANGUAGE[language]}. Switch to the caller's language. Use one short question per turn, at most 20 words. Never impersonate a human.
 ${demo2 ? "This is a simulation. Say it is practice at the start and after sending. No real response is activated." : ""}
 Introduce yourself and ask what happened. Listen before choosing a hazard. Save the primary observed hazard and describe any secondary hazards in what. Use other for uncertainty. Do not infer a disaster from the city, the weather or the caller's language. Preserve the difference between an observation and an unconfirmed warning.
 Ask only relevant follow-ups, one at a time, only if safe to answer from what the caller already knows. Never ask them to approach or investigate. Never ask about water depth outside a flood.
@@ -3283,7 +3283,7 @@ function operations(options) {
     ["admin", "Rescue desk"],
     ["super", "Cities"]
   ]) {
-    const html = shell.replace('data-role="resident"', 'data-role="' + role + '"' + (showcase ? ' data-showcase="true"' : "")).replace("<title>Kavach \xB7 Disaster response</title>", "<title>" + title + " \xB7 Kavach</title>").replace('class="brand"', 'class="brand" aria-label="Kavach \xB7 ' + title + '"').replace(
+    const html = shell.replace('data-role="resident"', 'data-role="' + role + '"' + (showcase ? ' data-showcase="true"' : "")).replace("<title>Pehara \xB7 Disaster response</title>", "<title>" + title + " \xB7 Pehara</title>").replace('class="brand"', 'class="brand" aria-label="Pehara \xB7 ' + title + '"').replace(
       'href="/" class="brand"',
       'href="' + (role === "resident" ? "/" : "/" + role) + '" class="brand"'
     ).replace('id="workspace"></span>', 'id="workspace">' + (role === "resident" ? "" : title) + "</span>");
@@ -3695,7 +3695,7 @@ function operations(options) {
     const b = report.parse(req.body);
     check(isFlood(b) || b.depth === void 0, "Depth is only valid for a flood.", 400);
     const owner2 = res.locals.owner, now = Date.now(), ref = id(), city = b.point ? cityAt(b.point) : state.cities.find((c) => c.id === b.city) ?? (state.cities.length === 1 ? state.cities[0] : void 0);
-    check(city, b.point ? "Kavach has no rescue desk near this place yet. In India, call 112." : "Choose a city or set a pin. In India, call 112 for immediate help.", 422);
+    check(city, b.point ? "Pehara has no rescue desk near this place yet. In India, call 112." : "Choose a city or set a pin. In India, call 112 for immediate help.", 422);
     check(
       !state.cases.some(
         (c) => c.owner === owner2 && (c.hazard ?? "flood") === (b.hazard ?? "flood") && !c.closed && now - c.created < 3e4 && c.people === b.people && (b.point && c.point ? haversineKm(b.point, c.point) < 0.05 : !b.point && !c.point)

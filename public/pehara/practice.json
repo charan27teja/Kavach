@@ -357,7 +357,7 @@
     }
    ],
    "quakes": [],
-   "kavach": "jal"
+   "pehara": "jal"
   },
   "delhi": {
    "reports": [
@@ -693,7 +693,7 @@
     }
    ],
    "quakes": [],
-   "kavach": "agni"
+   "pehara": "agni"
   },
   "bhuj": {
    "reports": [
@@ -1004,7 +1004,7 @@
      }
     }
    ],
-   "kavach": "bhu"
+   "pehara": "bhu"
   }
  }
 }

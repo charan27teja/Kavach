@@ -5,7 +5,7 @@ import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { kavach } from "../src/kavach.ts";
+import { pehara } from "../src/pehara.ts";
 import { drill } from "../src/watch.ts";
 
 const root = "command/coordination";
@@ -13,10 +13,10 @@ const point = { lat: 17.385, lng: 78.4867 };
 const request = () => ({ id: randomUUID(), kind: "team", quantity: 4, reason: "Blocked crossing",
   urgency: "critical", neededBy: new Date(Date.now() + 3600000).toISOString() });
 async function setup(t: TestContext) {
-  const dir = mkdtempSync(join(tmpdir(), "kavach-coordination-"));
+  const dir = mkdtempSync(join(tmpdir(), "pehara-coordination-"));
   let base = "", token = "", close: () => void;
   async function start() {
-    const app = kavach({ file: join(dir,"test.sqlite"), key: join(dir,"test.key") });
+    const app = pehara({ file: join(dir,"test.sqlite"), key: join(dir,"test.key") });
     const server = app.listen(0,"127.0.0.1");
     close = () => { server.closeAllConnections(); server.close(); app.locals.close(); };
     await once(server,"listening");

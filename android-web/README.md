@@ -1,4 +1,4 @@
-# Kavach Android practice client
+# Pehara Android practice client
 
 This is source for a platform WebView app. It has two launcher entries, one for residents and one for crews. The native activities use separate processes and WebView storage. They reuse the phone listener's existing report, outbox, pairing and task flows. There is no officer login, dispatch endpoint or provider integration in this app.
 

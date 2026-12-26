@@ -1,4 +1,4 @@
-# Kavach practice contracts
+# Pehara practice contracts
 
 Use [the four schemas](../src/shared/intelligence.ts) with [synthetic JSON](../data/intelligence-examples.json). Run `node --test tests/intelligence.test.ts` from the repo root. Each lower-case key maps to the validator of the same name. Apply each conflict patch to the matching example and expect validation to fail.
 

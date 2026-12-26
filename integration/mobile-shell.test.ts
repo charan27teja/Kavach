@@ -13,7 +13,7 @@ test("S01/S05 · offline voice and quick submissions survive reopening, lost res
   const statuses:number[]=[];
   function reopen() {
     return runInNewContext(source,{
-      localStorage:{kavachReporter:sid},exerciseClient(){},AbortSignal,navigator,
+      localStorage:{peharaReporter:sid},exerciseClient(){},AbortSignal,navigator,
       indexedDB:{open(){
         const handle={onsuccess(){},result:{close(){},transaction(){
           const tx={oncomplete(){},objectStore:()=>({

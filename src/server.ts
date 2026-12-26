@@ -38,7 +38,7 @@ export function createApp(store: SessionStore): express.Express {
     res.json(e.state());
   });
   api.get("/audit/export", (_req, res) =>
-    res.attachment("jalkavach-audit.json").json(res.locals.engine.exportAudit()),
+    res.attachment("jalpehara-audit.json").json(res.locals.engine.exportAudit()),
   );
   for (const action of ["start", "pause", "resume", "reset"] as const) {
     api.post("/scenario/" + action, (_req, res) => {

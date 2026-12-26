@@ -4,15 +4,15 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { kavach } from "../src/kavach.ts";
+import { pehara } from "../src/pehara.ts";
 import { team } from "../integration/team.ts";
 import assert from "node:assert/strict";
 
-const dir = mkdtempSync(join(tmpdir(), "kavach-load-"));
+const dir = mkdtempSync(join(tmpdir(), "pehara-load-"));
 const file = join(dir, "load.sqlite");
 const options = { file, key: join(dir, "test.key") };
 const combined = process.argv.includes("--team") ? team({...options,offline:true}) : undefined;
-const app = combined?.resident ?? kavach(options);
+const app = combined?.resident ?? pehara(options);
 const server = app.listen(0,"127.0.0.1");
 await once(server,"listening");
 const db = new DatabaseSync(file, { readOnly: true });

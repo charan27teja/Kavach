@@ -173,7 +173,7 @@ function layers() {
   if(data.resident) {
     const quick=data.residentOrigin && (kind==="cyclone" || kind==="landslide");
     $("residentLink").href=data.resident+(quick?"/quick?":"/resident?")+new URLSearchParams({city:data.desk,
-      ...(quick?{hazard:kind}:{kavach:kind==="earthquake"||kind==="landslide"?"bhu":"jal"})});
+      ...(quick?{hazard:kind}:{pehara:kind==="earthquake"||kind==="landslide"?"bhu":"jal"})});
   }
   const release=$("release").checked?850:0;
   const signals=data.signals.filter(s=>s.kind!=="forecast" || s.data.forecast.gates_m3s===release);
@@ -253,7 +253,7 @@ function draw() {
       if(expanded.has(item.firstChild.textContent)) item.open=true;
     }
     const fill=btn("Load practice reports",()=>run(async()=>{
-      await request("practice/fill",{city:data.desk,kavach:codes[kind]});
+      await request("practice/fill",{city:data.desk,pehara:codes[kind]});
       data=await request("support/view");draw();
     }));
     const alert=btn(data.watching?"Stop following drill":"Follow city drill",()=>run(async()=>{

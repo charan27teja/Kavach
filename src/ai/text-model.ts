@@ -50,17 +50,17 @@ export function review({ id, revision, report: r }: Saved, found: Facts, model: 
 export type TextModel = Local & { share: boolean };
 /** Null without an address. A model outside this computer needs HTTPS, its key and a clear yes to sharing practice text. */
 export function textModel(env: NodeJS.ProcessEnv, get: typeof fetch = fetch): TextModel | null {
-  const address = env.KAVACH_MODEL_URL?.trim();
+  const address = env.PEHARA_MODEL_URL?.trim();
   if (!address) return null;
-  const url = new URL(address), device = ["127.0.0.1", "localhost"].includes(url.hostname), key = env.KAVACH_MODEL_KEY?.trim();
+  const url = new URL(address), device = ["127.0.0.1", "localhost"].includes(url.hostname), key = env.PEHARA_MODEL_KEY?.trim();
   if (url.username || url.password || url.search || url.hash || !(url.protocol === "https:" || (device && url.protocol === "http:")))
-    throw Error("KAVACH_MODEL_URL needs a plain HTTPS address, or http://127.0.0.1 for a model on this computer.");
-  if (!device && !key) throw Error("Add KAVACH_MODEL_KEY for the model at " + url.hostname + ".");
-  const base = url.origin + url.pathname.replace(/\/(v1\/?)?$/, ""), model = z.string().trim().min(1).max(100).parse(env.KAVACH_MODEL?.trim() || "Gemma 4 26B");
+    throw Error("PEHARA_MODEL_URL needs a plain HTTPS address, or http://127.0.0.1 for a model on this computer.");
+  if (!device && !key) throw Error("Add PEHARA_MODEL_KEY for the model at " + url.hostname + ".");
+  const base = url.origin + url.pathname.replace(/\/(v1\/?)?$/, ""), model = z.string().trim().min(1).max(100).parse(env.PEHARA_MODEL?.trim() || "Gemma 4 26B");
   const headers = { "content-type": "application/json", ...(key ? { authorization: "Bearer " + key } : {}) };
   let asked = 0, last: Promise<boolean> = Promise.resolve(false);
   return {
-    location: device ? "device" : "hosted", model, share: env.KAVACH_MODEL_SHARE?.trim().toLowerCase() === "yes",
+    location: device ? "device" : "hosted", model, share: env.PEHARA_MODEL_SHARE?.trim().toLowerCase() === "yes",
     /** Whether the model answers. Asked at most every ten seconds. */
     ready() {
       if (Date.now() - asked > 10_000) {

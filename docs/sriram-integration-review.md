@@ -2,7 +2,7 @@
 
 ## Latest local verification on sriram
 
-The tested worktree is uncommitted over `ac85be1` with Teja `e47eb81` and Zaraar `01b63d6` integrated. The earlier results below are historical. This pass used temporary practice databases and a separate [officer preview](http://127.0.0.1:3242/support) with [resident access](http://127.0.0.1:3243/resident?city=hyderabad&kavach=jal). The previous server on 3238/3239 retains its own data and earlier backend. No field mismatch was observed in the tested Suggestion and HelpRequest examples. The local handoff for #20 has not been posted.
+The tested worktree is uncommitted over `ac85be1` with Teja `e47eb81` and Zaraar `01b63d6` integrated. The earlier results below are historical. This pass used temporary practice databases and a separate [officer preview](http://127.0.0.1:3242/support) with [resident access](http://127.0.0.1:3243/resident?city=hyderabad&pehara=jal). The previous server on 3238/3239 retains its own data and earlier backend. No field mismatch was observed in the tested Suggestion and HelpRequest examples. The local handoff for #20 has not been posted.
 
 | Assignment | Verified locally | Outstanding |
 | --- | --- | --- |
@@ -70,7 +70,7 @@ The running test preview uses a fresh, independent directory and browser origins
 
 ## S02 follow-up on the same working tree
 
-The [resident page](http://127.0.0.1:3235/resident?city=hyderabad&kavach=jal) and [control room](http://127.0.0.1:3234/admin?city=hyderabad&hazard=jal) use a new isolated practice database. The earlier P0 preview remains separate. In Simulation, review a report and open **Who goes?** in the existing crew chooser for the score, assessment and rejection action. Selecting another crew requires a new pin and access confirmation. Only the final Send action requests the assignment. The [duty desk](http://127.0.0.1:3234/coordination.html) retains its existing approval controls. The [city view](http://127.0.0.1:3234/coordination?city=hyderabad) shows the same order, reasons and alternatives in the existing report details. State and national desks retain their limited scope.
+The [resident page](http://127.0.0.1:3235/resident?city=hyderabad&pehara=jal) and [control room](http://127.0.0.1:3234/admin?city=hyderabad&hazard=jal) use a new isolated practice database. The earlier P0 preview remains separate. In Simulation, review a report and open **Who goes?** in the existing crew chooser for the score, assessment and rejection action. Selecting another crew requires a new pin and access confirmation. Only the final Send action requests the assignment. The [duty desk](http://127.0.0.1:3234/coordination.html) retains its existing approval controls. The [city view](http://127.0.0.1:3234/coordination?city=hyderabad) shows the same order, reasons and alternatives in the existing report details. State and national desks retain their limited scope.
 
 Ranked reports use priority, outstanding people, confirmed mobility needs, confirmed deterioration, then oldest receipt. Unknown counts require review. The smallest eligible crew is suggested, with name and ID breaking ties. Boats serve flood incidents and ground teams serve earthquake, cyclone and landslide incidents. No assignment follows from a suggestion. An officer has to confirm route access and the pin. No available crew produces advice to review support options without automatically requesting any units.
 
@@ -106,7 +106,7 @@ foreach ($round in 1..3) {
 }
 ```
 
-For manual testing use the [rehearsal guide](../integration/README.md). Use only fictional details. For the isolated running preview open [the control room](http://127.0.0.1:3232/admin), [city and state](http://127.0.0.1:3232/coordination), [duty desk](http://127.0.0.1:3232/coordination.html) and [resident](http://127.0.0.1:3233/resident?city=hyderabad&kavach=jal). Ports 3232 and 3233 here are overrides for the review.
+For manual testing use the [rehearsal guide](../integration/README.md). Use only fictional details. For the isolated running preview open [the control room](http://127.0.0.1:3232/admin), [city and state](http://127.0.0.1:3232/coordination), [duty desk](http://127.0.0.1:3232/coordination.html) and [resident](http://127.0.0.1:3233/resident?city=hyderabad&pehara=jal). Ports 3232 and 3233 here are overrides for the review.
 
 1. Compare Live with Simulation. Check that only Simulation offers the Desks menu. Match the same city and hazard when comparing counts. The regional view aggregates hazards.
 2. Submit a fictional urgent resident report offline after the resident bundle is ready. Reopen the same origin, reconnect, then check the receipt and original. For a quick text report, use My reports on the same origin to inspect any unconfirmed submission.

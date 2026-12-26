@@ -3,7 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { kavach } from "./kavach.ts";
+import { pehara } from "./pehara.ts";
 import { exerciseApi } from "./exercise-api.ts";
 import { point, region, reportInput } from "./shared/contracts.ts";
 import { action, DeskError, DeskStore, directory, validDesk } from "./shared/desk-store.ts";
@@ -42,7 +42,7 @@ export function loadWatch(store:DeskStore,city:string,tracks:unknown) {
   store.incidents.transact(()=>{
     for(const row of rows) {
       if(row.alert && row.alert.region!==city) throw new DeskError(400,"Wrong exercise region.");
-      const fields={id:row.key,region:city,at:new Date(row.at).toISOString(),revision:row.at,source:"Kavach drill · "+row.name};
+      const fields={id:row.key,region:city,at:new Date(row.at).toISOString(),revision:row.at,source:"Pehara drill · "+row.name};
       store.record({...fields,kind:"reading",data:{unit:row.unit,value:row.value}});
       store.record({...fields,kind:"warning",data:{active:!!row.alert,level:row.level,alert:row.alert?.id??null}});
     }
@@ -62,13 +62,13 @@ function headers(req:express.Request,res:express.Response,next:express.NextFunct
 }
 export type ExerciseBridge={
   offline?: boolean;
-  command:typeof kavach;
+  command:typeof pehara;
   frames:unknown;
   attach:(store:DeskStore,app:express.Express,resident:express.Express,api:express.Router,command:express.Express)=>(
     desk:string)=>ReturnType<DeskStore["view"]>;
 };
 export function coordination(options:{file:string;key:string},bridge?:ExerciseBridge) {
-  const command=(bridge?.command??kavach)({...options,regional:true});
+  const command=(bridge?.command??pehara)({...options,regional:true});
   // The duty desk owns this connection and the transaction boundary for every reservation.
   const duty:ReturnType<typeof dutyCoordination>=command.locals.coordination;
   const store=duty.reserves.desks;

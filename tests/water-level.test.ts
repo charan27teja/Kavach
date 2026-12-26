@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 const page = globalThis as any;
 page.matchMedia = () => ({ matches: false });
-page.location = { href: "http://kavach.test/admin", origin: "http://kavach.test" };
+page.location = { href: "http://pehara.test/admin", origin: "http://pehara.test" };
 const archive = await readFile("public/geo/rise.pmtiles");
 page.fetch = async (_: unknown, { headers }: { headers: Headers }) => {
   const [from, to] = (new Headers(headers).get("range") ?? "").replace("bytes=", "").split("-").map(Number);

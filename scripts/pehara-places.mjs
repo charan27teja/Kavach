@@ -1,10 +1,10 @@
-// Builds public/kavach/places.json: real neighbourhoods, fire stations, parks, halls and hospitals of every city in
+// Builds public/pehara/places.json: real neighbourhoods, fire stations, parks, halls and hospitals of every city in
 // public/command-cities.js. The practice scenes stand on them. Source: OpenStreetMap (ODbL) through the Overpass API.
-//   node scripts/kavach-places.mjs         uses what is in tmp/kavach-places and asks only for what is missing
+//   node scripts/pehara-places.mjs         uses what is in tmp/pehara-places and asks only for what is missing
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { cities } from "../public/command-cities.js";
 
-const host = "https://maps.mail.ru/osm/tools/overpass/api/interpreter", dir = new URL("../tmp/kavach-places/", import.meta.url), enough = 12;
+const host = "https://maps.mail.ru/osm/tools/overpass/api/interpreter", dir = new URL("../tmp/pehara-places/", import.meta.url), enough = 12;
 mkdirSync(dir, { recursive: true });
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 async function ask(query) {
@@ -93,5 +93,5 @@ for (const city of cities) {
   out[city.id] = Object.fromEntries(Object.entries(all).map(([kind, list]) => [kind, list.filter(([name]) => !drowned[city.id]?.includes(kind + ":" + name))]));
 }
 const text = "{\n" + Object.entries(out).map(([id, c]) => JSON.stringify(id) + ":" + JSON.stringify(c)).join(",\n") + "\n}\n";
-writeFileSync(new URL("../public/kavach/places.json", import.meta.url), text);
+writeFileSync(new URL("../public/pehara/places.json", import.meta.url), text);
 console.log(Object.keys(out).length, "cities,", Math.round(text.length / 1024), "KB");

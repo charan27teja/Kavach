@@ -277,8 +277,8 @@ export function operations(options: { file: string; exercise?: boolean; commandF
   ]) {
     const html = shell
       .replace('data-role="resident"', 'data-role="' + role + '"' + (showcase ? ' data-showcase="true"' : ""))
-      .replace("<title>Kavach · Disaster response</title>", "<title>" + title + " · Kavach</title>")
-      .replace('class="brand"', 'class="brand" aria-label="Kavach · ' + title + '"')
+      .replace("<title>Pehara · Disaster response</title>", "<title>" + title + " · Pehara</title>")
+      .replace('class="brand"', 'class="brand" aria-label="Pehara · ' + title + '"')
       .replace(
         'href="/" class="brand"',
         'href="' + (role === "resident" ? "/" : "/" + role) + '" class="brand"',
@@ -768,7 +768,7 @@ export function operations(options: { file: string; exercise?: boolean; commandF
       now = Date.now(),
       ref = id(),
       city = b.point ? cityAt(b.point) : state.cities.find((c) => c.id === b.city) ?? (state.cities.length === 1 ? state.cities[0] : undefined);
-    check(city, b.point ? "Kavach has no rescue desk near this place yet. In India, call 112." : "Choose a city or set a pin. In India, call 112 for immediate help.", 422);
+    check(city, b.point ? "Pehara has no rescue desk near this place yet. In India, call 112." : "Choose a city or set a pin. In India, call 112 for immediate help.", 422);
     check(
       !state.cases.some(
         (c) =>

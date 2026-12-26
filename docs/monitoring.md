@@ -1,6 +1,6 @@
-# Kavach monitoring
+# Pehara monitoring
 
-Run `node src/kavach.ts` and open [the local command room](http://127.0.0.1:3215/admin). It uses a local exercise database. Keep this server private. Use fictional reports only.
+Run `node src/pehara.ts` and open [the local command room](http://127.0.0.1:3215/admin). It uses a local exercise database. Keep this server private. Use fictional reports only.
 
 ## Live monitoring
 
@@ -49,7 +49,7 @@ The separate automatic drill API at `/api/command/watch/:region` remains availab
 
 ## Provenance and limits
 
-- [Open-Meteo](https://open-meteo.com/) weather and flood model and [EMSC](https://www.seismicportal.eu/fdsn-wsevent.html) earthquake context use the 59 fixed city centres in `public/command-cities.js` on the Kavach command server. The separate exercise monitor retains its three reference locations. River discharge is modelled daily mean flow, not measured gauge height. The map labels provider grid coordinates, not flood extents. Weather data is a model estimate or forecast. Earthquake entries are not a ground motion waveform.
+- [Open-Meteo](https://open-meteo.com/) weather and flood model and [EMSC](https://www.seismicportal.eu/fdsn-wsevent.html) earthquake context use the 59 fixed city centres in `public/command-cities.js` on the Pehara command server. The separate exercise monitor retains its three reference locations. River discharge is modelled daily mean flow, not measured gauge height. The map labels provider grid coordinates, not flood extents. Weather data is a model estimate or forecast. Earthquake entries are not a ground motion waveform.
 - The moving line on the earthquake card is a real ground sensor, station PALK in Kandy, Sri Lanka, about 1,150 km from Hyderabad. No public live sensor was found nearer. The server follows it over [EarthScope SeedLink](https://docs.earthscope.org/service/seedlink) on the ordinary web port, with one connection for all windows, and closes it five minutes after the last window stops asking. The desk plays the signal about half a minute behind, so it never runs out between packets. Gaps stay empty. Without a signal the card shows the earthquake count instead. The line shows movement in Sri Lanka, so it is never compared with a limit here. Credit: Global Seismograph Network, [10.7914/SN/II](https://doi.org/10.7914/SN/II). The older `dataselect` web service must not be polled for live data.
 - **Next 24 hours** shows the highest point the public forecast expects, when it comes and how far it is from its limit. Rain is added up over the 24 hours and drawn against IMD's heavy rain class, 64.5 mm. Wind is drawn against 62 km/h, where a cyclonic storm begins. Temperature and the river have no limit here. It comes first on the dashboard while no report is open, and it always shows real data, also during a test. A missing part is named as missing. It is a forecast, not a warning, and earthquakes are never predicted.
 - The words beside each reading use fixed limits and are not warnings. Rain follows the India Meteorological Department's 24-hour classes, with heavy rain from 64.5 mm. Wind of 62 and 89 km/h marks the department's cyclonic storm and severe cyclonic storm. Earthquake words follow the [Michigan Tech magnitude table](https://www.mtu.edu/geo/community/seismology/learn/earthquake-measure/magnitude/) and describe the place above the earthquake. River words describe the amount and compare the next two days with the last seven. A missing reading gets no words.
@@ -64,6 +64,6 @@ The separate automatic drill API at `/api/command/watch/:region` remains availab
 
 Run `npm run exercise` and open [the reporting exercise](http://127.0.0.1:3100/exercise). The officer can review a saved report using `POST /api/v1/incidents/:id/reading` with the current revision. This adds no commands and makes no changes to the underlying incident.
 
-For optional Gemini review of fictional text, pass a local, untracked configuration file with `npm run exercise -- <path>`. Set `GEMINI_API_KEY` and `KAVACH_TEXT_REVIEW=true` there. The browser asks before sharing the selected report text. Cancel uses local review. The reader accepts audio or images as an internal interface for S01, but this route only submits text. Never send personal material. The persistent command desk stays isolated from model calls.
+For optional Gemini review of fictional text, pass a local, untracked configuration file with `npm run exercise -- <path>`. Set `GEMINI_API_KEY` and `PEHARA_TEXT_REVIEW=true` there. The browser asks before sharing the selected report text. Cancel uses local review. The reader accepts audio or images as an internal interface for S01, but this route only submits text. Never send personal material. The persistent command desk stays isolated from model calls.
 
 Run `npm run check` and `npm test` before sharing changes.

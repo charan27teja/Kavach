@@ -1,4 +1,4 @@
-// The Kavach practice desk. It opens without a passphrase, but only in a browser on this computer,
+// The Pehara practice desk. It opens without a passphrase, but only in a browser on this computer,
 // and only over the separate exercise database. Nothing here can reach a real rescue desk.
 import { cycloneMonitor } from "./cyclones.ts";
 import { environmentMonitor } from "./environment.ts";
@@ -31,21 +31,21 @@ import { supportDesk } from "./support-desk.ts";
 // @ts-expect-error Browser code has no type file.
 import { cities, cityOf } from "../public/command-cities.js";
 // @ts-expect-error Browser code has no type file.
-import { kavachs, shields } from "../public/hazards.js";
+import { peharas, shields } from "../public/hazards.js";
 // @ts-expect-error Browser code has no type file.
 import { scene } from "../public/practice.js";
 
 const crew = z.object({ name: z.string(), kind: z.enum(["boat", "team"]), equipment: z.enum(["boat", "ladder", "ground"]), capacity: z.int(), point: z.object({ lat: z.number(), lng: z.number() }) });
 const practice = z.object({ crews: crew.array(), reports: z.object({ later: z.boolean().optional(), report: reportInput }).array() });
-const file = (name: string) => JSON.parse(readFileSync(new URL("../public/kavach/" + name, import.meta.url), "utf8"));
+const file = (name: string) => JSON.parse(readFileSync(new URL("../public/pehara/" + name, import.meta.url), "utf8"));
 const places = file("places.json"), written = file("practice.json").cities;
 
 const ask = z.strictObject({ crew: z.string().max(100).optional() });
-const test = z.strictObject({ city: region.refine((id) => cityOf(id), "There is no desk for this city."), kavach: z.enum(["cyclone", "landslide", ...shields]) });
+const test = z.strictObject({ city: region.refine((id) => cityOf(id), "There is no desk for this city."), pehara: z.enum(["cyclone", "landslide", ...shields]) });
 const since = z.number().optional(); // when the window started this test
 const fill = test.extend({ since, next: z.boolean().optional(), only: z.literal("crews").optional() });
 
-export function kavach(options: { regional?: boolean; ground?: ReturnType<typeof seismograph>; file: string; key: string; clock?: () => number; practiceClock?: () => number; alertPolicy?: typeof import("./duty-alerts.ts").defaultPolicy; practiceReaders?: PracticeReaders; hear?: Parameters<typeof messages>[1]["hear"]; everywhere?: boolean; environment?: ReturnType<typeof environmentMonitor>; storms?: ReturnType<typeof cycloneMonitor> }) {
+export function pehara(options: { regional?: boolean; ground?: ReturnType<typeof seismograph>; file: string; key: string; clock?: () => number; practiceClock?: () => number; alertPolicy?: typeof import("./duty-alerts.ts").defaultPolicy; practiceReaders?: PracticeReaders; hear?: Parameters<typeof messages>[1]["hear"]; everywhere?: boolean; environment?: ReturnType<typeof environmentMonitor>; storms?: ReturnType<typeof cycloneMonitor> }) {
   mkdirSync(dirname(options.file), { recursive: true });
   if (!existsSync(options.key)) writeFileSync(options.key, randomBytes(32).toString("hex"), { mode: 0o600 });
   const key = readFileSync(options.key, "utf8").trim();
@@ -109,7 +109,7 @@ export function kavach(options: { regional?: boolean; ground?: ReturnType<typeof
       equipment: input.kind === "boat" ? "boat" : "ground", password: secret("crew:" + name) }, await officerToken(req));
     res.json({ exercise: true, name });
   });
-  /** Puts the made-up crews and first reports of one city and Kavach on the desk, or lets its next report come in. */
+  /** Puts the made-up crews and first reports of one city and Pehara on the desk, or lets its next report come in. */
   let line = Promise.resolve();
   // One at a time, so two open windows never put the same crew on the desk twice.
   const inTurn = (run: (req: express.Request, res: express.Response) => Promise<void>): express.RequestHandler => async (req, res) => {
@@ -124,7 +124,7 @@ export function kavach(options: { regional?: boolean; ground?: ReturnType<typeof
   const windows = (city: string, key: string) => { const id = city + ":" + key; if (!running.has(id)) running.set(id, new Map()); return running.get(id)!; };
   // Going live in one window stops a test everywhere. The others hear about it on their next call.
   const stopped = new Map<string, number>();
-  function keep(req: express.Request, { city, kavach: key, since }: { city: string; kavach: string; since?: number }) {
+  function keep(req: express.Request, { city, pehara: key, since }: { city: string; pehara: string; since?: number }) {
     if (since !== undefined && since <= (stopped.get(city + ":" + key) ?? 0)) return false;
     windows(city, key).set(req.get("x-session-id")!, Date.now());
     return true;
@@ -134,7 +134,7 @@ export function kavach(options: { regional?: boolean; ground?: ReturnType<typeof
   app.post("/api/practice/leave", (req, res) => { for (const open of running.values()) open.delete(req.get("x-session-id")!); res.json({ ok: true }); });
   /** Ends a test and takes its made-up reports off the desk, unless another window still runs it. `all` ends it there too. */
   app.post("/api/practice/end", inTurn(async (req, res) => {
-    const { city, kavach: key, all } = test.extend({ all: z.literal(true).optional() }).parse(req.body), open = windows(city, key);
+    const { city, pehara: key, all } = test.extend({ all: z.literal(true).optional() }).parse(req.body), open = windows(city, key);
     open.delete(req.get("x-session-id")!);
     if (all) { open.clear(); stopped.set(city + ":" + key, Date.now()); }
     for (const [id, at] of open) if (Date.now() - at >= LEFT_MS) open.delete(id);
@@ -145,8 +145,8 @@ export function kavach(options: { regional?: boolean; ground?: ReturnType<typeof
   }));
   app.post("/api/practice/fill", inTurn(put));
   async function put(req: express.Request, res: express.Response) {
-    const { city, kavach: key, next, only, since } = fill.parse(req.body);
-    if (next && !keep(req, { city, kavach: key, since })) return void res.json({ stopped: true });
+    const { city, pehara: key, next, only, since } = fill.parse(req.body);
+    if (next && !keep(req, { city, pehara: key, since })) return void res.json({ stopped: true });
     const token = await officerToken(req), { crews, reports } = practice.parse(scene(cityOf(city), key, places, written));
     const state = await call(req, "command", undefined, token);
     const names = new Set(state.units.map((u: any) => u.name)), known = new Set(state.incidents.map((i: any) => i.report.clientReportId));
@@ -186,7 +186,7 @@ export function kavach(options: { regional?: boolean; ground?: ReturnType<typeof
   const finders = new Map<string, ReturnType<typeof placeFinder>>(), finder = (id: string) => finders.get(id) ?? finders.set(id, placeFinder(id)).get(id)!;
   const inbox = app.locals.messages = messages(desk.locals.incidents, {
     ...(options.everywhere ? {} : { served: { ids: ["hyderabad"], km: loadCity().radiusKm } }), // the other cities are future scope
-    cities, home: cityOf(process.env.MESSAGE_CITY?.trim() || "hyderabad")?.id ?? "hyderabad", usual: (id) => kavachs[cityOf(id).kavach].hazard,
+    cities, home: cityOf(process.env.MESSAGE_CITY?.trim() || "hyderabad")?.id ?? "hyderabad", usual: (id) => peharas[cityOf(id).pehara].hazard,
     find: (id, place, area) => finder(id).find(place, area), mention: (id, text) => finder(id).mention(text), beside: (id, point) => finder(id).beside(point),
     sos, readers: options.practiceReaders, hear: options.hear, clock: options.clock, again: desk.locals.reading.retry, lines: () => app.locals.lines?.list() ?? [],
   });
@@ -254,33 +254,33 @@ function answerCalls(desk: number, keyFile: string): LineIn | undefined {
       headers: { "content-type": "application/json", "x-session-id": randomBytes(32).toString("hex") } });
     if (!res.ok) throw Error("The desk answered " + res.status);
   };
-  const line = phoneLine({ secret, city, usual: kavachs[city.kavach].hazard, ai: hedged(createLiveGateway(24), 5000), voices: speech, ...placeFinder(city.id), report });
+  const line = phoneLine({ secret, city, usual: peharas[city.pehara].hazard, ai: hedged(createLiveGateway(24), 5000), voices: speech, ...placeFinder(city.id), report });
   const ready = (url: string) => console.log("Phone: paste this address into the Voicebot applet in Exotel:\n  " + url.replace(/^http/, "ws").replace(/\/$/, "") + "/exotel/" + secret);
   return { ready, down: (why: string) => console.warn("Phone: no public link. " + why), upgrade: (...call: Parameters<LineIn["upgrade"]>) => void line.emit("upgrade", ...call) };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const port = Number(process.env.PORT ?? 3215), key = "var/kavach-exercise.key";
+  const port = Number(process.env.PORT ?? 3215), key = "var/pehara-exercise.key";
   const locations = cities.map(({ id, center }: { id: string; center: { lat: number; lng: number } }) => ({ id, ...center }));
   const environment = environmentMonitor(fetch, Date.now, locations);
   const storms = cycloneMonitor();
   const ground = seismograph();
   let readers: PracticeReaders | undefined;
   try { readers = practiceReaders(process.env); } catch (error) { console.warn("Reports wait for an officer, no model reads them. " + (error as Error).message); }
-  const app = kavach({ environment, storms, ground, practiceReaders: readers, hear: listener(process.env), everywhere: process.env.KAVACH_CITIES?.trim() === "all", file: "var/kavach-exercise.sqlite", key });
+  const app = pehara({ environment, storms, ground, practiceReaders: readers, hear: listener(process.env), everywhere: process.env.PEHARA_CITIES?.trim() === "all", file: "var/pehara-exercise.sqlite", key });
   app.listen(port, "127.0.0.1", (error?: Error) => { // Express also calls this when the port cannot be opened
       if (error) {
-        console.error((error as NodeJS.ErrnoException).code === "EADDRINUSE" ? "Port " + port + " is in use. Close the other copy of Kavach first, or set PORT." : error.message);
+        console.error((error as NodeJS.ErrnoException).code === "EADDRINUSE" ? "Port " + port + " is in use. Close the other copy of Pehara first, or set PORT." : error.message);
         process.exit(1);
       }
       storms.start();
       environment.start();
-      console.log("Kavach control room: http://127.0.0.1:" + port + "/admin");
+      console.log("Pehara control room: http://127.0.0.1:" + port + "/admin");
       console.log("City, state and national desks: http://127.0.0.1:" + port + "/support");
-      if (readers?.local) console.log("Text reports are read by " + readers.local.model + (readers.local.location === "hosted" ? readers.canShare?.("", 0, false, "local") ? ", which is hosted" : ", but KAVACH_MODEL_SHARE is not yes, so nothing is sent" : ", on this computer"));
+      if (readers?.local) console.log("Text reports are read by " + readers.local.model + (readers.local.location === "hosted" ? readers.canShare?.("", 0, false, "local") ? ", which is hosted" : ", but PEHARA_MODEL_SHARE is not yes, so nothing is sent" : ", on this computer"));
       // Residents get their own port. Officer pages do not exist there.
       try { startMobile(app, port, process.env).on("error", (e) => console.warn("The resident entry did not open: " + e.message)); } catch (e) { console.warn("The resident entry did not open: " + (e as Error).message); }
       app.locals.lines = openLines(app.locals.messages, process.env, process.argv.includes("--phone") ? answerCalls(port, key) : undefined);
-      if (process.platform === "win32" && process.env.KAVACH_BLUETOOTH?.trim().toLowerCase() !== "off") app.locals.radio = startRadio(app.locals.sos);
+      if (process.platform === "win32" && process.env.PEHARA_BLUETOOTH?.trim().toLowerCase() !== "off") app.locals.radio = startRadio(app.locals.sos);
     }).on("close", () => { environment.stop(); storms.stop(); ground.stop(); app.locals.radio?.close(); });
 }

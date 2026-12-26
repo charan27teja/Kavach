@@ -63,7 +63,7 @@ test("outbox retains clips through outages, rejection and mismatched acknowledgm
   const deliveries: {url:string; id:string; owner:string}[]=[];
   const reopen = () => runInNewContext(source("resident-client.js")
     .replace(/^import .*$/m, "").replaceAll("export ", "") + "\n;({ deliver, pending })", {
-    localStorage: { kavachReporter: "resident" }, exerciseClient() {}, navigator, AbortSignal,
+    localStorage: { peharaReporter: "resident" }, exerciseClient() {}, navigator, AbortSignal,
     fetch: async (url:string,options:{body:string;headers:Record<string,string>}) => {
       const body=JSON.parse(options.body);
       deliveries.push({url,id:(body.report??body).clientReportId,owner:options.headers["x-session-id"]});

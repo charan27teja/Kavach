@@ -5,17 +5,17 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.hardware.location" android:required="false" />
-    <application android:label="Kavach Practice" android:allowBackup="false"
+    <application android:label="Pehara Practice" android:allowBackup="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="false">
-        <activity android:name=".ResidentActivity" android:label="Kavach Resident Practice"
+        <activity android:name=".ResidentActivity" android:label="Pehara Resident Practice"
             android:exported="true" android:taskAffinity="org.kavach.practice.resident">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <activity android:name=".CrewActivity" android:label="Kavach Crew Practice"
+        <activity android:name=".CrewActivity" android:label="Pehara Crew Practice"
             android:exported="true" android:process=":crew" android:taskAffinity="org.kavach.practice.crew">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

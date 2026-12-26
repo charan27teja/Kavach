@@ -21,7 +21,7 @@ final class MobileScope {
     }
 
     String start() {
-        return origin + (crew ? "/crew-practice.html" : "/resident?city=hyderabad&kavach=jal");
+        return origin + (crew ? "/crew-practice.html" : "/resident?city=hyderabad&pehara=jal");
     }
 
     boolean sameOrigin(String address) {
