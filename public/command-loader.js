@@ -41,6 +41,7 @@ export async function load({ ready, text }) {
       body.classList.add("waiting");
       if (first) await Promise.race([scene.named, pass, new Promise((r) => setTimeout(r, 5000))]);
       await calmed(2200);
+      await globalThis.peharaCover?.(); // the start screen of Pehara.exe hands over here
       root.classList.add("leaving");
       body.classList.replace("waiting", "arriving");
       scene.tell({ leave: goal() });
@@ -51,6 +52,7 @@ export async function load({ ready, text }) {
     body.classList.remove("arriving");
   } catch (error) {
     console.error(error);
+    void globalThis.peharaCover?.();
     root.classList.add("failed");
     label.textContent = "The control room is unavailable. Check your connection and reload.";
     label.after(h("button", { type: "button", onclick: () => location.reload() }, "Reload"));
