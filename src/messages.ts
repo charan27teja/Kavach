@@ -5,7 +5,7 @@ import { createHash, randomUUID } from "node:crypto";
 import express from "express";
 import { z } from "zod";
 import { haversineKm } from "./geo.ts";
-import { numberOf, spaced, withoutNumber } from "./contact.ts";
+import { numberOf, withoutNumber } from "./contact.ts";
 import { VIAS, type Ask, type Incoming, type Need, type Sender, type Via } from "./intake.ts";
 import type { Facts as ModelFacts } from "./ai/text-model.ts";
 import { practiceReport } from "./practice-report.ts";
@@ -293,10 +293,13 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
   async function reply(key: string, i: Incident, first: boolean, exact = false, before = "") {
     const sent = await answered(key, i, first, exact, before), t = thread(key)!, text = known(i.id)?.guess ? null : precautions(i.report.hazard, t.lang, t.via === "sms");
     // Then the precautions, in a message of their own. Not on a call, and not again and again.
-    if (!text || (t.via !== "sms" && t.via !== "telegram") || i.unitId || db.prepare("SELECT 1 FROM message_log WHERE thread=? AND who='pehara' AND text=? AND at>?").get(key, text, now() - 10 * 60_000)) return sent;
+    if (!text || (t.via !== "sms" && t.via !== "telegram") || i.unitId || db.prepare("SELECT 1 FROM message_log WHERE thread=?1 AND who='pehara' AND substr(text,1,length(?2))=?2 AND at>?3").get(key, text, now() - 10 * 60_000)) return sent;
     // This message comes last, so the buttons of the question before it have to be on it too.
-    const asked = thread(key)!.asked;
-    await send(t, text, t.via !== "telegram" ? false : asked === "phone" ? { phone: true } : !i.report.point || known(i.id)!.radius > 300 ? { pin: true, ...(asked === "people" ? { keys: counting } : {}) } : asked === "people" ? { keys: counting } : false, "pehara", true);
+    if (t.via !== "telegram") { await send(t, text, false, "pehara", true); return sent; }
+    const asked = thread(key)!.asked, info = known(i.id)!, open = !i.resident?.phone, number = open && !info.called;
+    if (number) mark(i.id, { called: 1 });
+    const more = { ...(!i.report.point || info.radius > 300 ? { pin: true } : {}), ...(asked === "people" ? { keys: counting } : {}), ...(open ? { phone: true } : {}) };
+    await send(t, text + (number ? "\n\n" + say("phone", t.lang, { bare: true }) : ""), Object.keys(more).length ? more : false, "pehara", true);
     return sent;
   }
   function answered(key: string, i: Incident, first: boolean, exact: boolean, before: string) {
@@ -339,7 +342,7 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
     }
     const keep = () => {
       db.prepare("INSERT INTO message_threads(key,via,chat,lang,at) VALUES (?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET chat=excluded.chat, at=excluded.at").run(key, m.via, m.to, script(own), at);
-      return log({ id, thread: key, via: m.via, incident: current(before)?.id, at, who: "resident", kind, text: own || (phone ? "Phone number " + spaced(phone) : { voice: "Voice note", photo: "Photo", pin: "Location" }[kind as "voice"]) || "" });
+      return log({ id, thread: key, via: m.via, incident: current(before)?.id, at, who: "resident", kind, text: own || (phone ? "Phone number" : { voice: "Voice note", photo: "Photo", pin: "Location" }[kind as "voice"]) || "" });
     };
     let early: Facts | null = null;
     if (m.unsure) { // Perhaps a private text. It is kept only once it turns out to be a call for help.
@@ -360,7 +363,7 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
       if (rest.bare && !m.media && !m.point) {
         const t = thread(key)!, needs = open && !open.unitId ? (!open.report.point ? "where" : open.report.people === null ? "many" : null) : null;
         if (t.asked === "phone") set(key, { asked: needs === "many" ? "people" : needs ? "place" : null });
-        return void await tell(key, "numbered", { place: spaced(phone), bare: !!open, then: open ? needs ?? undefined : "pin" }, needs === "many" ? { keys: counting } : needs || !open ? { pin: true } : false);
+        return void await tell(key, "numbered", { place: phone.slice(-4), bare: !!open, then: open ? needs ?? undefined : "pin" }, needs === "many" ? { keys: counting } : needs || !open ? { pin: true } : false);
       }
     }
 

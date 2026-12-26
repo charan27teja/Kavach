@@ -1,5 +1,5 @@
 // Phone numbers of people who ask for help, so that an officer can call back and check. They stay on the desk: a number is
-// taken out of a message before any model reads it, and it never goes into the text of a report.
+// taken out of a message before any model reads it, and it stands on the report only, never in its text or in the talk.
 const digits = (s: string) => s.replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x966)).replace(/[౦-౯]/g, (d) => String(d.charCodeAt(0) - 0xc66));
 const shape = /(?<![\d+])\+?\d(?:[\s().-]{0,2}\d){9,14}(?!\d)/;
 
@@ -19,5 +19,3 @@ export function withoutNumber(text: string): { text: string; bare: boolean } {
   const words = rest.replace(/\b(my|the|this|is|it|its|on|at|me|you|can|call|back|phone|mobile|cell|contact|whatsapp|number|no|num|ok|okay|yes|sure|please|here|mera|hai|naa|nenu)\b/gi, " ").replace(/[^\p{L}\p{N}]/gu, "");
   return { text: rest, bare: words.length < 4 || /^(मेरा|फ़ोन|फोन|मोबाइल|नंबर|नम्बर|है|यह|नंबरहै|నా|ఫోన్|నంబర్|ఇది|నెంబర్)+$/u.test(words) };
 }
-/** For reading aloud and calling: +91 98765 43210. */
-export const spaced = (n: string) => n.replace(/^\+91(\d{5})(\d{5})$/, "+91 $1 $2");

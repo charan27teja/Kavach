@@ -31,9 +31,9 @@ const lines: Record<Line, Record<Lang, string>> = {
     te: "అధికారి మీకు ఏ నంబర్‌కు ఫోన్ చేయవచ్చు? కింది బటన్ నొక్కండి లేదా నంబర్ టైప్ చేయండి.",
   },
   numbered: {
-    en: "Thank you. The rescue desk can call you on {place}. Keep this phone on.",
-    hi: "धन्यवाद। रेस्क्यू डेस्क आपको {place} पर फ़ोन कर सकता है। अपना फ़ोन चालू रखें।",
-    te: "ధన్యవాదాలు. రెస్క్యూ డెస్క్ మీకు {place} నంబర్‌కు ఫోన్ చేయవచ్చు. మీ ఫోన్ ఆన్‌లో ఉంచండి.",
+    en: "Thank you. The rescue desk can call you on your number ending in {place}. Keep this phone on.",
+    hi: "धन्यवाद। रेस्क्यू डेस्क आपके {place} पर खत्म होने वाले नंबर पर फ़ोन कर सकता है। अपना फ़ोन चालू रखें।",
+    te: "ధన్యవాదాలు. రెస్క్యూ డెస్క్ {place}తో ముగిసే మీ నంబర్‌కు ఫోన్ చేయవచ్చు. మీ ఫోన్ ఆన్‌లో ఉంచండి.",
   },
   many: { en: "How many people need help?", hi: "कितने लोगों को मदद चाहिए?", te: "ఎంత మందికి సహాయం కావాలి?" },
   pin: {
