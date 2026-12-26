@@ -71,7 +71,7 @@ class Site(private val a: Activity, private val look: Look, private val address:
     private fun cover(help: Boolean) {
         cover?.let(::removeView)
         cover = look.scroll(14) { with(look) {
-            setBackgroundColor(color(R.color.ground)); push()
+            setBackgroundColor(color(R.color.sea)); push()
             val sign = icon(R.drawable.logo, 104, null).apply { (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER_HORIZONTAL }
             addView(sign)
             if (state == State.LOADING && !a.still()) ObjectAnimator.ofPropertyValuesHolder(sign, PropertyValuesHolder.ofFloat(View.ALPHA, 0.45f, 1f), PropertyValuesHolder.ofFloat(View.TRANSLATION_Y, px(5), px(-5))).apply {

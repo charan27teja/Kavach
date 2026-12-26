@@ -36,6 +36,8 @@ class MainActivity : Activity() {
     enum class Page { READY, DESK, REPORTS, SOS, CALL, NEAR, SETTINGS }
     private lateinit var hub: Hub
     private lateinit var look: Look
+    /** The residents' page is always light. The bars around it are too, and have its colour. */
+    private lateinit var day: Look
     private lateinit var root: FrameLayout
     private lateinit var stage: FrameLayout
     private lateinit var dock: Dock
@@ -55,14 +57,20 @@ class MainActivity : Activity() {
 
     override fun attachBaseContext(c: Context) = super.attachBaseContext(c.spoken())
     override fun onCreate(saved: Bundle?) {
-        super.onCreate(saved); shade()
+        super.onCreate(saved)
         hub = Hub.of(this); look = Look(this)
-        stage = FrameLayout(this); dock = Dock(this, look) { t -> go(when (t) { Dock.Tab.HOME -> Page.DESK; Dock.Tab.REPORTS -> Page.REPORTS; else -> Page.SOS }, if (t.ordinal < (tab()?.ordinal ?: 1)) -1 else 1) }
+        day = Look(ContextThemeWrapper(this, R.style.Pehara).apply { applyOverrideConfiguration(android.content.res.Configuration().apply { uiMode = android.content.res.Configuration.UI_MODE_NIGHT_NO }) })
+        stage = FrameLayout(this); dock = Dock(this) { t -> go(when (t) { Dock.Tab.HOME -> Page.DESK; Dock.Tab.REPORTS -> Page.REPORTS; else -> Page.SOS }, if (t.ordinal < (tab()?.ordinal ?: 1)) -1 else 1) }
         root = FrameLayout(this).apply { fitsSystemWindows = true; addView(look.column { addView(stage, LinearLayout.LayoutParams(MATCH, 0, 1f)); addView(dock, look.fill()) }, FrameLayout.LayoutParams(MATCH, MATCH)) }
         setContentView(root)
         page = when { hub.relay.mine != null -> Page.CALL; !hub.prefs.getBoolean("welcomed", false) -> Page.READY; else -> first() }
+        // Not in the way when somebody calls for help or follows a message.
+        if (saved == null && hub.relay.mine == null && !still() && !intent.getBooleanExtra("news", false)) opening = Opening(this, day, { if (page.web) day else look }, { stage.findViewWithTag("logo") }, { !page.web || site?.state.let { it == Site.State.SHOWN || it == Site.State.FAILED } }, ::uncover) { opening?.let(root::removeView); opening = null; bars() }.also { root.addView(it, FrameLayout.LayoutParams(MATCH, MATCH)) }
         draw()
     }
+    private var opening: Opening? = null
+    /** The phone's own bars go along with the wave. */
+    private fun uncover(k: Float) { if (k > 0.35f) @Suppress("DEPRECATION") { window.navigationBarColor = ground(); if (k > 0.75f) bars() } }
     override fun onStart() { super.onStart(); SosService.open = true; hub.listeners += listen; SosService.start(this); compass(true); site?.awake(true); clock.run() }
     override fun onStop() { super.onStop(); SosService.open = false; hub.listeners -= listen; main.removeCallbacks(clock); compass(false); site?.awake(false); hub.changed() }
     override fun onDestroy() { beacon.stop(); site?.close(); super.onDestroy() }
@@ -75,11 +83,11 @@ class MainActivity : Activity() {
     private fun first() = if (hub.reach.reachable()) Page.DESK.also { chosen = true } else Page.SOS
     private fun tab() = when (page) { Page.DESK -> Dock.Tab.HOME; Page.REPORTS -> Dock.Tab.REPORTS; Page.SOS, Page.CALL -> Dock.Tab.SOS; else -> null }
     private fun go(p: Page, way: Int = 1) { if ((p == Page.NEAR || p == Page.SETTINGS) && page != Page.NEAR && page != Page.SETTINGS) before = page; page = p; chosen = false; shown = null; draw(way) }
-    private fun site() = site ?: Site(this, look, { hub.reach.address }, { part ->
+    private fun site() = site ?: Site(this, day, { hub.reach.address }, { part ->
         val p = if (part == "reports") Page.REPORTS else Page.DESK
         if (page.web && p != page) { page = p; shown = p.name; dock() }
     }, { if (chosen) go(Page.SOS) }, { go(Page.SOS) }).also { site = it }
-    private fun dock() { dock.visibility = if (page == Page.CALL || page == Page.READY) View.GONE else View.VISIBLE; val h = hub.relay.mine; dock.show(tab(), h?.answer, h?.sos?.safe == true) }
+    private fun dock() { dock.visibility = if (page == Page.CALL || page == Page.READY) View.GONE else View.VISIBLE; val h = hub.relay.mine; dock.show(if (page.web) day else look, ground(), page.web, tab(), h?.answer, h?.sos?.safe == true) }
     /** A page is built again only when it would say something else. The call page lives on and changes in place. */
     private fun draw(way: Int = 0) {
         if (bursting) return
@@ -100,7 +108,7 @@ class MainActivity : Activity() {
         val at = (view as? ScrollView)?.scrollY ?: 0
         val next = when (page) { Page.READY -> welcome(); Page.SOS -> home(); Page.CALL -> CallPage().also { calling = it }.view; Page.NEAR -> nearby(); Page.SETTINGS -> settings(); else -> desk() }
         place(next, if (again) 0 else way)
-        bars(if (page == Page.CALL) (if (calling!!.calm) R.color.calm else R.color.alarm) else R.color.ground, page != Page.CALL)
+        bars()
         if (again) (next as? ScrollView)?.let { it.post { it.scrollTo(0, at) } }
         calling?.update(true)
     }
@@ -116,9 +124,12 @@ class MainActivity : Activity() {
         next.alpha = 0f; next.translationX = far; next.animate().alpha(1f).translationX(0f).setDuration(300).setInterpolator(ease).start()
         old.animate().alpha(0f).translationX(-far / 2).setDuration(140).withEndAction { stage.removeView(old) }.start()
     }
+    private fun ground() = if (page.web) getColor(R.color.sea) else getColor(R.color.ground)
+    private fun bars() = bars(if (page == Page.CALL) getColor(if (calling?.calm == true) R.color.calm else R.color.alarm) else ground(), page != Page.CALL)
     private fun bars(tint: Int, plain: Boolean) {
-        root.setBackgroundColor(getColor(R.color.ground)); @Suppress("DEPRECATION") window.statusBarColor = getColor(tint)
-        val night = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        if (opening?.covers == true) { @Suppress("DEPRECATION") window.run { statusBarColor = Opening.START; navigationBarColor = Opening.SEA; decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR }; root.setBackgroundColor(ground()); return }
+        root.setBackgroundColor(ground()); @Suppress("DEPRECATION") window.run { statusBarColor = tint; navigationBarColor = ground() }
+        val night = !page.web && resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
         @Suppress("DEPRECATION") window.decorView.systemUiVisibility = if (night) 0 else (if (plain) View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR else 0) or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
     }
 
@@ -142,19 +153,19 @@ class MainActivity : Activity() {
     private fun turnOn() { if (ready() && !hub.air.isOn()) runCatching { @Suppress("DEPRECATION") startActivityForResult(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), 2) } }
 
     // ---- Shared parts ----
-    private fun head(title: String?, back: Boolean = false, gear: Boolean = false, tint: Int = R.color.ink) = look.row(10) {
+    private fun head(title: String?, back: Boolean = false, gear: Boolean = false, tint: Int = R.color.ink) = (if (page.web) day else look).run { row(10) {
         minimumHeight = dp(52)
-        if (back) addView(look.press(look.icon(R.drawable.i_prev, 48, tint).apply { setPadding(dp(11), dp(11), dp(11), dp(11)); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES }, null, 24) { @Suppress("DEPRECATION") onBackPressed() }.apply { contentDescription = getString(R.string.back) })
-        if (title == null) { addView(ImageView(context).apply { setImageResource(R.drawable.wordmark); contentDescription = "Pehara"; layoutParams = LinearLayout.LayoutParams(dp(122), dp(34)) }); addView(View(context), LinearLayout.LayoutParams(0, 1, 1f)) }
-        else addView(look.words(title, 22, 850, tint).apply { if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true }, look.fill(1f))
-        if (page.web) addView(look.press(look.words("112", 17, 850, R.color.red, true).apply { minHeight = dp(48); minWidth = dp(64) }, null, 24, R.color.line) { phone("112") }.apply { contentDescription = getString(R.string.call_112) })
-        if (gear) addView(look.press(look.icon(R.drawable.i_gear, 48, R.color.grey).apply { setPadding(dp(11), dp(11), dp(11), dp(11)); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES }, null, 24) { go(Page.SETTINGS) }.apply { contentDescription = getString(R.string.settings) })
-    }
+        if (back) addView(press(icon(R.drawable.i_prev, 48, tint).apply { setPadding(dp(11), dp(11), dp(11), dp(11)); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES }, null, 24) { @Suppress("DEPRECATION") onBackPressed() }.apply { contentDescription = getString(R.string.back) })
+        if (title == null) { addView(ImageView(context).apply { setImageDrawable(this@run.c.getDrawable(R.drawable.wordmark)); tag = "logo"; contentDescription = "Pehara"; layoutParams = LinearLayout.LayoutParams(dp(122), dp(34)) }); addView(View(context), LinearLayout.LayoutParams(0, 1, 1f)) }
+        else addView(words(title, 22, 850, tint).apply { if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true }, fill(1f))
+        if (page.web) addView(press(words("112", 17, 850, R.color.red, true).apply { minHeight = dp(48); minWidth = dp(64) }, R.color.ground, 24) { phone("112") }.apply { contentDescription = getString(R.string.call_112) })
+        if (gear) addView(press(icon(R.drawable.i_gear, 48, R.color.grey).apply { setPadding(dp(11), dp(11), dp(11), dp(11)); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES }, null, 24) { go(Page.SETTINGS) }.apply { contentDescription = getString(R.string.settings) })
+    } }
     /** The residents' page under the app's own line with 112 and the settings. */
     private fun desk(): View {
         val s = site()
         // From one of its two parts to the other it stays where it is.
-        val v = (s.parent as? View) ?: look.column { addView(head(null, gear = true).apply { setPadding(dp(20), dp(12), dp(20), dp(6)) }); addView(s, LinearLayout.LayoutParams(MATCH, 0, 1f)) }
+        val v = (s.parent as? View) ?: day.column { setBackgroundColor(getColor(R.color.sea)); addView(head(null, gear = true).apply { setPadding(dp(20), dp(12), dp(20), dp(6)) }); addView(s, LinearLayout.LayoutParams(MATCH, 0, 1f)) }
         s.open(if (page == Page.REPORTS) "reports" else "home"); return v
     }
     private fun note() = look.words(R.string.practice, 14, 500, R.color.grey, true)
@@ -295,7 +306,7 @@ class MainActivity : Activity() {
             val s = h.sos; val r = hub.reach; val helpers = hub.relay.helpers()
             journey.show(Journey.State(helpers, h.answer == Answer.NONE && (web() || r.sms == Reach.Sms.SENT), h.answer, s.safe), first)
             val good = h.answer != Answer.NONE || s.safe
-            field.turn(good, journey.left + journey.deskX, journey.top + journey.deskY, first) { bars(if (good) R.color.calm else R.color.alarm, false) }
+            field.turn(good, journey.left + journey.deskX, journey.top + journey.deskY, first) { bars(getColor(if (good) R.color.calm else R.color.alarm), false) }
             val doubt = h.answer == Answer.SAFE && !s.safe // only the desk says so
             say(title, getString(if (doubt) R.string.all_safe_q else if (s.safe && h.answer != Answer.SAFE) R.string.safe_sent else SosService.title(h.answer)))
             say(sub, when {
@@ -450,7 +461,6 @@ class MainActivity : Activity() {
             val w = Switch(context).apply { isChecked = hub.prefs.getBoolean(key, usual); contentDescription = getString(name); setOnCheckedChangeListener { _, on -> hub.prefs.edit().putBoolean(key, on).apply(); set(on) } }
             addView(column(2) { addView(words(name, 17, 700)); why?.let { addView(words(it, 15, 500, R.color.grey)) } }, fill(1f)); addView(w); setOnClickListener { w.toggle() } })
         title(R.string.language); addView(languages())
-        switch("dark", R.string.dark, R.string.dark_why, false) { hub.prefs.edit().putBoolean("dark", it).commit(); shade(); recreate() }
         switch("helps", R.string.help_others, R.string.help_others_why, true) { hub.relay.helps = it; hub.changed(true) }
         if (!getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)) addView(press(row(12) { minimumHeight = dp(64); setPadding(dp(14), dp(10), dp(14), dp(10)); addView(column(2) { addView(words(R.string.keep_awake, 17, 700, R.color.brand)); addView(words(R.string.keep_awake_why, 15, 500, R.color.grey)) }, fill(1f)) }, R.color.ground, 16, R.color.line) { @SuppressLint("BatteryLife") val i = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")); runCatching { startActivity(i) } })
         title(R.string.for_desk)

@@ -31,7 +31,7 @@ class ScreensTest {
     @Before fun set() { Hub.drop(); shadowOf(app).grantPermissions(*(SosService.needed() + listOf(android.Manifest.permission.ACCESS_FINE_LOCATION)).toTypedArray()); @Suppress("DEPRECATION") shadowOf(BluetoothAdapter.getDefaultAdapter()).setEnabled(true); app.getSharedPreferences("kavach", Context.MODE_PRIVATE).edit().clear().putString("desk", NOWHERE).putBoolean("welcomed", true).commit(); hub.reach.ask = { false } }
     @After fun drop() = Hub.drop()
 
-    private fun start(): MainActivity = Robolectric.buildActivity(MainActivity::class.java).setup().get().also { rest() }
+    private fun start(): MainActivity = Robolectric.buildActivity(MainActivity::class.java).setup().get().also { rest(6000) }
     /** Most of these tests are about the SOS. */
     private fun open() = start().also { a -> if (all(a.window.decorView).any { it.isShown && it.contentDescription == a.getString(R.string.open_sos) }) touch(a, R.string.open_sos) }
     private companion object { const val NOWHERE = "http://127.0.0.1:9" }
@@ -80,10 +80,7 @@ class ScreensTest {
         assertEquals(Priority.CRITICAL, hub.relay.mine!!.sos.priority)
     }
     @Test fun `day, English`() = walk("en")
-    @Test @Config(qualifiers = "w360dp-h780dp-night-xhdpi") fun `night, English`() { app.getSharedPreferences("kavach", Context.MODE_PRIVATE).edit().putBoolean("dark", true).commit(); walk("night") }
-    @Test @Config(qualifiers = "w360dp-h780dp-night-xhdpi") fun `a dark phone still shows the light app until dark is chosen`() {
-        val a = open(); assertEquals(0xFFF6FCFA.toInt(), a.getColor(R.color.ground)); app.getSharedPreferences("kavach", Context.MODE_PRIVATE).edit().putBoolean("dark", true).commit(); assertEquals(0xFF08191F.toInt(), open().getColor(R.color.ground))
-    }
+    @Test @Config(qualifiers = "w360dp-h780dp-night-xhdpi") fun `night, English`() = walk("night")
     @Test @Config(qualifiers = "te-w360dp-h780dp-xhdpi") fun `day, Telugu`() = walk("te")
     @Test @Config(qualifiers = "hi-w320dp-h640dp-xhdpi") fun `small phone, Hindi`() = walk("hi-small")
     @Test fun `very large letters`() { RuntimeEnvironment.setFontScale(1.3f); walk("large") }
@@ -168,5 +165,21 @@ class ScreensTest {
         s.webViewClient.onReceivedHttpError(w, r, android.webkit.WebResourceResponse("text/html", "utf-8", 530, "Dead", null, null)); rest(); assertTrue(says(a, a.getString(R.string.hold)))
         touch(a, R.string.home); rest(21_000); assertTrue(says(a, a.getString(R.string.no_desk))); shot(a, "more-15-no-desk"); touch(a, R.string.try_again); assertFalse(says(a, a.getString(R.string.no_desk))); rest(6000); assertTrue(says(a, a.getString(R.string.weak)))
         assertTrue("A lost page never takes the app down", s.webViewClient.onRenderProcessGone(web(a), object : android.webkit.RenderProcessGoneDetail() { override fun didCrash() = false; override fun rendererPriorityAtExit() = 0 })); rest(); assertTrue(says(a, a.getString(R.string.no_desk)))
+    }
+    /** The opening, picture by picture, on the way to the residents' page and to the SOS of a dark phone. */
+    private fun opened(tag: String, web: Boolean) {
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true); org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+        try {
+            val a = Robolectric.buildActivity(MainActivity::class.java).setup().get(); fun flying() = all(a.window.decorView).any { it is Opening }
+            assertTrue(flying()); if (web) web(a).let { w -> shadowOf(w).run { webViewClient.onPageCommitVisible(w, lastLoadedUrl) } }
+            var n = 0; while (flying() && n < 60) { repeat(6) { shadowOf(Looper.getMainLooper()).idleFor(16, TimeUnit.MILLISECONDS) }; draw(a, "open-$tag-%02d".format(++n)) }
+            assertFalse("It ends", flying()); assertTrue("It is short: ${n * 96} ms", n * 96 < 3200); println("opening $tag $n")
+            assertEquals("The logo is in its place", 1f, a.window.decorView.findViewWithTag<View>("logo").alpha)
+        } finally { org.robolectric.shadows.ShadowChoreographer.setPaused(false) }
+    }
+    @Test @Config(qualifiers = "w360dp-h780dp-night-mdpi") fun `the opening leads to the residents' page`() { hub.reach.ask = { true }; hub.reach.saw(); opened("web", true) }
+    @Test @Config(qualifiers = "w360dp-h780dp-night-mdpi") fun `the opening leads to the SOS, and a call for help does not wait for it`() {
+        app.getSharedPreferences("kavach", Context.MODE_PRIVATE).edit().putString("desk", "https://desk.example").commit(); opened("sos", false)
+        hub.call(Hazard.FLOOD); val a = Robolectric.buildActivity(MainActivity::class.java).setup().get(); assertFalse(all(a.window.decorView).any { it is Opening })
     }
 }

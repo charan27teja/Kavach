@@ -245,3 +245,16 @@ html.app #resident :is(.scene,.disclaimer .i) {display:none}
 html.app body[data-role=resident]:is(.picking,.wide) #panel {display:none}
 html.app body[data-role=resident]:is(.picking,.wide) #atlas {flex:1;height:auto;margin:0;border-radius:0}
 html.app #resident #mineLink>.link,html.app #resident:has(>#receipts)>.back {display:none}
+/* In the app only bad news about the connection takes room, and a form has the screen for itself. */
+html.app #connection:not(.attention) {display:none}
+html.app body[data-role=resident]:has(.report-form):not(.picking,.wide) #atlas {display:none}
+/* Speaking comes first there, with a button for a whole thumb. */
+html.app .report-form>small:has(+.voice-note),html.app .report-form>small+.voice-note {order:-1}
+html.app .report-form>small:has(+.voice-note) {text-align:center;font-size:14.5px;line-height:1.45}
+html.app .report-form>small+.voice-note {align-items:stretch;gap:10px;text-align:center}
+html.app #resident .report-form>small+.voice-note>button {min-height:148px;flex-direction:column;gap:12px;border-radius:24px;font-size:20px;font-weight:750;color:#fff;background:linear-gradient(120deg,#1059b6,#1479d2);box-shadow:inset 0 2px 3px #9ccbff66,inset 0 -4px 7px #06357a59,0 8px 18px #1059b63d}
+html.app #resident .report-form>small+.voice-note>button .i {width:60px;height:60px;padding:15px;border-radius:50%;box-sizing:border-box;color:#1059b6;background:#fff}
+html.app #resident .report-form>small+.voice-note .recording {display:flex;flex-direction:column;align-items:center;gap:6px;padding:22px 12px;border-radius:24px;color:#fff;background:#bf0d30}
+html.app #resident .report-form>small+.voice-note .recording :is(small,time) {color:#fff}
+html.app #resident .report-form>small+.voice-note .recording time {font-size:46px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+html.app .report-form audio {width:100%}

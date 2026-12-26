@@ -91,7 +91,7 @@ class SosService : Service() {
     }
 
     // ---- Notifications ----
-    private fun touch() = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+    private fun touch() = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).putExtra("news", true), PendingIntent.FLAG_IMMUTABLE)
     private fun note(): Notification {
         val mine = hub.relay.mine
         return Notification.Builder(this, QUIET).setSmallIcon(R.drawable.i_help).setColor(getColor(R.color.brand)).setContentIntent(touch()).setOngoing(true).setOnlyAlertOnce(true)
