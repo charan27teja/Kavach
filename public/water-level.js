@@ -60,16 +60,16 @@ export function buildings({ step, buildings: n }, level) {
 export const reached = ({ past }, level) => past.filter((p) => p.rise <= level + 1e-6).reverse();
 
 /** The staff gauge on the map. `set` moves the water, `things` lists the open reports and relief sites with their points, `arrive` brings the river into view. */
-export function staff({ set, things, show, arrive, reduced = false }) {
+export function staff({ set, things, show, arrive, hush = () => 0, quietest, reduced = false }) {
   let level = 0, facts, frame = 0, open = false, wet = new Set();
   const input = h("input", { type: "range", min: "0", max: String(TOP), step: "0.1", value: "0", "aria-label": "Water level above normal", oninput: () => { cancelAnimationFrame(frame); move(Number(input.value)); } });
   const figure = (sign, one, many) => { const n = h("b"), word = h("span"), row = h("li", {}, icon(sign, 19), n, word); return { row, write(k) { n.textContent = count.format(k); word.textContent = k === 1 ? one : many; } }; };
-  const homes = figure("apartment", "building", "buildings"), calls = figure("alarm", "open report", "open reports"), sites = figure("house", "relief site", "relief sites");
+  const homes = figure("apartment", "building", "buildings"), calls = figure("alarm", "open report", "open reports"), sites = figure("house", "relief site", "relief sites"), quiet = figure("eye", "silent area", "silent areas"), silentRow = h("button", { type: "button", class: "hushed", hidden: true, title: "Many homes in the water, but hardly any calls. Show the largest", onclick: () => quietest?.() }, ...quiet.row.childNodes, icon("next", 15));
   const value = h("strong"), last = h("p", { class: "reach", role: "status" });
   const marks = h("ol", { "aria-hidden": "true" }, Array.from({ length: TOP + 1 }, (_, i) => h("li", { style: { top: (i / TOP) * 100 + "%" } }, String(TOP - i))));
   const node = h("section", { id: "gauge", hidden: true, "aria-label": "If the Musi rises" },
     h("div", { class: "staff" }, marks, h("i", { class: "fill" }), input),
-    h("div", { class: "sum" }, h("p", { class: "level" }, h("small", {}, "If the Musi rises"), value), h("ul", {}, homes.row, calls.row, sites.row), last, h("small", { class: "hint" }, "Calculated from the terrain, not a forecast")));
+    h("div", { class: "sum" }, h("p", { class: "level" }, h("small", {}, "If the Musi rises"), value), h("ul", {}, homes.row, calls.row, sites.row), silentRow, last, h("small", { class: "hint" }, "Calculated from the terrain, not a forecast")));
   const button = h("button", { type: "button", id: "gaugeButton", "aria-expanded": "false", "aria-controls": "gauge", onclick: () => (open ? close() : begin()) }, icon("staff", 20), "Water level");
 
   let written = "";
@@ -80,6 +80,8 @@ export function staff({ set, things, show, arrive, reduced = false }) {
     input.setAttribute("aria-valuetext", level.toFixed(1) + " metres above normal");
     homes.write(facts ? about(buildings(facts, level)) : 0);
     for (const [figure, list] of [[calls, reports], [sites, relief]]) { const k = list.filter((p) => (rise.get(p.id) ?? Infinity) <= level).length; figure.write(k); figure.row.classList.toggle("hit", k > 0); }
+    const n = hush(open ? level : 0);
+    quiet.write(n ?? 0); silentRow.hidden = !n;
     const [place] = facts ? reached(facts, level) : [], text = place ? place.name + place.year : "";
     if (text !== written) { written = text; last.replaceChildren(...(place ? [h("strong", {}, place.name), h("small", {}, "Flooded in " + place.year)] : [])); }
   }
@@ -127,6 +129,7 @@ export function staff({ set, things, show, arrive, reduced = false }) {
     if (!open) return;
     open = false;
     node.hidden = true;
+    hush(0);
     button.setAttribute("aria-expanded", "false");
     if (quick) { cancelAnimationFrame(frame); level = 0; set(0); wet = new Set(); } else pour(0, () => { wet = new Set(); show(); });
   }

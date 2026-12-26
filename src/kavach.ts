@@ -16,6 +16,7 @@ import { operations } from "./operations.ts";
 import { haversineKm } from "./geo.ts";
 import { startMobile } from "./mobile-access.ts";
 import { practiceReaders } from "./ai/practice-readers.ts";
+import { familiesDesk } from "./families-desk.ts";
 import { messages, type Place } from "./messages.ts";
 import { openLines } from "./message-lines.ts";
 import { phoneLine, type PhoneOptions } from "./phone.ts";
@@ -23,6 +24,7 @@ import { voices } from "./phone-lines.ts";
 import { Places, sound } from "./places.ts";
 import type { PracticeReaders } from "./report-queue.ts";
 import { region, reportInput, type ReportInput } from "./shared/contracts.ts";
+import { silentDesk } from "./silent-desk.ts";
 import { sosDesk } from "./sos-desk.ts";
 import { startRadio } from "./sos-radio.ts";
 import { supportDesk } from "./support-desk.ts";
@@ -149,6 +151,12 @@ export function kavach(options: { file: string; key: string; practiceReaders?: P
     sos, readers: options.practiceReaders, hear: options.hear, clock: options.clock, again: desk.locals.reading.retry, lines: () => app.locals.lines?.list() ?? [],
   });
   desk.locals.command.use("/messages", inbox.router);
+  // Which reports are about the same people, across languages and channels.
+  const known = (p: ReturnType<ReturnType<typeof placeFinder>["mention"]>) => p && { name: p.name, lat: p.point.lat, lng: p.point.lng, radius: p.radius };
+  const kin = app.locals.families = familiesDesk(desk.locals.incidents, "hyderabad", { clock: options.clock, readings: () => desk.locals.reading.readings(),
+    finder: (city) => ({ find: (words, area) => known(finder(city).find(words, area ?? "")), mention: (text) => known(finder(city).mention(text)) }) });
+  desk.locals.command.use("/families", kin.router);
+  desk.locals.command.use("/silent", silentDesk(desk.locals.incidents, { clock: options.clock, beside: (point) => finder("hyderabad").beside(point) }).router);
   app.use(desk);
   return app;
 }
