@@ -3,7 +3,7 @@ import { h, icon } from "./dom.js";
 
 export const VIA = { telegram: ["Telegram", "telegram"], whatsapp: ["WhatsApp", "whatsapp"], sms: ["SMS", "sms"], bluesky: ["Bluesky", "bluesky"], voice: ["Spoken", "microphone"], call: ["Phone call", "call"] };
 const KIND = { voice: ["microphone", "Voice note"], photo: ["image", "Photo"], pin: ["pin", "Location"] };
-const STATE = { reading: ["Gemini is reading", "reading"], map: ["On the map", "good"], where: ["Needs a place", "ask"], check: ["Needs a person", "ask"], other: ["Set aside", "quiet"] };
+const STATE = { reading: ["Reading", "reading"], map: ["On the map", "good"], where: ["Needs a place", "ask"], check: ["Needs a person", "ask"], other: ["Set aside", "quiet"] };
 const LINK = { on: "Connected", wait: "Connecting", down: "Not working", off: "Not set up" };
 const div = (cls, ...kids) => h("div", { class: cls }, ...kids);
 const button = (text, symbol, fn, cls) => h("button", { type: "button", class: cls, onclick: fn }, icon(symbol, 18), text);

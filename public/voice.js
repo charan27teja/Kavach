@@ -148,7 +148,7 @@ export function talk(api, { where, city, done, form, notify, demo, submit, name 
       h("h2", { id: "voice-title" }, "Tell us what is happening"),
       div("voice-languages", ...Object.entries(WORDS).map(([k, w]) => h("button", { type: "button", lang: k, onclick: () => begin(k) }, icon("microphone", 22), w.hello))),
       button("Use the written form", "list", openForm, "soft"),
-      h("small", {}, "Google Gemini listens and answers. In danger, call ", h("a", { href: "tel:112" }, "112"), "."));
+      h("small", {}, "An AI assistant listens and answers, over the internet. In danger, call ", h("a", { href: "tel:112" }, "112"), "."));
   }
   async function begin(k, again = false) {
     if (starting) return;

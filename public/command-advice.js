@@ -1,4 +1,4 @@
-// Who could go next. The same panel as in JalPehara: the desk picks the crews, Gemini says why, the officer sends them.
+// Who could go next. The same panel as in JalPehara: the desk picks the crews, the model says why, the officer sends them.
 import { h, icon } from "./dom.js";
 import { picture } from "./command-art.js";
 import { kit } from "./hazards.js";
@@ -7,9 +7,9 @@ import { listed } from "./crew-plan.js";
 const SHOWN = 3;
 /** Where the words come from. A saved answer is never called live. */
 export function origin(a, list) {
-  if (a.on && !a.down) return ["Gemini suggests", a.pending ? "Thinking" : "Live", "Gemini"];
-  if (list.some((s) => s.source !== "rules")) return ["Gemini suggests", "Saved answers", "Gemini"];
-  return ["Suggested next", a.on ? "Gemini is busy, using rules" : "Rules, no Gemini key", "Rules"];
+  if (a.on && !a.down) return ["Suggested next", a.pending ? "Thinking" : "Live", "AI"];
+  if (list.some((s) => s.source !== "rules")) return ["Suggested next", "Saved answers", "AI"];
+  return ["Suggested next", "Rules", "Rules"];
 }
 export function advicePanel(a, list, { report, unit, place, short, sure, send, sendAll, inspect, all, showAll, folded, fold }) {
   const [title, state, by] = origin(a, list), ready = list.filter((s) => sure(report(s.incident)));
