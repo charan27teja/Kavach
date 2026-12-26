@@ -1,6 +1,6 @@
 """Compile local Hyderabad PMTiles from the cached public sources. Run from the repo root."""
 
-import gzip, math, pathlib, collections
+import gzip, math, pathlib, collections, time
 import numpy as np
 from contextlib import contextmanager
 from concurrent.futures import ProcessPoolExecutor
@@ -23,6 +23,13 @@ def publish(path):
     temp=pathlib.Path("tmp")/(path.name+".part")
     with write(temp) as w:
         yield w
+    # Windows refuses to swap a file while a browser or script reads it, which never takes long.
+    for wait in [0.5] * 180:
+        try:
+            temp.replace(path)
+            return
+        except PermissionError:
+            time.sleep(wait)
     temp.replace(path)
 
 

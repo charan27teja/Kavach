@@ -8,7 +8,7 @@ import { kerb, mass, win } from "./snist-kit.mjs";
 import { RANGES, along, bays } from "./parts/busbays.mjs";
 import { block, box4, openings, rooftop, steel, vents } from "./parts/civic.mjs";
 import * as T from "three";
-const cream = mat(0xeed7b0, "concrete", 0.3), pale = mat(0xf3e6cb, "plaster", 0.22), rib = mat(0xdfc49c, "concrete", 0.35), red = mat(0xc4583a, "plaster", 0.25), brown = mat(0xa65f43, "smooth", 0.2, 0.5), slate = mat(0x6e6c66, "concrete", 0.45), deck = mat(0xc3b9a5, "concrete", 0.55), floor = mat(0xb1aca2, "smooth", 0.25, 0.45), collar = mat(0x5e7f99, "smooth", 0.1, 0.4, 0.3),
+const cream = mat(0xeed7b0, "concrete", 0.3), pale = mat(0xf3e6cb, "plaster", 0.22), rib = mat(0xdfc49c, "concrete", 0.35), red = mat(0xc4583a, "plaster", 0.25), brown = mat(0xa65f43, "smooth", 0.2, 0.5), slate = mat(0x6e6c66, "concrete", 0.45), deck = mat(0xa99f8d, "concrete", 0.75), floor = mat(0xb1aca2, "smooth", 0.25, 0.45), collar = mat(0x5e7f99, "smooth", 0.1, 0.4, 0.3),
   tile = mat(0xa9acad, "smooth", 0.14, 0.4, 0.12), char = mat(0x565b62, "smooth", 0.12, 0.45, 0.2), dark = mat(0x23282c, "smooth", 0, 0.35, 0.3), skyblue = mat(0x2f7fa6, "smooth", 0, 0.2, 0.35), ink = mat(0xf5f4ef, "smooth", 0, 0.5), star = mat(0xb8382c, "smooth", 0.05, 0.5), yellow = mat(0xe0b020, "smooth", 0.2, 0.7), black = mat(0x26262a, "smooth", 0.1, 0.8), glassy = mat(0x2d3a42, "smooth", 0, 0.15, 0.4);
 const signs = [0x1f5fa8, 0xb23a2e, 0xe2a526, 0x2f7d4a, 0xd9d4c6, 0x7a2f63].map((c) => mat(c, "smooth", 0.05, 0.5));
 const m = new Model("mgbs"), side = (fn) => [-1, 1].forEach(fn);
@@ -39,7 +39,9 @@ function range(l, D, H, { up = 0, hall = 8.5, seed = 1 } = {}) {
     for (const s of [-1, 1]) if ((i > 0 || s > 0) && (i < n || s < 0)) beam(m, [inx, H - 1.05, cz], [x + (s * b) / 2, H - 0.72, t / 2 - 0.35], 0.24, 0.42, [0, 1, 0], rib);
   }
   m.box(l - 0.4, 0.5, 0.36, 0, H - 0.92, cz, rib);
-  for (let i = 0; i < n; i++) lantern(x0 + (i + 0.5) * b, H - 0.14, t / 2 - 1.2);
+  // The drone picture of the flood in September 2025 shows the gables over the waiting hall, 19 m behind the edge of the long range.
+  if (!up) for (let i = 0; i < n; i++) lantern(x0 + (i + 0.5) * b, H - 0.14, -D + 7.4, 5.5, 3, 6.4);
+  else for (let i = 1; i < n; i += 2) lantern(x0 + (i + 0.5) * b, up + 0.2, -D * 0.5, 6.2, 3, 7.5);
   // Shops and offices behind the waiting hall, with pierced ventilators above.
   {
     const z = -t / 2 - hall, d = D + z; m.box(l - 0.1, H - 0.5, d, 0, 0, z - d / 2, pale);

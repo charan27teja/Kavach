@@ -6,7 +6,7 @@ still carries a metre or two of building noise. Flattening everything narrower t
 real hills, so the noise expected from the mapped roofs and tree crowns decides how much relief to believe.
 """
 
-import gzip, io, math, pathlib, re
+import gzip, io, json, math, pathlib, re
 import numpy as np
 import shapely
 from build import grid, publish, root, finish, west_tile, north_tile, east_tile, south_tile
@@ -339,6 +339,21 @@ def descending(a):
     return np.repeat(value, size)
 
 
+def dams(a, pixel):
+    """River beds below the gates and road ends beside them, from ground.json. The surveys see only the top of a dam."""
+    from PIL import Image, ImageDraw
+
+    for g in json.loads(pathlib.Path("scripts/hyderabad/ground.json").read_text()):
+        p = np.array([pixel(*q) for q in g["ring"]])
+        (i, j), (r, b) = np.floor(p.min(0)).astype(int) - 1, np.ceil(p.max(0)).astype(int) + 1
+        fine = 8
+        image = Image.new("L", (int(r - i) * fine, int(b - j) * fine))
+        ImageDraw.Draw(image).polygon([((x - i) * fine, (y - j) * fine) for x, y in p], fill=1)
+        inside = np.asarray(image).reshape(b - j, fine, r - i, fine).mean((1, 3)) >= 0.5
+        box = np.s_[j:b, i:r]
+        a[box] = np.where(inside, (np.minimum if g["how"] == "cut" else np.maximum)(a[box], g["level"]), a[box])
+
+
 def compute():
     """The finished ground in metres on the z13 pixel grid."""
     import rasterio
@@ -370,6 +385,7 @@ def compute():
         n, i, j = max(1, round(r * 0.6)), int(x), int(y)
         flat.append((x, y, r, float(np.median(a[max(0, j - n) : j + n + 1, max(0, i - n) : i + n + 1]))))
     level(a, flat, wide)
+    dams(a, pixel)
     return a
 
 

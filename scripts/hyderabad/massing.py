@@ -2,7 +2,8 @@
 
 Sources, best first. The number is the code stored with every building.
 
-5  A published height for a well-known building, listed with its source in heights.json.
+5  A published height for a well-known building, listed with its source in heights.json or fixes/*.json.
+6  Built after the 2023 height map and measured from its shadow in the satellite picture of 13 December 2026, to 5 m.
 1  A height somebody mapped, when it agrees with the mapped floor count.
 2  Mapped or published floors. Storeys in Hyderabad's towers run from 3.2 m (homes) to 4.2 m (offices),
    so the 2023 height map picks the value inside that range.
@@ -176,6 +177,8 @@ def office(attrs):
 def estimate(attrs, seen, area, wide=99):
     """Height in metres and its source code. seen is one row of readings()."""
     n, half, upper, high, empty, sure, mean, around = seen
+    if attrs.get("@checked"):
+        return attrs["height"], int(attrs["@checked"])
     known = published().get(attrs["id"], {})
     if known.get("height"):
         return known["height"], 5
@@ -242,7 +245,7 @@ def outlines(pair):
         if crosses or g.area * k * k > 700:
             part = g.intersection(core)
             if part.area:
-                keep = {n: a[n] for n in ("id", "height", "num_floors", "class", "subtype", "@name", "@geometry_source", "sources") if a.get(n)}
+                keep = {n: a[n] for n in ("id", "height", "num_floors", "class", "subtype", "@name", "@geometry_source", "sources", "@checked") if a.get(n)}
                 out.append((a["id"], keep, shapely.to_wkb(shapely.transform(part, lambda p: p + [x * SIZE, y * SIZE])), y))
     return out
 
@@ -307,6 +310,8 @@ def divide(job):
     key, attrs, wkbs, y, built_up = job
     from reconcile import metres, polygons
 
+    if attrs.get("@checked"):
+        return key, [(None, attrs["height"], int(attrs["@checked"]), False)]
     whole = shapely.union_all([shapely.from_wkb(w) for w in wkbs], grid_size=0.01)
     k = metres(y)
     area = whole.area * k * k

@@ -6,7 +6,7 @@ import { crown, onion, finial, rosette } from "./deccan.mjs";
 import { frame, lattice, lotus, parch, prism, rect, shift, storey, wall } from "./parts/oldcity.mjs";
 
 const granite = mat(0xbba58a, "ashlar", 0.55), trim = mat(0xc4b096, "stucco", 0.55), aged = mat(0x9c8b75, "stucco", 0.9), paint = mat(0xe2dccd, "stucco", 0.5),
-  roof = mat(0x77736c, "stucco", 1), floor = mat(0x9f978a, "paving", 0.6), stone = mat(0xaaa294, "paving", 0.5), carpet = mat(0x5e2b27, "smooth", 0, 0.95), inner = mat(0x8d7b66, "ashlar", 0.4),
+  roof = mat(0x77736c, "stucco", 1), floor = mat(0x857b6f, "paving", 0.75), stone = mat(0x92887b, "paving", 0.6), carpet = mat(0x3f2a24, "stucco", 0.3, 0.95), inner = mat(0x8d7b66, "ashlar", 0.4),
   white = mat(0xe4e2da, "smooth", 0, 0.55), wire = mat(0xcfcabf, "smooth", 0, 0.6), marble = mat(0xd8d2c6, "smooth", 0.1, 0.4), cream = mat(0xdccfae, "stucco", 0.4), water = mat(0x17503b, "smooth", 0, 0.12), metal = mat(0x8b9093, "smooth", 0, 0.5, 0.4);
 const m = new Model("mecca");
 const U = 1.2, FRONT = 22.9, BACK = -15.3, HX = 28.8, EAVE = 17.4, TOP = 22.9;
@@ -139,6 +139,10 @@ m.at(0, U, 0, PI / 2, () => m.at(-7.25, 0, 55.35, -PI / 2, () => {
 m.at(0, 0, 0, PI / 2, () => {
   // Upper court, eight steps down to the lower court, both in stone flags.
   m.box(74, U + 2, 70, 8, -2, 57, floor); m.box(72, U + 1.96, 50, 5, -2, -3, floor);
+  // Flags of slightly different stone in long rows, with the bands of darker stone that cross the court.
+  const flags = [0x8f8578, 0x7b7166, 0x968b7c, 0x82786c, 0x746b61].map((c) => mat(c, "paving", 0.8));
+  for (let i = 0; i < 34; i++) for (let j = 0; j < 24; j++) { const x = -27.8 + i * 2.15, z = 24 + j * 2.8, k = (i * 73 + j * 151 + ((i * j) % 7) * 31) % 11; if (k > 6 || (x > -1.4 && x < 16.6 && z > 67)) continue; m.box(k > 3 ? 2.1 : 4.25, 0.03, 2.74, x + 1.05, U, z + 1.4, flags[k % 5]); }
+  for (const x of [17.4, 44.4]) m.box(0.7, 0.045, 66, x, U, 57, flags[4]); m.box(26, 0.045, 0.7, 31, U, 68, flags[4]);
   for (let i = 0; i < 8; i++) m.box(51, 0.15 * (8 - i) + 2, 0.56, 8.5, -2, 92 + 0.28 + i * 0.55, stone);
   m.box(60, 2.14, 16, 13, -2, 104, floor);
   // Ablution pool: pale chequered kerb, a ring of pipe and a small fountain.
@@ -149,10 +153,17 @@ m.at(0, 0, 0, PI / 2, () => {
     m.box(1, 0.5, 1, 0, 0, 0, marble); m.turn([[0.32, 0], [0.16, 0.2], [0.14, 0.7], [0.6, 0.95], [0.62, 1.05], [0.12, 1.05], [0.1, 1.5], [0.32, 1.65], [0.05, 1.8]], marble, { seg: 14, y: 0.5 });
   });
   // Gate minarets at each end of the steps.
-  for (const x of [-18.6, 35.6]) m.at(x, 0, 93.6, 0, () => {
+  for (const [x, z] of [[-18.6, 93.6], [33.7, 92.2]]) m.at(x, 0, z, 0, () => {
     prism(m, [[1.55, 0], [1.55, 0.5], [1.35, 0.6], [1.25, 5.4]], 8, granite); lotus(m, 1.25, 2.0, 0.9, 16, 5.4, trim, { rows: 3 });
     prism(m, [[2.05, 0], [2.05, 0.75], [1.9, 0.75], [1.9, 0.1], [0.1, 0.1]], 8, trim, 6.2); storey(m, 1.3, 2.5, 8, 6.3, granite, dark, { w: 0.7, sill: 0.02, spring: 0.6, rise: 0.22, core: 0.35 });
     prism(m, [[1.2, 0.2], [2.1, 0], [2.12, 0.1], [1.4, 0.4], [1.2, 0.75]], 8, trim, 8.75); onion(m, 1.12, 1.7, 9.5, granite, { petals: 14, tip: 1.4 });
+  });
+  // White gate on the avenue: a pointed arch between two turrets. Place and width are measured on the photograph of 2026
+  // whose camera was fitted to the pool, the front to the street is typical.
+  m.at(8.8, 0, 111.2, 0, () => {
+    wall(m, -4.6, 4.6, 7.2, [parch(3.6, 3.2, 1.9, true)], [], 3.4, 0, 0, -1.7, paint); for (const s of [-1, 1]) m.at(0, 0, s * 1.72, s > 0 ? 0 : PI, () => { m.ribbon(parch(4, 3.25, 2.15, true), 0.18, 0.1, 0, 0, 0, aged); frame(m, 5.6, 6.4, 0, 0.1, 0, 0.18, 0.1, trim); for (const x of [-3.7, 3.7]) m.panel(parch(0.9, 1.5, 0.7), [], 0.06, x, 3.4, 0, aged); });
+    m.box(9.6, 0.25, 3.9, 0, 7.2, 0, trim); m.merlons(9.2, 0.62, 0.8, 0, 7.45, 1.7, paint, 0.2); m.merlons(9.2, 0.62, 0.8, 0, 7.45, -1.7, paint, 0.2);
+    for (const x of [-4.3, 4.3]) m.at(x, 0, 0, 0, () => { m.cyl(0.85, 0.75, 7.4, 0, 0, 0, paint, 8); prism(m, [[0.75, 0], [1.15, 0.35], [1.15, 0.6], [0.8, 0.75]], 8, trim, 7.4); storey(m, 0.85, 1.9, 8, 8.1, paint, dark, { w: 0.6, sill: 0.05, spring: 0.5, rise: 0.25, core: 0.4 }); prism(m, [[0.85, 0], [1.1, 0.08], [1.1, 0.2], [0.75, 0.35]], 8, trim, 10); onion(m, 0.78, 1.2, 10.35, paint, { petals: 10, tip: 0.9 }); });
   });
   // White lamp posts and the floodlight mast.
   for (const [x, z] of [[0.5, 32], [0.5, 42], [0.5, 52], [25.5, 32], [26, 42], [26.5, 52], [28, 68], [30, 84]]) { m.cyl(0.2, 0.14, 0.6, x, U, z, white, 8).cyl(0.07, 0.05, 3, x, U + 0.6, z, white, 8).cyl(0.13, 0.22, 0.4, x, U + 3.6, z, white, 6).cyl(0.24, 0.03, 0.25, x, U + 4, z, white, 6); }

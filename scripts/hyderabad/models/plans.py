@@ -2,9 +2,10 @@
 
 A cell is part of the plan when nobody could walk to it from outside between 1 and 5 m above the
 ground. Archways therefore stay open and enclosed courtyards count as part of the building.
+Names given on the command line are measured again and the others stay as they are.
 """
 
-import gzip, json, pathlib, struct
+import gzip, json, pathlib, struct, sys
 import numpy as np
 import rasterio.features
 from PIL import Image, ImageDraw
@@ -12,9 +13,13 @@ from rasterio.transform import from_origin
 from shapely.geometry import shape
 
 CELL = 0.4
-out = {}
-for path in sorted(pathlib.Path("public/atlas/models").glob("*.bin")):
-    if path.stem in ("bridge", "golconda", "mgbuses"):  # A deck above the water, ramparts handled by golconda.py, and parked buses
+store = pathlib.Path("scripts/hyderabad/models/plans.json")
+models = sorted(pathlib.Path("public/atlas/models").glob("*.bin"))
+out = {k: v for k, v in json.loads(store.read_text()).items() if k in {p.stem for p in models}} if sys.argv[1:] else {}
+for path in models:
+    if sys.argv[1:] and path.stem not in sys.argv[1:]:
+        continue
+    if path.stem in ("bridge", "golconda", "mgbuses", "jbuses", "osmansagar", "himayatsagar"):  # Decks and dams that carry a road, ramparts handled by golconda.py, and parked buses
         continue
     raw = gzip.decompress(path.read_bytes())
     size = struct.unpack_from("<I", raw)[0]
@@ -60,4 +65,7 @@ for path in sorted(pathlib.Path("public/atlas/models").glob("*.bin")):
             rings.append([[round(x, 1), round(-y, 1)] for x, y in s.exterior.coords[:-1]])
     out[path.stem] = rings
     print(path.stem, len(rings), "outlines", round(float(solid.sum()) * CELL**2), "m2")
-pathlib.Path("scripts/hyderabad/models/plans.json").write_text(json.dumps(out, separators=(",", ":")))
+if sys.argv[1:]:  # someone else may have measured other models meanwhile
+    out = {**json.loads(store.read_text()), **{k: out[k] for k in sys.argv[1:] if k in out}}
+    out = {k: v for k, v in out.items() if (pathlib.Path("public/atlas/models") / f"{k}.bin").exists()}
+store.write_text(json.dumps(dict(sorted(out.items())), separators=(",", ":")))

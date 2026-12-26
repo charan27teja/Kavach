@@ -73,7 +73,7 @@ def chain(parts):
 
 def crossings(job):
     """What lies beneath each span inside one tile: another street, a railway or water."""
-    from reconcile import lines, roads
+    from reconcile import lines, roads, water as mapped
 
     (x, y), spans = job
     move = [x * SIZE, y * SIZE]
@@ -82,13 +82,11 @@ def crossings(job):
     ends = shapely.points([c for g in ground for c in (g.coords[0], g.coords[-1])]) if ground else []
     tree, tips = STRtree(ground), STRtree(ends)
     wet = []
-    for layer in tile.FromString(gzip.decompress(pathlib.Path(f"tmp/base/{x // 2}-{y // 2}").read_bytes())).layers:
-        if layer.name == "water":
-            for f in layer.features:
-                for p in lines(f):
-                    if len(p) > (3 if f.type == 3 else 1):
-                        q = (np.array(p) + [x // 2 * SIZE, y // 2 * SIZE]) * 2
-                        wet.append(shapely.Polygon(q).buffer(0) if f.type == 3 else shapely.LineString(q))
+    for f, _ in mapped(x, y):
+        for p in lines(f):
+            if len(p) > (3 if f.type == 3 else 1):
+                q = (np.array(p) + [x // 2 * SIZE, y // 2 * SIZE]) * 2
+                wet.append(shapely.Polygon(q).buffer(0) if f.type == 3 else shapely.LineString(q))
     rivers = STRtree(wet)
     over, water, touch = [], set(), set()
     for i, (cls, line) in spans.items():

@@ -17,6 +17,7 @@ from pmtiles.tile import Compression, TileType, zxy_to_tileid
 from mapbox_vector_tile.Mapbox.vector_tile_pb2 import tile
 from build import grid, location, root, unpack, bounds, publish
 from decks import load
+from reconcile import water
 from sites import cleared, ramparts
 
 
@@ -378,19 +379,13 @@ def render(pair):
         pen.line([(u / 2, v / 2) for u, v in wall], fill=1, width=round(8 * per / 2))
     spans = raise_decks(out, x, y, streets, metres)
     tarmac(out, x, y, pen)
-    base = tile.FromString(
-        gzip.decompress(pathlib.Path(f"tmp/base/{x // 2}-{y // 2}").read_bytes())
-    )
-    for l in base.layers:
-        if l.name != "water":
-            continue
-        for f, attr in items(l):
-            for pts in parts(f):
-                ring = [(u - 2048 * (x % 2), v - 2048 * (y % 2)) for u, v in pts]
-                if len(ring) > 2 and f.type == 3:
-                    pen.polygon(ring, fill=1)
-                if len(ring) > 1:
-                    pen.line(ring, fill=1, width=6)
+    for f, _ in water(x, y):
+        for pts in parts(f):
+            ring = [(u - 2048 * (x % 2), v - 2048 * (y % 2)) for u, v in pts]
+            if len(ring) > 2 and f.type == 3:
+                pen.polygon(ring, fill=1)
+            if len(ring) > 1:
+                pen.line(ring, fill=1, width=6)
     grove = crowns(x, y, mask)
     plant(trees, *grove)
     return (

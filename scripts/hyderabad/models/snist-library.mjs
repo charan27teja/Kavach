@@ -3,7 +3,7 @@
 // stills. The tall glazed bays on the right follow a photograph that matches the drone stills but carries no label. Trees
 // hide the entrance in every picture, so its openings are simplified.
 import { PI } from "./kit.mjs";
-import { Model, ark, bush, grass, leafDark, leafLight, mass, mat, pane, quad, roof, shade, slabs, solar, steel, strip, tree, water, white, win } from "./snist-kit.mjs";
+import { Model, ark, bush, grass, leafDark, leafLight, mass, mat, pane, quad, roof, shade, slabs, solar, steel, strip, water, white, win } from "./snist-kit.mjs";
 const m = new Model("snist-library"), beige = mat(0xcabfa9, "concrete", 0.5), frame = mat(0xdfe3e3, "smooth", 0.05, 0.45);
 m.at(-5.4, 0, 117.9, 0, () => {
   // Left half: slanted west side and terraces rising from the front.
@@ -37,6 +37,6 @@ m.at(-5.4, 0, 117.9, 0, () => {
   mass(m, quad(-16.4, -136, -6, -124), 18, white, { foot: 14.6 }); mass(m, quad(-20.4, -122.4, -15, -116.6), 17, white, { foot: 14.6 }); water(m, -8.4, 14.9, -119, 0.9, 1.6); water(m, 3.2, 14.1, -128.8, 0.9, 1.6); m.box(7, 1.3, 5, 14, 13.9, -127, white); m.cyl(0.05, 0.03, 5, -7.6, 18, -130, steel, 6);
   // Ground in front.
   m.slab([[-28, -99], [-22, -90], [4, -88.6], [20, -97], [30.4, -112], [30.4, -122], [28, -122], [-2, -92], [-26, -100]], [], -0.6, 0.72, grass); strip(m, [[-7.4, -90.6], [-6.6, -84], [-3, -78.6]], 3.4, 0.16, slabs, 0.02);
-  for (const [u, v, r] of [[-20.5, -89.8, 1.2], [-14, -88.6, 1], [3.5, -89.6, 1.3], [9.6, -91.2, 1.1], [15, -94.2, 1.2], [21.8, -99.4, 1.4]]) bush(m, u, v, r, u % 2 ? leafDark : leafLight, u, 0.1); for (const [i, [u, v, h, r]] of [[24.8, -92, 7.5, 3.8], [29.5, -102.6, 7.5, 3.3], [-31, -96, 7, 3.6]].entries()) tree(m, u, v, h, r, 80 + i);
+  for (const [u, v, r] of [[-20.5, -89.8, 1.2], [-14, -88.6, 1], [3.5, -89.6, 1.3], [9.6, -91.2, 1.1], [15, -94.2, 1.2], [21.8, -99.4, 1.4]]) bush(m, u, v, r, u % 2 ? leafDark : leafLight, u, 0.1);
 });
 await m.finish({ edge: 3.2, reach: 7 });

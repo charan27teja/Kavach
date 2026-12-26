@@ -23,6 +23,7 @@ from shapely import STRtree
 from shapely.affinity import translate
 from shapely.ops import substring
 from mapbox_vector_tile.Mapbox.vector_tile_pb2 import tile
+from pmtiles.reader import MmapSource, Reader
 from sites import cleared, plans, ramparts
 
 SIZE = 4096
@@ -193,9 +194,10 @@ def roads(x, y, spans=None, moved=True):
     for layer in raw.layers:
         if layer.name != "segment":
             continue
+        gone = json.loads(pathlib.Path("scripts/hyderabad/fixes/streets.geojson").read_text(encoding="utf8"))["gone"]
         for f, a in attributes(layer):
             cls = classify(a)
-            if not cls:
+            if not cls or any(f'"w{way}@' in str(a.get("sources")) for way in gone):
                 continue
             if own and cls in FOOTWAYS and flagged(a, "is_bridge") and own_ground(own, f):
                 continue
@@ -443,17 +445,21 @@ def airfield(x, y):
     return [q for q in out if not q[1].is_empty and q[1].intersects(shapely.box(-80, -80, SIZE + 80, SIZE + 80))]
 
 
+def water(x, y):
+    """Lakes, rivers and drains as context.py published them, with the corrected lakes. Coordinates are those of the z13 tile above."""
+    with open("public/geo/base.pmtiles", "rb") as f:
+        data = Reader(MmapSource(f)).get(13, x // 2, y // 2)
+    return [pair for layer in tile.FromString(gzip.decompress(data)).layers if layer.name == "water" for pair in attributes(layer)] if data else []
+
+
 def lakes(x, y):
     """Open water of one tile. Pools and fountains are left out, because pool houses stand on them."""
-    path = pathlib.Path(f"tmp/base/{x // 2}-{y // 2}")
     out = []
-    if path.exists() and path.stat().st_size:
-        for layer in tile.FromString(gzip.decompress(path.read_bytes())).layers:
-            for f, a in attributes(layer) if layer.name == "water" else ():
-                if f.type == 3 and not re.search("pool|fountain|human_made|wastewater", f"{a.get('class')} {a.get('subtype')}"):
-                    g = shapely.transform(shape(f), lambda p: p * 2 - [x % 2 * SIZE, y % 2 * SIZE])
-                    if not g.is_empty:
-                        out.append(g)
+    for f, a in water(x, y):
+        if f.type == 3 and not re.search("pool|fountain|wastewater", a.get("kind", "")):
+            g = shapely.transform(shape(f), lambda p: p * 2 - [x % 2 * SIZE, y % 2 * SIZE])
+            if not g.is_empty:
+                out.append(g)
     return out
 
 

@@ -1,8 +1,8 @@
 // Canteen of Sreenidhi Institute (SNIST), beside the entrance drive: one long single-storey range as wide as its roof on the satellite outlines, with
-// a reddish sheet roof and a flat concrete part with water tanks at its north end, as seen in an overhead still. Its
+// a sheet roof that has been white on every satellite scene since 2021 and a flat concrete part with water tanks at its north end, as seen in an overhead still. Its
 // walls are only glimpsed between trees, so the windows follow the campus's other single-storey sheds.
 import { Model, beam, gable, mass, mat, quad, roof, shade, slabs, water, white, win } from "./snist-kit.mjs";
-const m = new Model("snist-canteen"), PI = Math.PI, sheet = mat(0x9b5d50, "smooth", 0.35, 0.55, 0.1), wall = mat(0xece9e0, "plaster", 0.3), skylight = mat(0xd9dcd2, "smooth", 0.05, 0.4);
+const m = new Model("snist-canteen"), PI = Math.PI, sheet = mat(0xdcdde0, "smooth", 0.3, 0.5, 0.12), wall = mat(0xece9e0, "plaster", 0.3), skylight = mat(0xd9dcd2, "smooth", 0.05, 0.4);
 // The range tapers slightly and leans 2 degrees west of the campus grid.
 m.at(1.6, 0, 0.6, -0.035, () => {
   mass(m, quad(-6, -35, 6, -29), 4.6, wall, { up: 0.6, top: roof }); for (const x of [-3.8, -1.4]) water(m, x, 4, -32.4, 0.95, 1.7); m.box(3, 1.9, 2.6, 3.2, 4, -32.2, wall);

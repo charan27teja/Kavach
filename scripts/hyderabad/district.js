@@ -6,7 +6,9 @@ import { PMTiles } from "pmtiles";
 import { VectorTile } from "@mapbox/vector-tile";
 import Pbf from "pbf";
 import { Earcut } from "three/src/extras/Earcut.js";
-import { heights } from "./heights.js";
+import { DRY, heights, rises } from "./heights.js";
+// Grounds laid out by hand, campus/*.json. Inside their ring they replace the streets, houses and trees of the archives.
+import SURVEYS from "surveys";
 
 const archives = {};
 const cache = new Map();
@@ -194,7 +196,8 @@ const PLAIN = [4, 0, 90, 1],
   PANELS = [4, 10, 0, 0],
   STEEL = [12, 0, 90, 1],
   PAVED = [3, 0, 140, 1],
-  SOIL = [1, 0, 60, 1];
+  SOIL = [1, 0, 60, 1],
+  VERGE = [2, 0, 60, 1];
 
 // Require an inset around the anchor, including courtyards. A vertex mean alone could put a
 // stair head in the street or outside an L-shaped building.
@@ -276,14 +279,52 @@ class Near {
   }
 }
 
-const WALLS = [
-  [240, 233, 216], [243, 238, 226], [236, 222, 196], [226, 207, 172], [244, 242, 235], [226, 206, 180],
-  [214, 220, 212], [232, 212, 198], [208, 218, 226], [236, 224, 184], [240, 233, 228], [219, 213, 202],
-  [204, 150, 122], [196, 210, 188], [241, 220, 200], [228, 228, 224], [246, 244, 238], [198, 192, 182],
-];
+// Paint seen on Hyderabad streets, as [share, colours]. Whitewash and cream lead, strong colours are the exception.
+const PAINTS = {
+  house: [
+    [38, [243, 241, 235], [236, 232, 222], [247, 246, 243], [229, 226, 217]],
+    [22, [234, 219, 186], [240, 228, 202], [226, 204, 164], [238, 222, 176]],
+    [5, [222, 194, 132], [230, 210, 152], [212, 178, 112]],
+    [7, [218, 176, 142], [226, 192, 164], [206, 158, 122]],
+    [5, [208, 158, 150], [222, 182, 174], [188, 126, 120]],
+    [3, [158, 98, 76], [142, 88, 72]],
+    [5, [166, 190, 158], [142, 168, 146], [192, 204, 172]],
+    [6, [160, 188, 206], [128, 160, 186], [186, 206, 216]],
+    [1, [172, 160, 184]],
+    [10, [160, 154, 143], [146, 141, 132], [172, 167, 156]],
+  ],
+  flats: [
+    [42, [244, 242, 237], [238, 234, 225], [232, 230, 224]],
+    [24, [234, 220, 190], [228, 208, 172], [240, 230, 208]],
+    [8, [206, 176, 140], [190, 160, 128]],
+    [8, [224, 178, 140], [212, 150, 116]],
+    [6, [186, 200, 178], [164, 190, 186]],
+    [5, [176, 196, 212]],
+    [7, [176, 174, 168], [150, 149, 146]],
+  ],
+  shops: [
+    [34, [240, 238, 232], [230, 227, 220]],
+    [20, [232, 216, 184], [222, 200, 160]],
+    [16, [168, 168, 166], [128, 130, 132], [98, 101, 106]],
+    [8, [142, 106, 82], [120, 84, 64]],
+    [6, [212, 168, 130], [196, 144, 106]],
+    [4, [162, 88, 76], [138, 70, 64]],
+    [6, [134, 164, 186], [104, 136, 164]],
+  ],
+  civic: [[50, [240, 233, 214], [234, 222, 190]], [25, [226, 198, 148], [214, 178, 124]], [15, [198, 116, 92], [178, 96, 76]], [10, [226, 228, 226]]],
+};
+// Sun and dust take a fifth of the colour out of every paint.
+const faded = (c) => { const grey = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]; return c.map((v) => Math.round(grey + (v - grey) * 0.8)); };
+for (const k in PAINTS) PAINTS[k] = PAINTS[k].flatMap(([share, ...tones]) => Array.from({ length: share }, (_, i) => faded(tones[i % tones.length])));
+const CEMENT = [[160, 155, 146], [146, 141, 133], [172, 168, 160]];
+// Roof decks: weathered cement, a white heat-reflecting coat, red oxide.
 const ROOFS = [
-  [172, 166, 155], [190, 184, 172], [151, 146, 138], [214, 208, 196], [166, 154, 138], [184, 170, 152], [160, 124, 104], [226, 223, 214],
+  [166, 162, 153, 0], [148, 144, 136, 0], [180, 175, 164, 0], [134, 130, 123, 0], [158, 150, 138, 0], [172, 169, 163, 0], [142, 136, 126, 0],
+  [166, 162, 153, 0], [152, 147, 138, 0], [177, 171, 160, 0], [138, 134, 126, 0], [160, 153, 142, 0], [170, 167, 160, 0],
+  [226, 226, 221, 1], [214, 213, 206, 1], [220, 219, 213, 1], [150, 108, 90, 2],
 ];
+/** The roof as the satellite sees it, six bits for each of red, green and blue. See roofs.py. */
+const seenRoof = (c) => [c >> 12, (c >> 6) & 63, c & 63].map((v) => (v * 255) / 63);
 const WALKS = ["footway", "path", "cycleway", "steps", "pedestrian"];
 const MAJOR = ["motorway", "trunk", "primary", "secondary", "tertiary"];
 const ARTERY = ["motorway", "trunk", "primary", "secondary"];
@@ -298,14 +339,22 @@ const STATIONS = [
 // Miyapur and Uppal depots, west, south, east, north. Their sidings lie on the ground.
 const DEPOTS = [[78.3685, 17.4985, 78.3742, 17.5046], [78.5512, 17.3862, 78.557, 17.3913]];
 
+/** Surveyed surfaces that nothing grows on. */
+const HARD = ["concrete", "setts", "brick", "asphalt"];
+
 const linear = (v) => ((v /= 255) < 0.04045 ? v * 0.0773993808 : (v * 0.9478672986 + 0.0521327014) ** 2.4);
-const TANKS = [[35, 39, 42], [222, 223, 217], [47, 93, 147], [201, 165, 60]].map((c) => c.map(linear));
+/** Trees per unit of budget. Beyond FULL of the radius a light crown of a sixth of the faces stands in for each. */
+const WOODS = 2.5,
+  FULL = 0.4;
+/** How far a crown of each kind reaches from the trunk at scale 1, in metres. */
+const REACH = [4, 2.3, 2.6, 3.4, 1.2];
+const TANKS = [[30, 33, 36], [226, 227, 222], [44, 92, 150], [196, 166, 84]].map((c) => c.map(linear));
 /**
  * Everything that is drawn many times, laid out as the graphics card wants it, so the page only passes it on.
  * One batch per ninth of the district, and whatever lies outside the view is skipped. Each entry says which
  * shape it repeats, with a matrix and a colour per copy and the space it takes up.
  */
-function sow(radius, { boxes, tanks, lamps, trees, shrubs }) {
+function sow(radius, { boxes, tanks, lamps, cars, trees, shrubs, planted }) {
   const out = [],
     third = (v) => Math.max(0, Math.min(2, Math.floor((v / radius + 1) * 1.5)));
   const lay = (shape, list, stride, place, wanted) => {
@@ -351,42 +400,70 @@ function sow(radius, { boxes, tanks, lamps, trees, shrubs }) {
     const s = tanks[k + 3],
       v = tanks[k + 4];
     stand(tanks[k], tanks[k + 1], tanks[k + 2], s, s, s, 0);
-    paint(...TANKS[v < 0.62 ? 0 : v < 0.8 ? 1 : v < 0.92 ? 2 : 3]);
+    paint(...TANKS[v < 0.7 ? 0 : v < 0.86 ? 1 : v < 0.96 ? 2 : 3]);
   };
   // A tank has 232 faces, more than the house below it, so beyond a street or two a plain drum stands in.
   const here = (k) => sq(tanks[k], tanks[k + 2]) < 110 * 110;
   lay("tank", tanks, 5, tank, here);
   lay("drum", tanks, 5, tank, (k) => !here(k));
   lay("lamp", lamps, 4, (k, stand) => stand(lamps[k], lamps[k + 1], lamps[k + 2], 1, 1, 1, lamps[k + 3]));
+  for (let kind = 0; kind < 7; kind++)
+    lay("car" + kind, cars, 6, (k, stand, paint) => {
+      stand(cars[k], cars[k + 1], cars[k + 2], 1, 1, 1, cars[k + 3]);
+      const v = cars[k + 5];
+      if (kind === 3) paint(1, 1, 1);
+      else {
+        // A red van could pass for a crew's vehicle, so vans are white or grey.
+        const chart = kind === 4 || kind === 6 ? BIKES : kind === 5 ? CARS.slice(0, 13) : CARS;
+        paint(...chart[Math.floor(part(v, 17) * chart.length)]);
+      }
+    }, (k) => cars[k + 4] === kind);
   // The whole part of a tree's fourth number is its height in metres, the rest its seed.
   const species = (k) => {
     const tall = Math.floor(trees[k + 3]),
       v = ((trees[k + 3] - tall) * 37.7) % 1;
-    return v < 0.68 || tall < 6 || tall > 16 ? 0 : v < 0.88 ? 1 : 2;
+    // 0 rain tree or neem, 1 silver oak, 2 coconut palm, 3 mango or fig, 4 mast tree
+    return tall < 6 || tall > 16 ? (v < 0.5 ? 0 : 3) : v < 0.4 ? 0 : v < 0.7 ? 3 : v < 0.82 ? 1 : v < 0.93 ? 2 : 4;
   };
-  for (const kind of [0, 1, 2])
+  const full = Math.max(200, radius * FULL) ** 2,
+    afar = (k) => sq(trees[k], trees[k + 2]) > full;
+  for (const [shape, kind, far] of [0, 1, 2, 3, 4].flatMap((k) => [["tree" + k, k], ["far" + k, k, true]]))
     lay(
-      "tree" + kind,
+      shape,
       trees,
       4,
       (k, stand, paint) => {
         const tall = Math.floor(trees[k + 3]),
           seed = trees[k + 3] - tall,
           r = (n) => (seed * n) % 1,
-          size = (tall + r(91.7) - 0.3) / [8.8, 10.6, 11][kind],
+          size = (tall + r(91.7) - 0.3) / [8.8, 10.6, 11, 8.4, 11][kind],
           girth = size ** 0.85 * (0.88 + 0.24 * r(57));
         stand(trees[k], trees[k + 1] - 0.1, trees[k + 2], girth, size, girth, r(413) * 6.283);
-        // Mostly dusty greens, with an occasional gulmohar in flower.
-        if (kind === 0 && r(733) > 0.975) paint(2.1, 0.62, 0.3);
-        else paint(0.76 + 0.46 * r(29), 0.72 + 0.32 * r(83), 0.66 + 0.46 * r(149));
+        // Greens only, from fresh to dusty. A red crown would read as an alert on this map.
+        paint(0.86 + 0.36 * r(29), 0.92 + 0.26 * r(83), 0.8 + 0.4 * r(149));
       },
-      (k) => species(k) === kind,
+      (k) => species(k) === kind && afar(k) === !!far,
+    );
+  // Surveyed trees: position, height, spread and kind are known one by one.
+  for (const [shape, kind, far] of [0, 1, 2, 3, 4].flatMap((k) => [["tree" + k, k], ["far" + k, k, true]]))
+    lay(
+      shape,
+      planted,
+      7,
+      (k, stand, paint) => {
+        const seed = planted[k + 6],
+          r = (n) => (seed * n) % 1,
+          girth = planted[k + 4] / REACH[kind];
+        stand(planted[k], planted[k + 1] - 0.1, planted[k + 2], girth, planted[k + 3] / [8.8, 10.6, 11, 8.4, 11][kind], girth, r(413) * 6.283);
+        paint(0.86 + 0.3 * r(29), 0.92 + 0.22 * r(83), 0.8 + 0.36 * r(149));
+      },
+      (k) => planted[k + 5] === kind && sq(planted[k], planted[k + 2]) > (radius * 0.55) ** 2 === !!far,
     );
   lay("shrub", shrubs, 4, (k, stand, paint) => {
     const size = shrubs[k + 3],
       v = (size * 137.3) % 1;
     stand(shrubs[k], shrubs[k + 1] - 0.06, shrubs[k + 2], size * 1.15, size, size * 1.15, v * 6.283);
-    paint(0.72 + 0.6 * v, 0.72 + 0.3 * ((v * 7.1) % 1), 0.6 + 0.4 * ((v * 3.7) % 1));
+    paint(0.76 + 0.5 * v, 0.8 + 0.3 * ((v * 7.1) % 1), 0.7 + 0.36 * ((v * 3.7) % 1));
   });
   return out;
 }
@@ -440,8 +517,34 @@ function spine(pts, step) {
   return out;
 }
 
+/** What is left of a line outside the hand-made plans, cut where it crosses their edge. */
+function outsideOf(line, own) {
+  const on = line.map(own);
+  if (!on.includes(true)) return [line];
+  const out = [];
+  let run = on[0] ? null : [line[0]];
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1],
+      b = line[i];
+    if (on[i] !== on[i - 1]) {
+      let lo = 0,
+        hi = 1;
+      for (let k = 0; k < 10; k++) {
+        const t = (lo + hi) / 2;
+        own({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }) === on[i - 1] ? (lo = t) : (hi = t);
+      }
+      const cut = { x: a.x + (b.x - a.x) * lo, y: a.y + (b.y - a.y) * lo };
+      if (run) out.push([...run, cut]), (run = null);
+      else run = [cut];
+    }
+    if (run) run.push(b);
+  }
+  if (run) out.push(run);
+  return out.filter((l) => l.length > 1 && Math.hypot(l.at(-1).x - l[0].x, l.at(-1).y - l[0].y) > 4);
+}
+
 /** Streets on the ground, joined at shared corners, with a width that changes gently from one piece to the next. */
-function streetGraph(near, segments, local, close, paved) {
+function streetGraph(near, segments, local, close, paved, own) {
   const nodes = new Map(),
     roads = [];
   const key = (x, y) => x * 1e8 + y;
@@ -462,7 +565,7 @@ function streetGraph(near, segments, local, close, paved) {
       // Bridges are drawn as decks, not painted on the ground beneath them.
       if (!w || bridge || kind === "metro") continue;
       for (const raw of f.loadGeometry())
-        for (const line of inTile(raw)) {
+        for (const line of inTile(raw).flatMap((l) => (kind === "rail" ? [l] : outsideOf(l, (p) => own(local(t, [p])[0]))))) {
           const pts = local(t, line);
           if (pts.length < 2 || !close(pts, 60)) continue;
           // Drives inside a campus are pale concrete with no lane markings, like its paths.
@@ -869,6 +972,24 @@ function drawDecks({ shell, chains, spans, streets, ground, reserved, radius, st
     }
     return out;
   };
+  /** How an embankment ends on either side: a grass slope down to the first street, or a median to the other carriageway. */
+  const shoulders = (c) => {
+    for (const p of c.v)
+      p.bank = [-1, 1].map((side, e) => {
+        const want = clamp((p.y - p.ground) * 1.75, 0.5, 24);
+        for (let d = 1; d < 24; d++) {
+          const [x, , z] = point(p, side * (p.edge[e] + d), 0),
+            g = spans.at(x, z).find((g) => {
+              const t = (x - g.ax) * g.ux + (z - g.az) * g.uz;
+              return g.chain !== c && g.chain.bank && t >= 0 && t <= g.len && Math.hypot(x - g.ax - g.ux * t, z - g.az - g.uz * t) < mix(g.a.h, g.b.h, t / g.len);
+            });
+          if (g) return { run: d, to: mix(g.a.y, g.b.y, 0.5) - p.y - 0.06, mate: g.chain.id };
+          if (d < want && streets.on(x, z, 0.8)) return { run: Math.max(0.4, d - 1), to: p.ground - p.y - 0.3 };
+        }
+        return { run: want, to: p.ground - p.y - 0.3 };
+      });
+  };
+  for (const c of chains) if (c.bank && c.type === "road") shoulders(c);
   for (const c of chains) {
     const { v, type } = c,
       road = type === "road",
@@ -932,13 +1053,29 @@ function drawDecks({ shell, chains, spans, streets, ground, reserved, radius, st
           const lip = (p) => (a.hall && b.hall ? 0.05 : road && p.y - p.ground < 0.3 ? 0.3 : wall);
           const tint = type === "walk" ? [96, 112, 124] : CONCRETE,
             look = type === "walk" ? STEEL : PLAIN;
-          for (const [p0, p1] of road || type === "walk" ? guarded(c, a, b, side, e) : [[a, b]]) {
+          const banked = solid && a.bank && b.bank;
+          if (banked) {
+            // Steel rail on posts instead of a parapet, then the slope or the median.
+            const rail = (p) => edge(p) - 0.12;
+            for (const n0 of [n, back]) strip(side, rail, () => 0.42, rail, () => 0.74, n0, [160, 164, 162], 0.95, STEEL);
+            for (let s = 0, l = b.s - a.s; s < l && Math.hypot(a.x, a.z) < radius * 0.6; s += 4) {
+              const p = between(a, b, s / l),
+                foot = point(p, side * (mix(edge(a), edge(b), s / l) - 0.04), -0.1);
+              shell.beam(foot, [foot[0], foot[1] + 0.86, foot[2]], 0.1, 0.12, [136, 140, 138], STEEL);
+            }
+            const flat = a.bank[e].mate !== undefined && b.bank[e].mate !== undefined;
+            if (!flat || c.id < a.bank[e].mate) {
+              const tall = Math.max(0.1, a.y - a.ground),
+                k = flat ? 1 : tall / Math.hypot(tall, a.bank[e].run);
+              strip(side, edge, () => -0.05, (p) => edge(p) + p.bank[e].run, (p) => p.bank[e].to, flat ? [0, 1, 0] : [n[0] * k, Math.sqrt(1 - k * k), n[2] * k], [90, 97, 62], 0.95, VERGE);
+            }
+          } else for (const [p0, p1] of road || type === "walk" ? guarded(c, a, b, side, e) : [[a, b]]) {
             strip(side, (p) => edge(p) - thick, () => 0, (p) => edge(p) - thick, lip, back, tint, 0.8, look, undefined, p0, p1);
             strip(side, (p) => edge(p) - thick, lip, edge, lip, [0, 1, 0], tint, 1, look, undefined, p0, p1);
             strip(side, edge, lip, edge, () => 0, n, tint, 0.95, look, undefined, p0, p1);
           }
           strip(side, edge, () => 0, edge, () => -0.45, n, tint, 0.95, look);
-          if (solid) strip(side, edge, () => -0.45, edge, foot, n, CONCRETE, 0.85, PANELS, [[a.s, a.y - 0.45, 1, 1], [a.s, a.ground - 0.7, 1, 1], [b.s, b.y - 0.45, 1, 1], [b.s, b.ground - 0.7, 1, 1]]);
+          if (solid && !banked) strip(side, edge, () => -0.45, edge, foot, n, CONCRETE, 0.85, PANELS, [[a.s, a.y - 0.45, 1, 1], [a.s, a.ground - 0.7, 1, 1], [b.s, b.y - 0.45, 1, 1], [b.s, b.ground - 0.7, 1, 1]]);
         }
         if (solid) continue;
         if (deep < 0.5) strip(side, () => 0, () => -deep, edge, () => -deep, [0, -1, 0], CONCRETE, 0.5, PLAIN);
@@ -959,6 +1096,13 @@ function drawDecks({ shell, chains, spans, streets, ground, reserved, radius, st
       const face = (p, dir) => {
         if (p.clear < 0.15 && p.y - p.ground < 0.35) return;
         const low = p.ground - p.y - 0.7;
+        // Wing walls hold the slopes beside a bridge.
+        p.bank?.forEach(({ run, to, mate }, e) => {
+          const side = e ? 1 : -1,
+            [i, o] = [side * p.edge[e], side * (p.edge[e] + run)],
+            size = (off, dy) => [off, p.y + dy, 1, 1];
+          if (mate === undefined || c.id < mate) shell.sheet(point(p, i, low), point(p, o, low), point(p, i, -0.05), point(p, o, to), [p.ux * dir, 0, p.uz * dir], CONCRETE, 0.75, PANELS, [size(i, low), size(o, low), size(i, 0), size(o, to)]);
+        });
         shell.sheet(point(p, -p.edge[0], low), point(p, p.edge[1], low), point(p, -p.edge[0], 0), point(p, p.edge[1], 0), [p.ux * dir, 0, p.uz * dir], CONCRETE, 0.7, PANELS, [[-p.edge[0], p.ground, 1, 1], [p.edge[1], p.ground, 1, 1], [-p.edge[0], p.y, 1, 1], [p.edge[1], p.y, 1, 1]]);
       };
       if (road || type === "rail") {
@@ -970,7 +1114,7 @@ function drawDecks({ shell, chains, spans, streets, ground, reserved, radius, st
         shell.sheet(point(p, -p.edge[0], -deep), point(p, p.edge[1], -deep), point(p, -p.edge[0], 0), point(p, p.edge[1], 0), [p.ux * (i ? 1 : -1), 0, p.uz * (i ? 1 : -1)], CONCRETE, 0.8, PLAIN);
       }
       c.last = solid;
-      if (solid || (road && clear < 3.7)) ground.line([a.x, a.z], [b.x, b.z], Math.max(a.h, b.h) + 0.6, RAMP);
+      if (solid || (road && clear < 3.7)) ground.line([a.x, a.z], [b.x, b.z], Math.max(a.h, b.h) + (solid && a.bank ? Math.max(...a.bank.map((s) => s.run)) : 0.6), RAMP);
     }
     stand(c, { deep, road, metro, wet, piers });
   }
@@ -1119,7 +1263,7 @@ function pairStreets(streets) {
 }
 
 /** Kerbs, footpaths, medians, lamps and the marks painted on the road. */
-function dressStreets({ shell, streets, ground, surface, reserved, radius, lamps, shrubs }) {
+function dressStreets({ shell, streets, ground, surface, reserved, radius, lamps, cars, shrubs }) {
   const { roads, nodes, on } = streets,
     white = [],
     yellow = [],
@@ -1248,6 +1392,36 @@ function dressStreets({ shell, streets, ground, surface, reserved, radius, lamps
           break;
         }
       }
+    // Parked at the kerb, on one side of a narrow street and never at a crossing. Scenery, so always out of the lane.
+    if (cars && !r.link) {
+      const reach = Math.min(radius * 0.72, 340);
+      for (const side of [-1, 1]) {
+        if (r.half < 4.4 && side !== (hash(r.id, 5) < 0.5 ? 1 : -1)) continue;
+        for (let s = 9 + 5 * hash(r.id, side + 7), i = 1; s < r.length - 9 && cars.n < 6 * 800; ) {
+          while (i < list.length - 1 && list[i].s < s) i++;
+          const a = list[i - 1],
+            b = list[i],
+            f = clamp((s - a.s) / (b.s - a.s || 1), 0, 1),
+            half = Math.min(a.h, b.h),
+            seed = hash(r.id * 131 + side, Math.round(s * 10)),
+            narrow = half < 3,
+            // Motorbikes everywhere, cars where there is room, more autos and vans on the main roads.
+            v = part(seed, 3),
+            kind = narrow || v < 0.34 ? 4 : v < 0.54 ? 0 : v < 0.68 ? 1 : v < 0.82 ? 2 : v < 0.94 ? 3 : 5,
+            o = side * (half - (kind === 4 ? 0.75 : 1.05)),
+            x = mix(a.x, b.x, f) - b.uz * o,
+            z = mix(a.z, b.z, f) + b.ux * o,
+            free = part(seed, 9) < (kind === 4 ? 0.5 : r.artery ? 0.3 : 0.42) && half > 1.9 && !a.off && !b.off && !(side > 0 && b.mate);
+          s += kind === 4 ? 1.1 + (part(seed, 11) < 0.25 ? 9 : 0) : 5.4;
+          if (!free || Math.hypot(x, z) > reach || out(x, z) || ground.at(x, z) & (HOUSE | WET | RAMP | DECK) || streets.third(x, z, r, null, 3)) continue;
+          // Nobody parks on an open road: a house must stand within reach.
+          if (![3, 8, 14, 22].some((d) => [side, -side].some((k) => ground.at(mix(a.x, b.x, f) - b.uz * k * (half + d), mix(a.z, b.z, f) + b.ux * k * (half + d)) & HOUSE))) continue;
+          // A bike stands across the kerb, everything else along it.
+          const turn = Math.atan2(b.ux, b.uz) + (kind === 4 ? 1.15 + 0.4 * part(seed, 13) : (side > 0 ? 0 : Math.PI) + 0.05 * (part(seed, 13) - 0.5));
+          cars.push(x, surface(x, z) + 0.02, z, turn, kind === 4 && part(seed, 15) < 0.55 ? 6 : kind, seed);
+        }
+      }
+    }
     // Markings. They stop wherever another street crosses.
     const crossed = (a, b) => [a, b, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]].some(([x, z]) => streets.third(x, z, r, null, -0.1, true));
     const stretch = (o, s) => {
@@ -1639,7 +1813,33 @@ function drawStation(s, { shell, streets, ground, elevation, reserved }) {
 const CIVIC = /school|college|university|hospital|library|government|public|dormitory|civic|post_office|fire_station/;
 const WORKS = /industrial|warehouse|shed|hangar|garage|greenhouse|storage_tank|cowshed|stadium|sports/;
 const CANOPY = /^(roof|shelter|parking)$/;
-const SHEETS = [[92, 128, 158], [150, 154, 156], [168, 172, 172], [142, 92, 72], [96, 126, 108], [134, 128, 120]];
+// Profiled sheet: bright blue on every second roof, the rest galvanised, white, red or green.
+const SHEETS = [[66, 134, 186], [150, 156, 160], [84, 150, 198], [186, 190, 190], [58, 118, 168], [138, 138, 134], [150, 84, 68], [92, 128, 110], [122, 116, 108]];
+const BLUE_SHEETS = [0, 2, 4].map((i) => SHEETS[i]), GREY_SHEETS = [1, 3, 5, 8].map((i) => SHEETS[i]);
+// Wall pictures, in the order of the table in facade().
+const ROUND = Array.from({ length: 8 }, (_, i) => [Math.cos((i * Math.PI) / 4), Math.sin((i * Math.PI) / 4)]);
+const HOUSE_WALL = 20, FLATS = 21, VILLA = 22, SHOPS = 23, CIVIL = 24, RAW = 25, TOWER = 26, BLANK = 27, OFFICES = 28;
+
+/** Cut an outline in two along a line. Nothing if the line would leave more than two pieces. */
+function cleave(ring, nx, nz, d) {
+  const side = ring.map((p) => p[0] * nx + p[1] * nz - d),
+    a = [],
+    b = [];
+  let cuts = 0;
+  ring.forEach((p, i) => {
+    const q = ring[(i + 1) % ring.length],
+      s = side[i],
+      t = side[(i + 1) % ring.length];
+    (s >= 0 ? a : b).push(p);
+    if (s >= 0 !== t >= 0) {
+      const m = [mix(p[0], q[0], s / (s - t)), mix(p[1], q[1], s / (s - t))];
+      m.cut = true;
+      cuts++;
+      a.push(m), b.push(m);
+    }
+  });
+  return cuts === 2 && a.length > 2 && b.length > 2 ? [a, b] : null;
+}
 
 /** The best spot for a stair head: the middle if it is roomy, otherwise the roomiest of a coarse grid. */
 function anchor(rings, x, z) {
@@ -1660,31 +1860,31 @@ function anchor(rings, x, z) {
 async function neighbourhood({ id, mx, my, scale, radius, budget, detail, sites = [], terrain, masks = 0, audit = false }) {
   const metres = (n) => scale / n; // width of one tile when the world is n tiles across
   // Terrain first: everything else stands on it. Match MapLibre's bilinear lookup exactly.
-  let elevation = () => 0;
-  if (terrain) {
+  const sampler = async (name, decode, fallback) => {
     const px = 8192 * 256,
       loaded = new Map(),
       jobs = [];
     const lo = [Math.floor((mx - radius / scale) * 8192), Math.floor((my - radius / scale) * 8192)],
       hi = [Math.floor((mx + radius / scale) * 8192 + 0.01), Math.floor((my + radius / scale) * 8192 + 0.01)];
     for (let x = lo[0]; x <= hi[0]; x++)
-      for (let y = lo[1]; y <= hi[1]; y++) jobs.push(read("relief", 13, x, y, heights).then((h) => loaded.set(x * 8192 + y, h)));
+      for (let y = lo[1]; y <= hi[1]; y++) jobs.push(read(name, 13, x, y, decode).then((h) => loaded.set(x * 8192 + y, h)));
     await Promise.all(jobs);
     const at = (i, j) => loaded.get((i >> 8) * 8192 + (j >> 8))?.[(j & 255) * 256 + (i & 255)];
-    elevation = (x, z) => {
+    return (x, z) => {
       const u = (mx + x / scale) * px,
         v = (my + z / scale) * px,
         i = Math.floor(u),
         j = Math.floor(v),
         s = u - i,
         t = v - j;
-      const a = at(i, j) ?? 0,
+      const a = at(i, j) ?? fallback,
         b = at(i + 1, j) ?? a,
         c = at(i, j + 1) ?? a,
         d = at(i + 1, j + 1) ?? c;
       return (a * (1 - s) + b * s) * (1 - t) + (c * (1 - s) + d * s) * t;
     };
-  }
+  };
+  const [elevation, rising] = await Promise.all([terrain ? sampler("relief", heights, 0) : () => 0, sampler("rise", rises, DRY).catch(() => null)]);
   // Ground grid. Triangles stay below 10 m so the surface follows the 18 m terrain samples.
   const cells = Math.min(180, Math.ceil((2 * radius) / 9)),
     side = cells + 1,
@@ -1701,6 +1901,14 @@ async function neighbourhood({ id, mx, my, scale, radius, budget, detail, sites 
       land.normal.set([-gx / l, 1 / l, -gz / l], 3 * k);
       if (i < cells && j < cells) land.index.set([k, k + side, k + 1, k + 1, k + side, k + side + 1], 6 * (j * cells + i));
     }
+  // How far the river has to rise before it stands on each corner of the ground. Far from a river there is nothing to draw.
+  let rise = null;
+  if (rising) {
+    rise = new Float32Array(side * side);
+    let least = DRY;
+    for (let j = 0, k = 0; j < side; j++) for (let i = 0; i < side; i++, k++) least = Math.min(least, (rise[k] = rising(i * step - radius, j * step - radius)));
+    if (least > 10) rise = null;
+  }
   /** Height of the drawn ground, so kerbs lie on its triangles and never sink into or float above them. */
   const surface = (x, z) => {
     const u = clamp((x + radius) / step, 0, cells - 1e-4),
@@ -1721,6 +1929,15 @@ async function neighbourhood({ id, mx, my, scale, radius, budget, detail, sites 
   const fenced = pads.flat().map((ring) => ({ ring, x0: Math.min(...ring.map((p) => p[0])), x1: Math.max(...ring.map((p) => p[0])), z0: Math.min(...ring.map((p) => p[1])), z1: Math.max(...ring.map((p) => p[1])) }));
   const reserved = (x, z) => fenced.some((p) => x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1 && contains(p.ring, x, z));
   const place = (lng, lat) => [((lng + 180) / 360 - mx) * scale, ((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2 - my) * scale];
+
+  const surveys = SURVEYS.map((s) => {
+    const [x, z] = place(...s.at),
+      put = (ring) => ring.map((p) => [p[0] + x, p[1] + z, ...p.slice(2)]),
+      rings = [s.ring, ...(s.estates ?? [])].map(put),
+      side = (k, f) => f(...rings.flat().map((p) => p[k]));
+    return { ...s, x, z, put, rings, box: [side(0, Math.min), side(1, Math.min), side(0, Math.max), side(1, Math.max)] };
+  }).filter(({ box: [x0, z0, x1, z1] }) => x0 < radius && x1 > -radius && z0 < radius && z1 > -radius);
+  const own = ([x, z]) => surveys.some(({ rings, box }) => x > box[0] && x < box[2] && z > box[1] && z < box[3] && rings.some((ring) => contains(ring, x, z)));
 
   const tiles = (z) => {
     const n = 2 ** z,
@@ -1744,10 +1961,11 @@ async function neighbourhood({ id, mx, my, scale, radius, budget, detail, sites 
   const shell = new Shell();
 
   // Streets and everything that crosses above them.
-  const streets = streetGraph(near, segments, local, close, ([x, z]) => campuses.some((ring) => contains(ring, x, z)));
+  const streets = streetGraph(near, segments, local, close, ([x, z]) => campuses.some((ring) => contains(ring, x, z)), own);
   pairStreets(streets);
   const { roads } = streets;
   for (const r of roads) for (let i = 1; i < r.pts.length; i++) ground.line(r.pts[i - 1], r.pts[i], r.half + 0.3, r.car || r.kind === "rail" ? LANE : WALK);
+  for (const s of surveys) for (const { kind, ring } of s.grounds) if (HARD.includes(kind)) ground.polygon([s.put(ring)], WALK);
   // Runways, taxiways and aprons. Nothing grows or is parked there by chance.
   const airfield = { apron: [], taxiway: [], runway: [], lines: [] };
   near.forEach((t, n) => {
@@ -1800,7 +2018,7 @@ async function neighbourhood({ id, mx, my, scale, radius, budget, detail, sites 
           zs = polygon[0].map((p) => p[1]);
         if (Math.min(...xs) > radius || Math.max(...xs) < -radius || Math.min(...zs) > radius || Math.max(...zs) < -radius) continue;
         const levels = polygon[0].filter(([x, z]) => Math.abs(x) < radius && Math.abs(z) < radius).map(([x, z]) => elevation(x, z)).sort((a, b) => a - b);
-        const inner = levels.length ? levels[Math.floor(levels.length * 0.12)] : elevation(clamp(xs[0], -radius, radius), clamp(zs[0], -radius, radius));
+        const inner = levels.length ? levels[Math.floor(levels.length * 0.3)] : elevation(clamp(xs[0], -radius, radius), clamp(zs[0], -radius, radius));
         ground.polygon(polygon, WET);
         const points = [],
           holes = [];
@@ -1864,7 +2082,7 @@ async function neighbourhood({ id, mx, my, scale, radius, budget, detail, sites 
         lifted = f.properties.b;
       if (dist > radius * 1.02 && !lifted) continue;
       const key = Math.round(t.x * 4096 + (a + c) / 2) + ":" + Math.round(t.y * 4096 + (b + d) / 2) + ":" + (c - a);
-      if (seen.has(key) || reserved(cx, cz)) continue;
+      if (seen.has(key) || reserved(cx, cz) || own([cx, cz])) continue;
       seen.add(key);
       const rings = [];
       // Outer rings are clockwise on screen, so a positive area starts a new footprint.
@@ -1910,11 +2128,13 @@ async function neighbourhood({ id, mx, my, scale, radius, budget, detail, sites 
     while (s.v0 < -6.5 && hits(s.v0) > 1) s.v0 += 0.5;
   }
   const lamps = new Bytes(Float32Array, 2048),
+    // Not on small devices: a car is as detailed as the house behind it.
+    cars = detail > 10000 ? new Bytes(Float32Array, 4096) : null,
     beds = [];
   drawDecks({ shell, chains, spans, streets, ground, reserved, radius, stations });
   for (const s of stations) ground.polygon([s.ring], DECK);
   for (const s of stations) if (!reserved(s.x, s.z) && Math.hypot(s.x, s.z) < radius) drawStation(s, { shell, streets, ground, elevation, reserved });
-  const paint0 = dressStreets({ shell, streets, ground, surface, reserved, radius, lamps, shrubs: beds });
+  const paint0 = dressStreets({ shell, streets, ground, surface, reserved, radius, lamps, cars, shrubs: beds });
 
   const drawn = shell.count;
 
@@ -1944,6 +2164,12 @@ async function neighbourhood({ id, mx, my, scale, radius, budget, detail, sites 
   };
   const full = () => boxes.n >= detail * 10;
   const open = (x, z) => !(ground.at(x, z) & (HOUSE | LANE | DECK | RAMP));
+  // Market stalls where photographs show them. They come first, because the houses can use up all the small boxes.
+  for (const s of surveys)
+    for (const [x, z, turn, w, d, hue, kind] of s.put(s.stalls ?? [])) {
+      const dist = Math.hypot(x, z);
+      if (dist < radius * 0.8 && !full()) stall({ shell, box, x, z, y: surface(x, z), turn, w, d, hue, kind, fine: dist < radius * 0.5 });
+    }
   /** A horizontal lid over an outline, with holes, facing up or down. */
   const lid = (polygon, y, ny, tint, ao, look, bays) => {
     const flat = [],
@@ -1962,6 +2188,58 @@ async function neighbourhood({ id, mx, my, scale, radius, budget, detail, sites 
       const [a, b, c] = [2 * faces[k], 2 * faces[k + 1], 2 * faces[k + 2]],
         up = (flat[b + 1] - flat[a + 1]) * (flat[c] - flat[a]) - (flat[b] - flat[a]) * (flat[c + 1] - flat[a + 1]) > 0;
       shell.index.three(start + faces[k], start + faces[k + (up === ny > 0 ? 1 : 2)], start + faces[k + (up === ny > 0 ? 2 : 1)]);
+    }
+  };
+  /** A sheet roof on four thin posts. */
+  const awning = (x, y, z, w, d, turn, tone) => {
+    box(x, y + 2.45, z, w, 0.08, d, turn, tone);
+    const cos = Math.cos(turn),
+      sin = Math.sin(turn);
+    for (const u of [-1, 1]) for (const v of [-1, 1]) {
+      const [p, q] = [u * (w / 2 - 0.2), v * (d / 2 - 0.2)];
+      box(x + p * cos + q * sin, y + 1.2, z - p * sin + q * cos, 0.09, 2.4, 0.09, turn, [120, 124, 128]);
+    }
+  };
+  /** A hipped roof over four corners, with eaves that overhang the wall. */
+  const hip = (ring, y, tint) => {
+    const [mx, mz] = [0, 1].map((k) => ring.reduce((s, p) => s + p[k] / 4, 0)),
+      wide = ring.map((p) => {
+        const l = Math.hypot(p[0] - mx, p[1] - mz);
+        return [mx + (p[0] - mx) * (1 + 0.55 / l), mz + (p[1] - mz) * (1 + 0.55 / l)];
+      }),
+      gap = (i, j) => Math.hypot(wide[i][0] - wide[j][0], wide[i][1] - wide[j][1]),
+      [a, b, c, d] = gap(0, 1) + gap(2, 3) >= gap(1, 2) + gap(3, 0) ? wide : [wide[1], wide[2], wide[3], wide[0]],
+      half = Math.min(Math.hypot(b[0] - c[0], b[1] - c[1]), Math.hypot(a[0] - d[0], a[1] - d[1])) / 2,
+      long = Math.hypot(a[0] - b[0], a[1] - b[1]),
+      e = [(a[0] + d[0]) / 2, (a[1] + d[1]) / 2],
+      f = [(b[0] + c[0]) / 2, (b[1] + c[1]) / 2],
+      k = Math.min(0.5, half / long),
+      top = y + half * 0.52,
+      r = [mix(e[0], f[0], k), top, mix(e[1], f[1], k)],
+      s = [mix(f[0], e[0], k), top, mix(f[1], e[1], k)];
+    for (const [p, q, u, v] of [[a, b, r, s], [c, d, s, r], [b, c, s, s], [d, a, r, r]]) {
+      const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1,
+        [ex, ez] = [(q[0] - p[0]) / l, (q[1] - p[1]) / l],
+        out = [ez, -ex],
+        turned = (p[0] - mx) * out[0] + (p[1] - mz) * out[1] < 0 ? -1 : 1,
+        slope = Math.hypot(half, half * 0.52),
+        n = [(out[0] * turned * 0.52 * half) / slope, half / slope, (out[1] * turned * 0.52 * half) / slope],
+        along = (w) => (w[0] - p[0]) * ex + (w[2] - p[1]) * ez,
+        tile = [4, 12, 90, 1];
+      shell.join(
+        shell.vertex(p[0], y, p[1], ...n, tint, 0.95, tile, 0, 0, 1, 1),
+        shell.vertex(q[0], y, q[1], ...n, tint, 0.95, tile, l, 0, 1, 1),
+        shell.vertex(...u, ...n, tint, 1, tile, along(u), slope, 1, 1),
+        shell.vertex(...v, ...n, tint, 1, tile, along(v), slope, 1, 1),
+        n,
+      );
+      shell.join(
+        shell.vertex(p[0], y - 0.14, p[1], out[0] * turned, 0, out[1] * turned, [120, 110, 100], 0.7, PLAIN),
+        shell.vertex(q[0], y - 0.14, q[1], out[0] * turned, 0, out[1] * turned, [120, 110, 100], 0.7, PLAIN),
+        shell.vertex(p[0], y, p[1], out[0] * turned, 0, out[1] * turned, [120, 110, 100], 0.9, PLAIN),
+        shell.vertex(q[0], y, q[1], out[0] * turned, 0, out[1] * turned, [120, 110, 100], 0.9, PLAIN),
+        [out[0] * turned, 0, out[1] * turned],
+      );
     }
   };
   const longest = (ring) => {
@@ -2043,114 +2321,188 @@ async function neighbourhood({ id, mx, my, scale, radius, budget, detail, sites 
       }
       if (!shed && !CIVIC.test(kind) && h < 13 && size > 45 && size < 620) homes.push({ ring: polygon[0], seed, dist });
       const office = /office|commercial|retail|hotel|supermarket/.test(kind),
-        corridor = cx < westEdge;
-      // 0 plain, 1 house, 2 shops with offices above, 3 curtain wall, 4 apartments
-      let style = 1;
-      if (works) style = 0;
-      else if (shed) style = size > 9 && size < 90 && onFrontage(cx, cz) ? 2 : 0;
-      else if (CIVIC.test(kind)) style = 1;
-      else if (h >= 24) style = size > 350 && (office || part(seed, 3) < (corridor ? 0.55 : 0.12)) ? 3 : office ? 2 : 4;
-      else if (h >= 13) style = office || (street && part(seed, 3) < 0.45) ? 2 : part(seed, 3) > (corridor ? 0.9 : 0.975) ? 3 : 4;
-      else if (street || office) style = 2;
-      const floorHeight = style === 3 ? 3.9 : style === 2 ? 3.4 : 3.1,
-        floors = Math.max(1, Math.round(h / floorHeight)),
+        corridor = cx < westEdge,
+        civic = CIVIC.test(kind),
+        glazed = !shed && !civic && ((h >= 24 && size > 350 && (office || part(seed, 3) < (corridor ? 0.55 : 0.12))) || (h >= 13 && h < 24 && !office && !street && part(seed, 3) > (corridor ? 0.9 : 0.975))),
+        trade = !shed && !civic && !glazed && (office || (street && (h < 13 || (h < 24 && part(seed, 3) < 0.45))) || (h >= 13 && h < 24 && office)),
+        // Bungalows with stone, wood and large panes stand in the western hills, and here and there elsewhere.
+        villa = !shed && !civic && !trade && !glazed && h < 13 && size > 90 && size < 520 && part(seed, 23) < (corridor ? 0.45 : 0.1),
+        raw = !shed && !civic && !glazed && !trade && h < 20 && part(seed, 24) < 0.045,
+        style = shed ? (!works && size > 9 && size < 90 && street ? SHOPS : 0)
+          : civic ? CIVIL : glazed ? TOWER : trade ? (h >= 13 ? OFFICES : SHOPS) : raw ? RAW : villa ? VILLA : h >= 10.5 || size > 420 ? FLATS : HOUSE_WALL,
+        floors = Math.max(1, Math.round(h / (glazed ? 3.7 : trade ? 3.4 : 3.1))),
         rise = h / floors,
-        bayWidth = style === 3 ? 1.6 : style === 2 ? 2.8 : style === 4 ? 3.1 : 2.6;
-      let tint = WALLS[Math.floor(part(seed, 1) * WALLS.length)];
-      if (style === 3) tint = [196, 200, 202];
-      if (style === 0) tint = part(seed, 4) < 0.4 ? [168, 160, 148] : [196, 182, 160];
-      const layer = style === 3 ? 4 : part(seed, 5) < 0.6 ? 5 : 6,
-        look = [layer, style, Math.floor(seed * 255), Math.min(255, floors)],
-        flat = [layer, 0, look[2], 0],
-        parapet = shed || block ? 0 : style === 3 ? 1.3 : 0.75 + part(seed, 6) * 0.45,
+        bayWidth = 3,
+        chart = PAINTS[style === FLATS || style === VILLA ? "flats" : trade ? "shops" : civic ? "civic" : "house"];
+      let tint = chart[Math.floor(part(seed, 1) * chart.length)];
+      if (part(seed, 23) < 0.58 && surveys.some((s) => Math.hypot(cx - s.x, cz - s.z) < (s.town ?? 0))) tint = WEATHERED[Math.floor(part(seed, 24) * WEATHERED.length)];
+      if (glazed) tint = [206, 209, 210];
+      if (raw) tint = CEMENT[Math.floor(part(seed, 4) * 3)];
+      if (!style) tint = part(seed, 4) < 0.5 ? CEMENT[Math.floor(part(seed, 5) * 3)] : [206, 198, 180];
+      const layer = glazed || raw ? 4 : part(seed, 5) < 0.6 ? 5 : 6,
+        dye = Math.floor(seed * 255),
+        flat = [layer, 0, dye, 1],
+        parapet = shed || block ? 0 : glazed ? 1.3 : 0.8 + part(seed, 6) * 0.35,
         rim = top + parapet,
         thick = 0.2,
-        cap = tint.map((v) => Math.min(255, v * 1.04)),
-        edge = tint.map((v) => v * 0.94);
-      for (const ring of polygon)
-        for (let i = 0; i < ring.length; i++) {
-          const a = ring[i],
-            b = ring[(i + 1) % ring.length],
+        cap = tint.map((v) => Math.min(255, v * 1.03)),
+        edge = tint.map((v) => v * 0.94),
+        cement = CEMENT[Math.floor(part(seed, 25) * 3)],
+        // A bare side wall is left in cement, in brick, or painted like the front.
+        bare = part(seed, 26) < 0.45 ? [[layer, BLANK, dye, floors], tint] : part(seed, 26) < 0.86 ? [[4, BLANK, dye, floors], cement] : [[4, RAW, 254, floors], cement],
+        [ux, uz] = longest(polygon[0]);
+      const face = (a, b, foot, rim, n, len, look, tint, ao = 0.62) => {
+        const bays = Math.max(1, Math.round(len / bayWidth)),
+          solid = len < 1.5 || !style,
+          L = solid ? flat : look,
+          w = solid ? 0 : len / bays,
+          v0 = (foot - level) / rise,
+          v1 = (rim - level) / rise;
+        shell.quad(
+          shell.vertex(a[0], foot, a[1], n[0], 0, n[1], tint, ao, L, 0, v0, w, rise),
+          shell.vertex(b[0], foot, b[1], n[0], 0, n[1], tint, ao, L, bays, v0, w, rise),
+          shell.vertex(a[0], rim, a[1], n[0], 0, n[1], tint, 1, L, 0, v1, w, rise),
+          shell.vertex(b[0], rim, b[1], n[0], 0, n[1], tint, 1, L, bays, v1, w, rise),
+        );
+      };
+      /** The top of a parapet and its inner side. */
+      const coping = (a, b, n, top, rim) => {
+        const ix = -n[0] * thick,
+          iz = -n[1] * thick;
+        shell.quad(
+          shell.vertex(a[0], rim, a[1], 0, 1, 0, cap, 1, flat),
+          shell.vertex(b[0], rim, b[1], 0, 1, 0, cap, 1, flat),
+          shell.vertex(a[0] + ix, rim, a[1] + iz, 0, 1, 0, cap, 1, flat),
+          shell.vertex(b[0] + ix, rim, b[1] + iz, 0, 1, 0, cap, 1, flat),
+        );
+        shell.quad(
+          shell.vertex(b[0] + ix, top, b[1] + iz, -n[0], 0, -n[1], tint, 0.55, flat),
+          shell.vertex(a[0] + ix, top, a[1] + iz, -n[0], 0, -n[1], tint, 0.55, flat),
+          shell.vertex(b[0] + ix, rim, b[1] + iz, -n[0], 0, -n[1], tint, 1, flat),
+          shell.vertex(a[0] + ix, rim, a[1] + iz, -n[0], 0, -n[1], tint, 1, flat),
+        );
+      };
+      const edges = (ring) =>
+        ring.flatMap((a, i) => {
+          const b = ring[(i + 1) % ring.length],
             vx = b[0] - a[0],
             vz = b[1] - a[1],
             len = Math.hypot(vx, vz);
-          if (len < 0.12) continue;
-          const nx = vz / len,
-            nz = -vx / len,
-            bays = Math.max(1, Math.round(len / bayWidth)),
-            solid = len < 1.5,
-            wide = len / bays,
-            L = solid ? flat : look,
-            v0 = (foot - level) / rise,
-            v1 = (rim - level) / rise;
-          shell.quad(
-            shell.vertex(a[0], foot, a[1], nx, 0, nz, tint, 0.62, L, 0, v0, solid ? 0 : wide, rise),
-            shell.vertex(b[0], foot, b[1], nx, 0, nz, tint, 0.62, L, bays, v0, solid ? 0 : wide, rise),
-            shell.vertex(a[0], rim, a[1], nx, 0, nz, tint, 1, L, 0, v1, solid ? 0 : wide, rise),
-            shell.vertex(b[0], rim, b[1], nx, 0, nz, tint, 1, L, bays, v1, solid ? 0 : wide, rise),
-          );
-          if (parapet) {
-            const ix = -nx * thick,
-              iz = -nz * thick;
-            shell.quad(
-              shell.vertex(a[0], rim, a[1], 0, 1, 0, cap, 1, flat),
-              shell.vertex(b[0], rim, b[1], 0, 1, 0, cap, 1, flat),
-              shell.vertex(a[0] + ix, rim, a[1] + iz, 0, 1, 0, cap, 1, flat),
-              shell.vertex(b[0] + ix, rim, b[1] + iz, 0, 1, 0, cap, 1, flat),
-            );
-            shell.quad(
-                shell.vertex(b[0] + ix, top, b[1] + iz, -nx, 0, -nz, tint, 0.55, flat),
-                shell.vertex(a[0] + ix, top, a[1] + iz, -nx, 0, -nz, tint, 0.55, flat),
-                shell.vertex(b[0] + ix, rim, b[1] + iz, -nx, 0, -nz, tint, 1, flat),
-                shell.vertex(a[0] + ix, rim, a[1] + iz, -nx, 0, -nz, tint, 1, flat),
-              );
+          return len < 0.12 ? [] : [{ a, b, i, vx, vz, len, n: [vz / len, -vx / len], cut: a.cut && b.cut }];
+        });
+      // Many top floors cover only part of the house and open onto a terrace, one storey below the surveyed height.
+      let upper = polygon,
+        terrace = null;
+      if (rich && !block && !glazed && !raw && polygon.length === 1 && floors > 1 && size > 48 && size < 900 && part(seed, 27) < (h < 14 ? 0.62 : 0.24)) {
+        const along = part(seed, 28) < 0.7 ? [ux, uz] : [-uz, ux],
+          way = part(seed, 29) < 0.5 ? 1 : -1,
+          n = [along[0] * way, along[1] * way],
+          reach = polygon[0].map((p) => p[0] * n[0] + p[1] * n[1]),
+          pieces = cleave(polygon[0], ...n, mix(Math.min(...reach), Math.max(...reach), 0.22 + 0.33 * part(seed, 30)));
+        if (pieces && area(pieces[0]) > 16 && area(pieces[1]) > 9) (upper = [pieces[0]]), (terrace = pieces[1]);
+      }
+      const deck = top - rise,
+        count = Math.min(floors - (terrace ? 1 : 0), 14);
+      for (const ring of polygon)
+        for (const { a, b, i, vx, vz, len, n } of edges(ring)) {
+          const [nx, nz] = n,
+            at = (t, d) => ground.at(a[0] + vx * t + nx * d, a[1] + vz * t + nz * d);
+          // Houses are built wall to wall. Where a neighbour stands within arm's reach there are no windows.
+          let look = [layer, style, dye, Math.min(255, floors)],
+            paint = tint;
+          if (style && !glazed && !civic && len > 1.5 && [0.2, 0.5, 0.8].filter((t) => at(t, 1.3) & HOUSE && !(at(t, 1.3) & LANE)).length > 1) [look, paint] = bare;
+          // Shops face a street. Round the corner the ground floor is an ordinary one.
+          else if (trade && ![2.5, 5, 8, 11].some((d) => at(0.5, d) & (LANE | WALK))) look[1] = h >= 13 ? FLATS : HOUSE_WALL;
+          if (terrace) face(a, b, foot, deck, n, len, look, paint);
+          else {
+            face(a, b, foot, rim, n, len, look, paint);
+            if (parapet) coping(a, b, n, top, rim);
           }
-          if (!rich || block || full() || len < 3.2 || style === 0 || style === 3) continue;
+          if (!rich || block || full() || len < 3.2 || !style || glazed || look[1] === BLANK || look[1] === RAW) continue;
           const turn = Math.atan2(-vz, vx),
             mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2],
+            bays = Math.max(1, Math.round(len / bayWidth)),
+            wide = len / bays,
             // Nothing projects where a neighbour, a flyover or the street is within arm's reach.
-            free = (t, d) => open(a[0] + vx * t + nx * d, a[1] + vz * t + nz * d),
-            count = Math.min(floors, 14);
-          let airy = part(seed, 7) < 0.78;
-          for (let k = 0, n = Math.ceil(len / 0.8); airy && k <= n; k++) airy = free(mix(0.02, 0.98, k / n), 0.55) && free(mix(0.02, 0.98, k / n), 1.1);
-          // Continuous sunshade over the windows, the most recognisable line on a Hyderabad street.
+            free = (t, d) => open(a[0] + vx * t + nx * d, a[1] + vz * t + nz * d);
+          const shops = look[1] === SHOPS || look[1] === OFFICES;
+          let airy = part(seed, 7) < (shops ? 0.8 : 0.4);
+          for (let k = 0, m = Math.ceil(len / 0.8); airy && k <= m; k++) airy = free(mix(0.02, 0.98, k / m), 0.55) && free(mix(0.02, 0.98, k / m), 1.1);
+          // A continuous sunshade: over the shops, and on some houses over every floor.
           if (airy)
-            for (let k = 0; k < count; k++) {
-              const y = level + (k + (style === 2 && !k ? 0.76 : 0.84)) * rise,
-                reach = style === 2 && !k ? 0.95 : 0.5;
+            for (let k = 0; k < (shops ? 1 : count); k++) {
+              const y = level + (k + (shops ? 0.985 : 0.86)) * rise,
+                reach = shops ? 0.95 : 0.5;
               box(mid[0] + (nx * reach) / 2, y, mid[1] + (nz * reach) / 2, len * 0.98, 0.09, reach, turn, edge);
             }
-          if (style === 2 || len < 4.4 || CIVIC.test(kind)) continue;
+          if (shops || len < 4.4 || civic) continue;
           for (let j = 0; j < bays; j++) {
             const clear = [0.5, 0.05, 0.95, 0.27, 0.73].every((f) => free((j + f) / bays, 0.6) && free((j + f) / bays, 1.2) && free((j + f) / bays, 1.8));
             if (!clear) continue;
+            const stacked = style === FLATS;
             for (let k = 1; k < count; k++) {
               // Apartments repeat a stack of balconies. Houses have a few individual ones.
-              const pick = style === 4 ? hash(j + i * 31, seed * 1e6) : hash(j * 7 + k + i * 31, seed * 1e6);
-              if (pick > (style === 4 ? 0.34 : 0.16)) continue;
+              const pick = stacked ? hash(j + i * 31, seed * 1e6) : hash(j * 7 + k + i * 31, seed * 1e6);
+              if (pick > (stacked ? 0.42 : 0.24)) continue;
               const s = (j + 0.5) / bays,
                 x = a[0] + vx * s + nx * 0.6,
                 z = a[1] + vz * s + nz * 0.6,
                 y = level + k * rise;
               box(x, y + 0.02, z, wide * 0.94, 0.14, 1.2, turn, edge);
-              const rail = part(seed, 8) < 0.5 ? cap : [92, 98, 104];
-              box(x + nx * 0.56, y + 0.52, z + nz * 0.56, wide * 0.94, 0.86, 0.07, turn, rail);
+              const solid = part(seed, 8) < 0.55;
+              // A plastered front in the colour of the house or its trim, or dark steel.
+              box(x + nx * 0.56, y + (solid ? 0.5 : 0.94), z + nz * 0.56, wide * 0.94, solid ? 0.86 : 0.07, 0.07, turn, solid ? (part(seed, 21) < 0.5 ? cap : trim(seed)) : [62, 64, 68]);
+              if (!solid) for (const e of [-0.47, -0.235, 0, 0.235, 0.47]) box(x + nx * 0.56 + (vx / len) * wide * e, y + 0.5, z + nz * 0.56 + (vz / len) * wide * e, 0.05, 0.86, 0.05, turn, [62, 64, 68]);
+              for (const e of [-0.46, 0.46]) if (solid) box(x + (vx / len) * wide * e, y + 0.5, z + (vz / len) * wide * e, 0.07, 0.86, 1.14, turn, cap);
             }
           }
         }
-      // Roof deck. Sheds and workshops have profiled metal sheet.
-      const sheet = shed && (works || part(seed, 9) < 0.55);
-      if (sheet) {
-        const [ux, uz] = longest(polygon[0]);
-        lid(polygon, top, 1, SHEETS[Math.floor(part(seed, 10) * SHEETS.length)], 1, RIBBED, (x, z) => [x * ux + z * uz, 0, 1, 1]);
-      } else lid(polygon, top, 1, ROOFS[Math.floor(part(seed, 2) * ROOFS.length)], 0.92, [4, 0, look[2], 0]);
-      const space = !shed && dist < radius * 0.8 && anchor(polygon, mxx, mzz);
+      const real = p.c === undefined ? null : seenRoof(p.c),
+        // How far the colour is from grey, and whether it leans to the red of tiles and oxide paint.
+        vivid = real ? Math.max(...real) - Math.min(...real) : 0,
+        ruddy = real && real[0] - real[2] > 40,
+        // Sheet covers on a terrace are blue where the roof leans to blue, and grey elsewhere.
+        covers = !real ? SHEETS : real[2] > real[0] - 3 ? BLUE_SHEETS : GREY_SHEETS,
+        cover = (n) => covers[Math.floor(part(seed, n) * covers.length)],
+        roof = real ? [...real, Math.min(...real) > 196 ? 1 : ruddy ? 2 : 0] : ROOFS[Math.floor(part(seed, 2) * ROOFS.length)],
+        surface0 = [4, 11, dye, roof[3]],
+        across = (x, z) => [x * ux + z * uz, z * ux - x * uz, 1, 1];
+      if (terrace) {
+        // The part with the extra floor, then the open terrace beside it.
+        for (const { a, b, len, n } of edges(upper[0])) {
+          face(a, b, deck, rim, n, len, [layer, style === SHOPS ? HOUSE_WALL : style === OFFICES ? FLATS : style, dye, Math.min(255, floors)], tint, 0.8);
+          coping(a, b, n, top, rim);
+        }
+        for (const { a, b, len, n, cut } of edges(terrace)) {
+          if (cut) continue;
+          face(a, b, deck, deck + parapet, n, len, [layer, style, dye, floors - 1], tint, 1);
+          coping(a, b, n, deck, deck + parapet);
+        }
+        lid([terrace], deck, 1, roof, 0.9, surface0, across);
+        if (part(seed, 35) < 0.3) {
+          // Part of the terrace under a sheet.
+          const spot = anchor([terrace], ...terrace.reduce((m, p) => [m[0] + p[0] / terrace.length, m[1] + p[1] / terrace.length], [0, 0]));
+          if (spot && spot[3] > 1.9) awning(spot[0], deck, spot[1], spot[3] * 1.5, spot[3] * 1.5, spot[2], cover(36));
+        }
+      }
+      // Roof deck. Sheds and workshops have profiled metal sheet, some bungalows a hipped roof in clay tiles.
+      const sheet = (shed && (works || part(seed, 9) < 0.7)) || (vivid > 34 && !ruddy && h < 14) || (real && real[2] > real[0] + 8 && h < 45);
+      // Coloured sheet covers yards and sheds. Halls are roofed in plain grey.
+      if (sheet) lid(upper, top, 1, real ?? (size > 600 ? SHEETS[[1, 3, 5][Math.floor(part(seed, 10) * 3)]] : SHEETS[Math.floor(part(seed, 10) * SHEETS.length)]), 1, RIBBED, (x, z) => [x * ux + z * uz, 0, 1, 1]);
+      else lid(upper, top, 1, roof, 0.92, surface0, across);
+      if ((villa || style === HOUSE_WALL) && rich && upper.length === 1 && upper[0].length === 4 && size < 340 && (real ? ruddy : part(seed, 37) < (villa ? 0.3 : 0.06)) && bulging(upper[0])) {
+        hip(upper[0], rim + 0.05, real ?? (part(seed, 38) < 0.75 ? [156, 88, 68] : [126, 74, 60]));
+        continue;
+      }
+      let [sx, sz] = [0, 0];
+      for (const p of upper[0]) (sx += p[0] / upper[0].length), (sz += p[1] / upper[0].length);
+      const space = !shed && dist < radius * 0.8 && anchor(upper, sx, sz);
       if (!space) continue;
       const [px, pz, turn, room] = space,
         cos = Math.cos(turn),
         sin = Math.sin(turn),
         put = (u, v) => [px + u * cos + v * sin, pz - u * sin + v * cos],
-        pale = tint.map((v) => Math.min(255, v * 1.02)),
+        pale = tint.map((v) => Math.min(255, v * 1.01)),
         // Stair head with its slab, shrunk to stay inside the parapet.
         fit = Math.min(1, (room - 0.3) / 2.8);
       if (h < 45 && fit > 0.6 && part(seed, 11) < 0.82) {
@@ -2159,8 +2511,8 @@ async function neighbourhood({ id, mx, my, scale, radius, budget, detail, sites 
         box(x, top + 2.46, z, 3.1 * fit, 0.13, 3.5 * fit, turn, edgeTone(pale));
         const [dx, dz] = put(-0.6 * fit, 1.56 * fit);
         box(dx, top + 1, dz, 0.9, 1.95, 0.05, turn, [84, 66, 52]);
-        const count = 1 + Math.floor(part(seed, 12) * 2.6);
-        for (let k = 0; k < count; k++) {
+        const many = 1 + Math.floor(part(seed, 12) * 2.6);
+        for (let k = 0; k < many; k++) {
           const [tx, tz] = put((-1.3 + k * 1.28) * fit, (-0.5 + part(seed, 13 + k) * 0.8) * fit);
           tanks.push(tx, top + (k < 2 ? 2.52 : 0.1), tz, (0.82 + part(seed, 15) * 0.35) * fit, part(seed, 16 + k));
         }
@@ -2168,27 +2520,49 @@ async function neighbourhood({ id, mx, my, scale, radius, budget, detail, sites 
         const [tx, tz] = put(0, 0);
         tanks.push(tx, top + 0.1, tz, 0.95, part(seed, 16));
       }
-      if (rich && room > 5.5 && h < 24 && style !== 3 && part(seed, 18) < 0.16) {
-        // A sheet canopy over part of the terrace.
-        const w = Math.min(7, room * 0.9),
-          d = Math.min(5, room * 0.7),
-          [x, z] = put(2 + w / 2 - 0.6, 0),
-          tone = SHEETS[Math.floor(part(seed, 19) * SHEETS.length)];
-        box(x, top + 2.55, z, w, 0.09, d, turn, tone);
-        for (const u of [-1, 1]) for (const v of [-1, 1]) {
-          const [qx, qz] = put(2 + w / 2 - 0.6 + u * (w / 2 - 0.25), v * (d / 2 - 0.25));
-          box(qx, top + 1.25, qz, 0.1, 2.5, 0.1, turn, [132, 138, 142]);
-        }
-      } else if (room > 3.4) {
-        const plant = style === 3 || style === 2;
-        for (let k = 0; k < (plant ? 5 : part(seed, 17) < 0.2 ? 3 : 0); k++) {
-          const [x, z] = put(2.2 + part(seed, 20 + k) * (room - 3.4), -room * 0.5 + (k * room) / 4.4);
-          if (plant) box(x, top + 0.75, z, 1.7, 1.5, 1.3, turn, [178, 182, 182]);
-          else box(x, top + 0.62, z, 2, 0.09, 1.1, turn, [26, 38, 66]);
+      if (rich && room > 4.2 && h < 24 && !glazed && part(seed, 18) < 0.24) {
+        const w = Math.min(8, room * 1.05),
+          d = Math.min(6.5, room * 0.9),
+          [x, z] = put(1.6 + w / 2 - 0.6, 0);
+        awning(x, top, z, w, d, turn, cover(19));
+      } else if (room > 3.2) {
+        if (glazed || trade) {
+          for (let k = 0; k < 5; k++) {
+            const [x, z] = put(2.2 + part(seed, 20 + k) * (room - 3.2), -room * 0.5 + (k * room) / 4.4);
+            box(x, top + 0.75, z, 1.7, 1.5, 1.3, turn, [172, 176, 176]);
+          }
+        } else if (rich && part(seed, 17) < 0.26) {
+          // Rows of solar panels.
+          const rows = Math.max(1, Math.min(5, Math.floor(room / 1.5)));
+          for (let k = 0; k < rows; k++) {
+            const [x, z] = put(1.7 + room * 0.28, -room * 0.55 + k * 1.5);
+            box(x, top + 0.55, z, Math.min(6, room * 0.8), 0.07, 1.05, turn, [30, 42, 74]);
+          }
         }
       }
     }
   }
+
+  // A colony built to one plan: villas of two floors with a third over the rear, white or cream with brown bands.
+  for (const s of surveys)
+    for (const [x, z, cream] of s.put(s.villas ?? [])) {
+      const dist = Math.hypot(x, z);
+      if (dist > radius || full()) continue;
+      footprints.push(villa({ shell, box, tanks, x, z, y: surface(x, z), turn: s.turn, cream, fine: dist < radius * 0.8 }));
+    }
+
+  // On the plotted land round a surveyed campus, lanes without houses are the earth tracks of the photographs.
+  for (const s of surveys)
+    for (const r of roads) {
+      if (!["residential", "track", "unknown", "path", "footway"].includes(r.kind) || Math.hypot(r.pts[0][0] - s.x, r.pts[0][1] - s.z) > (s.tracks ?? 0)) continue;
+      let all = 0,
+        lived = 0;
+      if (r.car) for (const p of spine(r.pts, 12)) {
+        all++;
+        if ([4, 10, 17].some((d) => [-1, 1].some((k) => ground.at(p.x - p.uz * k * (r.half + d), p.z + p.ux * k * (r.half + d)) & HOUSE))) lived++;
+      }
+      r.dirt = !r.car || lived < all * 0.6;
+    }
 
   const photo = canDraw && masks ? await satellite(near, scale, radius) : null;
   const taken = (x, z) => ground.at(x, z) !== 0;
@@ -2196,7 +2570,7 @@ async function neighbourhood({ id, mx, my, scale, radius, budget, detail, sites 
     if (full()) break;
     if (dist > radius * 0.7 || ring.length > 12) continue;
     const gap = 1.7 + part(seed, 31) * 1.3,
-      tone = part(seed, 32) < 0.5 ? [205, 196, 180] : WALLS[Math.floor(part(seed, 33) * WALLS.length)],
+      tone = part(seed, 32) < 0.5 ? CEMENT[Math.floor(part(seed, 33) * 3)] : PAINTS.house[Math.floor(part(seed, 33) * PAINTS.house.length)],
       gate = Math.floor(part(seed, 34) * ring.length);
     const n = ring.length,
       out = ring.map((a, i) => {
@@ -2237,8 +2611,23 @@ async function neighbourhood({ id, mx, my, scale, radius, budget, detail, sites 
   // Trees stand where the canopy map has them, at their measured height. The lowest are drawn as bushes.
   const trees = [],
     bushes = beds,
+    // No two trunks stand closer than their crowns allow, so nothing grows out of the middle of something else.
+    rooted = new Map(),
+    crowded = (x, z, tall) => {
+      const i = Math.floor(x / 5),
+        j = Math.floor(z / 5);
+      for (let a = -1; a <= 1; a++)
+        for (let b = -1; b <= 1; b++)
+          for (const [p, q, h] of rooted.get((i + a) * 8192 + j + b) ?? []) if (Math.hypot(p - x, q - z) < clamp(0.21 * (h + tall), 1.8, 4.8)) return true;
+      return false;
+    },
+    root = (x, z, tall) => {
+      const key = Math.floor(x / 5) * 8192 + Math.floor(z / 5);
+      rooted.has(key) ? rooted.get(key).push([x, z, tall]) : rooted.set(key, [[x, z, tall]]);
+    },
     // Full woods next to the camera, thinner towards the rim, so the budget never ends in a line.
     rank = (d, seed) => d * (0.45 + 0.55 * part(seed, 47));
+  for (const s of surveys) for (const [x, z, tall] of s.put(s.trees)) root(x, z, tall);
   near.forEach((t, n) => {
     const layer = green[n]?.trees;
     for (let i = 0; i < (layer?.length ?? 0); i++) {
@@ -2248,12 +2637,19 @@ async function neighbourhood({ id, mx, my, scale, radius, budget, detail, sites 
         const x = t.dx + p.x * t.unit,
           z = t.dz + p.y * t.unit,
           d = Math.hypot(x, z);
-        if (d > radius || p.x < 0 || p.y < 0 || p.x >= 4096 || p.y >= 4096 || reserved(x, z)) continue;
+        if (d > radius || p.x < 0 || p.y < 0 || p.x >= 4096 || p.y >= 4096 || reserved(x, z) || own([x, z])) continue;
         // The trunk stands clear of the street, the walls and anything overhead.
         if (ground.at(x, z) || [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => ground.at(x + a, z + b) & (LANE | DECK | HOUSE))) continue;
         const seed = hash(4096 * t.x + p.x, 4096 * t.y + p.y);
-        if (tall < 4) bushes.push([x, z, tall * (0.62 + 0.2 * part(seed, 45)), rank(d, seed), surface(x, z)]);
-        else trees.push([x, z, Math.min(seed, 0.999), rank(d, seed), tall]);
+        if (tall < 4) {
+          bushes.push([x, z, tall * (0.62 + 0.2 * part(seed, 45)), rank(d, seed), surface(x, z)]);
+          continue;
+        }
+        // Beside a house a tree is as small as the gap makes it, and where even that would touch the wall there is none.
+        const fits = [1, 0.75, 0.55].find((k) => tall * k >= 4 && !ROUND.some(([a, b]) => ground.at(x + a * tall * k * 0.32, z + b * tall * k * 0.32) & HOUSE));
+        if (!fits || crowded(x, z, tall * fits)) continue;
+        root(x, z, tall * fits);
+        trees.push([x, z, Math.min(seed, 0.999), rank(d, seed), Math.round(tall * fits)]);
       }
     }
   });
@@ -2271,16 +2667,26 @@ async function neighbourhood({ id, mx, my, scale, radius, budget, detail, sites 
           x = (a + 0.15 + 0.7 * part(seed, 41)) * cell - ox,
           z = (b + 0.15 + 0.7 * part(seed, 42)) * cell - oz,
           d = Math.hypot(x, z);
-        if (d > radius * 0.8 || part(seed, 43) > 0.03 + 0.4 * photo.green(x, z) || taken(x, z) || taken(x + 1.2, z) || taken(x - 1.2, z) || taken(x, z + 1.2) || taken(x, z - 1.2) || reserved(x, z)) continue;
-        bushes.push([x, z, 0.55 + part(seed, 45) * 0.9, rank(d, seed), surface(x, z)]);
+        // The land round a surveyed campus is thorn scrub, higher than a man and closed where the picture is dark green.
+        const thorn = surveys.some((s) => Math.hypot(x - s.x, z - s.z) < (s.tracks ?? 0)) ? clamp((photo.green(x, z) - 0.42) / 0.3, 0, 1) : 0;
+        if (d > radius * 0.8 || part(seed, 43) > 0.03 + 0.4 * photo.green(x, z) + 0.5 * thorn || taken(x, z) || taken(x + 1.2, z) || taken(x - 1.2, z) || taken(x, z + 1.2) || taken(x, z - 1.2) || reserved(x, z) || own([x, z])) continue;
+        const size = 0.55 + part(seed, 45) * (0.9 + 1.5 * thorn);
+        // A high one needs more room to a wall or a lane.
+        bushes.push([x, z, size > 1.5 && ROUND.some(([a, b]) => ground.at(x + a * size * 1.3, z + b * size * 1.3)) ? 1.1 : size, rank(d, seed), surface(x, z)]);
       }
+  }
+  const planted = new Bytes(Float32Array, 8192);
+  for (const s of surveys) {
+    for (const [x, z, tall, reach, kind] of s.put(s.trees)) if (Math.hypot(x, z) < radius) planted.push(x, surface(x, z), z, tall, reach, kind, hash(Math.round((x - s.x) * 10) + 9000, Math.round((z - s.z) * 10) + 9000));
+    for (const [x, z, size] of s.put(s.shrubs)) if (Math.hypot(x, z) < radius * 0.8) bushes.push([x, z, size, rank(Math.hypot(x, z), hash(x, z)), surface(x, z)]);
+    if (cars) for (const [x, z, turn, kind] of s.put(s.parked)) if (Math.hypot(x, z) < radius * 0.72) cars.push(x, surface(x, z) + 0.05, z, turn, kind, hash(Math.round((x - s.x) * 10) + 5000, Math.round((z - s.z) * 10) + 5000));
   }
   bushes.sort((a, b) => a[3] - b[3]);
   const shrubs = new Bytes(Float32Array, 8192);
-  for (const [x, z, size, , y] of bushes.slice(0, budget)) shrubs.push(x, y, z, size);
+  for (const [x, z, size, , y] of bushes.slice(0, surveys.some((s) => s.tracks) ? Math.round(budget * 1.8) : budget)) shrubs.push(x, y, z, size);
   trees.sort((a, b) => a[3] - b[3]);
   const grove = new Bytes(Float32Array, 8192);
-  for (const [x, z, seed, , tall] of trees.slice(0, Math.round(budget * 0.75))) grove.push(x, surface(x, z), z, tall + seed);
+  for (const [x, z, seed, , tall] of trees.slice(0, Math.round(budget * WOODS))) grove.push(x, surface(x, z), z, tall + seed);
 
   const result = {
     id, mx, my, scale, radius,
@@ -2289,9 +2695,12 @@ async function neighbourhood({ id, mx, my, scale, radius, budget, detail, sites 
     boxes: boxes.done(),
     tanks: tanks.done(),
     lamps: lamps.done(),
+    cars: cars?.done() ?? new Float32Array(0),
     trees: grove.done(),
     shrubs: shrubs.done(),
+    planted: planted.done(),
     land,
+    rise,
     water: wet ? { position: lakes.position.done(), index: lakes.index.done() } : null,
   };
   result.crowd = sow(radius, result);
@@ -2313,8 +2722,13 @@ async function neighbourhood({ id, mx, my, scale, radius, budget, detail, sites 
     result.posts = shell.posts;
     result.islands = streets.islands.map((i) => i.spot);
   }
-  const moves = [result.boxes, result.tanks, result.lamps, result.trees, result.shrubs, land.position, land.normal, land.index].map((a) => a.buffer);
+  const moves = [result.boxes, result.tanks, result.lamps, result.cars, result.trees, result.shrubs, land.position, land.normal, land.index].map((a) => a.buffer);
   moves.push(...Object.values(result.shell).map((a) => a.buffer), ...result.crowd.flatMap((c) => [c.matrix.buffer, c.colour.buffer]));
+  if (rise) moves.push(rise.buffer);
+  if (canDraw && masks && surveys.length) {
+    result.yard = await paintYard(surveys, masks / 2);
+    moves.push(...result.yard.strips);
+  }
   if (result.water) moves.push(result.water.position.buffer, result.water.index.buffer);
   if (photo) {
     Object.assign(result, await paint({ radius, masks, roads, footprints, wide, context, local, trees, photo, airfield, marks: paint0 }));
@@ -2322,7 +2736,62 @@ async function neighbourhood({ id, mx, my, scale, radius, budget, detail, sites 
   }
   postMessage(result, moves);
 }
+/** One villa of Sunshine Villas beside the Sreenidhi campus, after a drone still. X runs east, to its front. */
+function villa({ shell, box, tanks, x, z, y, turn, cream, fine }) {
+  const c = Math.cos(turn), s = Math.sin(turn),
+    at = (u, v) => [x + u * c + v * s, z - u * s + v * c],
+    wall = cream ? [231, 220, 208] : [240, 240, 236],
+    band = cream ? [150, 126, 114] : [216, 216, 212],
+    glass = [58, 92, 98],
+    look = [5, 0, 90 + Math.round(hash(Math.round(u32(x)), Math.round(u32(z))) * 40), 1];
+  const part = (u0, u1, v0, v1, y0, y1, tint, top = [206, 204, 197]) => {
+    const p = (u, v, h) => { const [a, b] = at(u, v); return [a, y + h, b]; };
+    for (const [a, b, n] of [[[u0, v1], [u1, v1], [0, 1]], [[u1, v0], [u0, v0], [0, -1]], [[u1, v1], [u1, v0], [1, 0]], [[u0, v0], [u0, v1], [-1, 0]]])
+      shell.sheet(p(...a, y0), p(...b, y0), p(...a, y1), p(...b, y1), [n[0] * c + n[1] * s, 0, -n[0] * s + n[1] * c], tint, y0 < 1 ? 0.8 : 0.95, look);
+    shell.sheet(p(u0, v1, y1), p(u1, v1, y1), p(u0, v0, y1), p(u1, v0, y1), [0, 1, 0], top, 0.92, [4, 11, look[2], 1], [[u0, v1, 1, 1], [u1, v1, 1, 1], [u0, v0, 1, 1], [u1, v0, 1, 1]]);
+  };
+  const slab = (u, h, v, w, tall, d, tint) => { const [a, b] = at(u, v); box(a, y + h, b, w, tall, d, turn, tint); };
+  part(-5, 5, -3.7, 3.7, -0.8, 6.5, wall);
+  part(-5, 1.4, -3.7, 3.7, 6.5, 9.5, wall);
+  // Parapets of the roof and of the open terrace in front.
+  for (const [u0, u1, h] of [[-5, 1.4, 9.5], [1.4, 5, 6.5]]) {
+    for (const v of [-3.62, 3.62]) slab((u0 + u1) / 2, h + 0.4, v, u1 - u0, 0.8, 0.16, wall);
+    slab(u1 - 0.08, h + 0.4, 0, 0.16, 0.8, 7.2, wall);
+  }
+  slab(-4.92, 9.9, 0, 0.16, 0.8, 7.2, wall);
+  slab(-1.4, 9.8, -1.2, 0.16, 0.6, 4.9, wall);
+  const [tx, tz] = at(-3.6, 2.3);
+  tanks.push(tx, y + 9.55, tz, 0.8, 0.2);
+  if (fine) {
+    for (const h of [3.2, 6.36]) slab(0, h, 0, 10.14, 0.2, 7.54, band);
+    slab(-1.8, 9.36, 0, 6.5, 0.18, 7.54, band);
+    for (const v of [-1, 1]) {
+      // Tall stair windows on the side, small windows under hoods beside them.
+      for (const h of [4.8, 8]) slab(-1.2, h, v * 3.72, 0.95, 1.7, 0.08, glass);
+      for (const h of [1.7, 4.9, 8.1]) for (const u of h > 7 ? [-3.8] : [-3.8, 1.6, 3.8]) {
+        slab(u, h, v * 3.72, 0.95, 1.15, 0.07, [70, 80, 86]);
+        slab(u, h + 0.72, v * 3.86, 1.25, 0.07, 0.36, band);
+      }
+    }
+    for (const h of [1.7, 4.9, 8.1]) for (const v of [-2, 2]) slab(-5.02, h, v, 0.07, 1.2, 1.3, [70, 80, 86]);
+    // Front: porch, balcony on two columns and glazed doors.
+    for (const h of [1.25, 4.45]) slab(5.02, h, 1.7, 0.08, 2.3, 1.9, h > 2 ? glass : [96, 66, 48]), slab(5.02, h + 0.4, -1.9, 0.08, 1.4, 1.7, [70, 80, 86]);
+    slab(5.75, 3.2, 1.2, 1.5, 0.16, 4.6, band);
+    slab(6.45, 3.75, 1.2, 0.08, 0.95, 4.6, wall);
+    for (const v of [-1, 3.4]) slab(6.35, 1.2, v, 0.24, 3.9, 0.24, wall);
+    slab(1.45, 7.6, 1.2, 0.08, 2.1, 1.1, [96, 66, 48]);
+  }
+  slab(6.6, 0.02, 1.6, 3.2, 0.12, 3, [176, 170, 160]);
+  return [[at(-5, -3.7), at(5, -3.7), at(5, 3.7), at(-5, 3.7)]];
+}
+const u32 = (v) => (v + 5000) * 7;
 const edgeTone = (c) => c.map((v) => v * 0.92);
+/** Colours of parked cars and bikes. White leads by far in India, then silver and grey. */
+const CARS = [...Array(8).fill([236, 236, 232]), ...Array(4).fill([176, 180, 184]), ...Array(3).fill([108, 112, 118]), [34, 36, 40], [34, 36, 40], [128, 30, 32], [38, 62, 110], [92, 70, 54], [150, 52, 44]].map((c) => c.map(linear));
+const BIKES = [[30, 32, 36], [30, 32, 36], [44, 46, 50], [126, 28, 30], [36, 58, 104], [150, 152, 156]].map((c) => c.map(linear));
+/** The second colour of a house, for balcony fronts. */
+const TRIMS = [[150, 74, 56], [104, 74, 60], [122, 126, 130], [204, 128, 62], [84, 122, 156], [112, 142, 108], [206, 164, 84], [84, 86, 90]];
+const trim = (seed) => TRIMS[Math.floor(part(seed, 22) * TRIMS.length)];
 
 /** The Sentinel-2 composite under this region, with a test for how green a spot is. */
 async function satellite(near, scale, radius) {
@@ -2353,6 +2822,86 @@ async function satellite(near, scale, radius) {
       return clamp(((g * 1.05 - Math.max(r, b * 1.02)) / Math.max(g, 0.004) + 0.25) / 0.4, 0, 1) * clamp((0.2 - g) / 0.11, 0, 1);
     },
   };
+}
+
+/** Colours that stand for a surface in the yard picture. Pairs of full channels are paving, see ground() in materials.js. */
+const SURFACES = { earth: [255, 0, 0], sand: [255, 255, 0], turf: [0, 255, 0], lawn: [0, 255, 88], dry: [120, 170, 0], concrete: [0, 0, 255], setts: [255, 0, 255], brick: [0, 255, 255], asphalt: [255, 255, 255], wild: [0, 0, 0] };
+/** Tarpaulins: blue, deep blue, yellow, orange, red, green, silver, black, striped cloth. */
+const CLOTH = [[44, 92, 140], [34, 48, 92], [190, 156, 52], [178, 92, 50], [150, 46, 48], [44, 98, 72], [158, 160, 160], [54, 53, 56], [172, 148, 120]];
+/** Whitewash, cream and bare cement as the drone photographs show most walls of the old town. */
+const WEATHERED = [[232, 227, 214], [224, 216, 198], [238, 234, 226], [214, 206, 190], [226, 212, 182], [196, 190, 178], [176, 170, 158], [232, 218, 190]];
+
+/** A market stall: 0 table under a sloping tarpaulin on poles, 1 cart covered for the night, 2 cart under an umbrella. */
+function stall({ shell, box, x, z, y, turn, w, d, hue, kind = 0, fine }) {
+  const c = Math.cos(turn), s = Math.sin(turn),
+    at = (u, h, v) => [x + u * c + v * s, y + h, z - u * s + v * c],
+    put = (u, h, v, a, b, e, tint) => { const p = at(u, h, v); box(p[0], p[1], p[2], a, b, e, turn, tint); },
+    seed = hash(Math.round(x * 10) + 40000, Math.round(z * 10) + 40000),
+    // No two sheets are equally old: the sun bleaches them and dust greys them.
+    old = 0.15 + 0.4 * part(seed, 21),
+    tint = CLOTH[hue % CLOTH.length].map((k) => (k + (128 - k) * old * 0.55) * (0.8 + 0.34 * part(seed, 22))), pole = [120, 112, 102];
+  const goods = [[196, 60, 88], [222, 170, 60], [92, 148, 176], [150, 92, 160], [214, 206, 190], [84, 140, 92]];
+  if (kind === 1) {
+    put(0, 0.95, 0, w, 1.1, d, tint);
+    put(0, 0.32, 0, w * 0.86, 0.35, d * 0.8, pole);
+    return;
+  }
+  put(0, 0.42, 0, w * 0.9, 0.78, d * 0.62, [126, 98, 70]);
+  if (fine) for (let i = 0; i < 4; i++) put((i - 1.5) * w * 0.21, 0.92, 0, w * 0.19, 0.16 + 0.22 * part(seed, i), d * 0.5, goods[Math.floor(part(seed, i + 9) * goods.length)]);
+  else put(0, 0.92, 0, w * 0.84, 0.24, d * 0.5, goods[Math.floor(part(seed, 9) * goods.length)]);
+  const high = kind === 2 ? 2.1 : 2.55 + 0.25 * part(seed, 5), low = kind === 2 ? 2.1 : high - 0.45;
+  if (kind === 2) put(0, 1.5, 0, 0.05, 1.3, 0.05, pole);
+  else for (const u of [-1, 1]) for (const v of [-1, 1]) put(u * (w / 2 - 0.05), (v < 0 ? high : low) / 2, v * (d / 2 - 0.05), 0.06, v < 0 ? high : low, 0.06, pole);
+  // The cloth sags towards the middle and hangs over at the front.
+  const e = 0.18, sag = 0.14, n = [s * 0.17, 0.985, c * 0.17];
+  for (const [a, b, h0, h1] of [[-1, 0, 0, -sag], [0, 1, -sag, 0]]) {
+    const p = (u, h, v) => at(u * (w / 2 + e), h, v * (d / 2 + e));
+    const q = [p(a, low + h0, 1), p(b, low + h1, 1), p(a, high + h0, -1), p(b, high + h1, -1)];
+    shell.sheet(...q, n, tint, 0.95, PLAIN);
+    shell.sheet(q[1], q[0], q[3], q[2], n.map((k) => -k), tint.map((k) => k * 0.6), 0.6, PLAIN);
+  }
+  if (kind === 0) { const p = at(0, low - 0.16, d / 2 + e); box(p[0], p[1], p[2], w + 2 * e, 0.3, 0.03, turn, tint.map((k) => k * 0.92)); }
+}
+
+/** The surveyed grounds in view as one picture. */
+async function paintYard(surveys, size) {
+  // Neighbouring plans share one picture while it stays sharp enough for a kerb. The nearest place always gets in.
+  surveys.sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
+  let [x0, z0, x1, z1] = surveys[0].box;
+  const drawn = surveys.filter(({ box: b }) => {
+    const all = [Math.min(x0, b[0]), Math.min(z0, b[1]), Math.max(x1, b[2]), Math.max(z1, b[3])];
+    if (b !== surveys[0].box && Math.max(all[2] - all[0], all[3] - all[1]) > 1250) return false;
+    [x0, z0, x1, z1] = all;
+    return true;
+  });
+  const canvas = new OffscreenCanvas(size, size),
+    pen = canvas.getContext("2d", { alpha: false, willReadFrequently: true }),
+    shape = (pts) => (pen.beginPath(), pts.forEach(([x, z], i) => (i ? pen.lineTo(x, z) : pen.moveTo(x, z))), pen.closePath());
+  pen.fillStyle = "#000";
+  pen.fillRect(0, 0, size, size);
+  pen.setTransform(size / (x1 - x0), 0, 0, size / (z1 - z0), (-x0 * size) / (x1 - x0), (-z0 * size) / (z1 - z0));
+  pen.lineJoin = "round";
+  for (const { rings, grounds, put } of drawn) {
+  const inside = new Path2D();
+  for (const ring of rings) ring.forEach(([x, z], i) => (i ? inside.lineTo(x, z) : inside.moveTo(x, z))), inside.closePath();
+  pen.save();
+  pen.clip(inside);
+  // Earth and turf run out softly over a metre or two. Concrete has an edge.
+  for (const { kind, ring, soft = 0 } of grounds) {
+    const tone = SURFACES[kind];
+    pen.fillStyle = pen.strokeStyle = "rgb(" + tone + ")";
+    shape(put(ring));
+    if (soft) {
+      pen.globalAlpha = 0.3;
+      for (const w of [soft * 2, soft]) (pen.lineWidth = w), pen.stroke();
+      pen.globalAlpha = 1;
+    }
+    pen.fill();
+  }
+  pen.restore();
+  }
+  const strip = size / 8;
+  return { box: [x0, z0, x1 - x0, z1 - z0], turn: drawn[0].turn, strips: await Promise.all([0, 1, 2, 3, 4, 5, 6, 7].map((i) => createImageBitmap(canvas, 0, i * strip, size, strip))) };
 }
 
 /** Rasterise streets and plots. Each colour channel is an independent mask, merged with "lighten". */
@@ -2387,7 +2936,7 @@ async function paint({ radius, masks, roads, footprints, wide, context, local, t
     }
   };
   const [streets, ink] = surface(masks);
-  const cars = roads.filter((r) => r.car);
+  const cars = roads.filter((r) => r.car && !r.dirt);
   // Where the width changes, the last few metres are drawn as a taper.
   const tapers = [];
   for (const r of cars) {
@@ -2425,6 +2974,7 @@ async function paint({ radius, masks, roads, footprints, wide, context, local, t
       ink.fill("evenodd");
     }
   }
+  strokes(ink, roads.filter((r) => r.dirt), "#460000", (r) => 2 * r.half - 0.6);
   for (const [colour, grow] of [["#5c0000", 1.1], ["#b00000", -0.2], ["#ff0000", -1.8]]) {
     strokes(ink, cars, colour, (r) => Math.max(1, 2 * r.half + grow));
     taper(ink, grow);
@@ -2471,7 +3021,7 @@ async function paint({ radius, masks, roads, footprints, wide, context, local, t
   }
   wash.fill();
   strokes(wash, cars.filter((r) => r.major && r.half >= 3), "#0000ff", (r) => 2 * r.half + 2.4);
-  strokes(wash, roads.filter((r) => WALKS.includes(r.kind)), "#0000ff", (r) => 2 * r.half + 0.6);
+  strokes(wash, roads.filter((r) => WALKS.includes(r.kind) && !r.dirt), "#0000ff", (r) => 2 * r.half + 0.6);
   // Contact shade: footprints reduced and enlarged again, which blurs without a filter.
   const small = Math.round(radius / 2),
     [tiny, dot] = surface(small);
@@ -2490,6 +3040,17 @@ async function paint({ radius, masks, roads, footprints, wide, context, local, t
   wash.setTransform(1, 0, 0, 1, 0, 0);
   wash.imageSmoothingQuality = "high";
   wash.drawImage(tiny, 0, 0, lots.width, lots.height);
+  // Where trees stand together the ground between them is green, with a soft edge.
+  const [soft, moss] = surface(Math.round(radius / 5));
+  moss.fillStyle = "#700000";
+  moss.beginPath();
+  for (const [x, z, , , tall] of trees) {
+    const r = 9 + tall * 0.5;
+    moss.moveTo(x + r, z);
+    moss.arc(x, z, r, 0, 7);
+  }
+  moss.fill("nonzero");
+  wash.drawImage(soft, 0, 0, lots.width, lots.height);
   // In strips, because handing the whole picture to the graphics card at once stops the page for 50 ms.
   const strip = masks / 8,
     strips = await Promise.all([0, 1, 2, 3, 4, 5, 6, 7].map((i) => createImageBitmap(streets, 0, i * strip, masks, strip)));

@@ -1,8 +1,8 @@
 """Create hydrography, land use and the school list. build.py writes the streets with the footprints.
 
-base.pmtiles holds three layers. `water` and `land_use` follow the mapped source. `ground` holds surfaces
-that are neither: runways, rail yards, rock, graves, earth pitches and tanks that stood dry in the
-satellite scene of December 2026.
+base.pmtiles holds three layers. `water` and `land_use` follow the mapped source, and the lakes also the
+corrections in fixes/water.geojson, checked against the satellite scenes of December 2026. `ground` holds
+surfaces that are neither: runways, rail yards, rock, graves, earth pitches and the beds of dry lakes.
 """
 
 import collections, gzip, json, math, pathlib
@@ -11,7 +11,7 @@ import shapely
 from build import grid, root, location, bounds, publish
 from mapbox_vector_tile.Mapbox.vector_tile_pb2 import tile
 from pmtiles.tile import TileType, Compression, zxy_to_tileid
-from reconcile import WIDER, WIDTH, attributes, encode, lines, shape
+from reconcile import WIDER, WIDTH, attributes, encode, lines, polygons, shape
 
 schools = [
     (n, x, y)
@@ -24,18 +24,24 @@ cells = sorted({(x // 2, y // 2) for x, y in grid})  # z13
 PLANTED = ["school", "college", "university", "park", "green", "grass", "garden", "forest", "pitch", "wood", "playground", "recreation_ground", "village_green", "fairway", "rough", "driving_range"]
 # Sports grounds here are more often bare earth than turf. The satellite decides which.
 PLAY = ["pitch", "playground", "recreation_ground"]
+FLOWING = ("river", "stream", "canal")
 # Class in the mapped source to kind in the `ground` layer.
 SURFACES = {
     "runway": "runway", "taxiway": "taxiway", "apron": "apron", "helipad": "apron",
     "railway": "rail_yard", "cemetery": "cemetery", "grave_yard": "cemetery", "track": "track", "quarry": "quarry",
     "bare_rock": "rock", "rock": "rock", "scree": "rock", "beach": "sand", "bunker": "sand",
 }
-SHADOWS = [(5878.107, 3693.836)]  # towers at Kokapet, dark enough to pass for water
+FIXES = pathlib.Path("scripts/hyderabad/fixes/water.geojson")  # says how it was made
 
 
 def metres(y):
     """Ground metres in one z13 tile pixel."""
     return 40075016.68557849 * math.cos(math.atan(math.sinh(math.pi * (1 - 2 * (y + 0.5) / 8192)))) / 8192 / 4096
+
+
+def tiled(p):
+    """Longitude and latitude to z13 tile units."""
+    return np.stack([(p[:, 0] + 180) / 360, 0.5 - np.arcsinh(np.tan(np.radians(p[:, 1]))) / 2 / np.pi], 1) * 8192
 
 
 def source(kind="base"):
@@ -56,18 +62,10 @@ class Scene:
             self.green, self.red, self.infra = src.read().astype("float32")
             self.at = src.transform
         self.to = Transformer.from_crs(3857, 32644, always_xy=True)
-        self.back = Transformer.from_crs(32644, 3857, always_xy=True)
         self.step = 40075016.68557849 / 8192
 
     def metric(self, g):
         return shapely.transform(g, lambda p: np.stack(self.to.transform((p[:, 0] - 4096) * self.step, (4096 - p[:, 1]) * self.step), 1))
-
-    def tiled(self, g):
-        def move(p):
-            x, y = self.back.transform(p[:, 0], p[:, 1])
-            return np.stack([x / self.step + 4096, 4096 - y / self.step], 1)
-
-        return shapely.transform(g, move)
 
     def inside(self, g):
         """The part of the grid around a shape given in metres, and a mask of the pixels inside it."""
@@ -87,68 +85,48 @@ class Scene:
         return np.stack([b[box][inside] for b in (self.green, self.red, self.infra)])
 
 
-def still_water(scene):
-    """Every lake as (shape in z13 tile units, names, state, traced). State is "wet", "dry" or "channel".
+def still_water():
+    """Every lake as (shape in z13 tile units, name, class, state, outline before the correction).
 
-    Traced water is missing from the mapped source. Its outline is the open water in the scene.
-    A channel is a long drain or river reach without a single level.
+    State is "mapped", "channel", "dry", "outline" or "add". A channel is a long drain or river reach without
+    a single level. The last three come from the corrections. A mapped lake is meant by a point inside it.
     """
-    import rasterio
-    import rasterio.features
-    from rasterio.vrt import WarpedVRT
-
-    still, flowing, names = [], [], []
+    still = []
     core = shapely.box(-2, -2, 4098, 4098)
     for x, y, layer in source():
         if layer.name != "water":
             continue
         for f, attrs in attributes(layer):
-            river = attrs.get("subtype") in ("river", "stream", "canal")
-            if f.type == 2:
-                flowing += [shapely.LineString(np.array(p) / 4096 + [x, y]).buffer(0.008) for p in lines(f) if len(p) > 1]
-            if f.type != 3 or attrs.get("class") == "swimming_pool":
-                continue
-            g = shapely.transform(shape(f).intersection(core), lambda p: p / 4096 + [x, y])
-            (flowing if river else still).append(g)
-            if attrs.get("@name") and not river:
-                names.append((g, attrs["@name"], str(attrs.get("names", ""))))
-    out = []
+            if f.type == 3 and attrs.get("class") != "swimming_pool" and attrs.get("subtype") not in FLOWING:
+                g = shapely.transform(shape(f).intersection(core), lambda p: p / 4096 + [x, y])
+                still.append((g, attrs.get("@name"), attrs.get("class") or "water"))
     unit = 4096 * metres(cells[0][1])
 
     def channel(g):
         long = g.length / 2
         return long * unit > 500 and long > 10 * g.area / long and g.buffer(-25 / unit).buffer(25 / unit).area < 0.25 * g.area
 
-    for g in getattr(shapely.union_all(still), "geoms", []):
-        if g.geom_type != "Polygon":
+    out = []
+    joined = polygons(shapely.union_all([g for g, *_ in still]))
+    tree = shapely.STRtree(joined)
+    pieces = collections.defaultdict(list)
+    for piece in still:
+        for i in tree.query(piece[0], predicate="intersects"):
+            pieces[i].append((piece[0].intersection(joined[i]).area, *piece[1:]))
+    fixed = {}
+    for f in json.loads(FIXES.read_text(encoding="utf8"))["features"]:
+        fix = f["properties"]
+        g = shapely.transform(shapely.geometry.shape(f["geometry"]), tiled) if f["geometry"] else None
+        if fix["do"] == "add":
+            out.append((g, None, fix.get("kind", "water"), "add", None))
             continue
-        name = max((n for n in names if n[0].intersects(g)), key=lambda n: n[0].intersection(g).area, default=(0, "", ""))[1:]
-        state = "channel" if channel(g) else "wet"
-        if state == "wet" and g.area * unit**2 > 5000:
-            green, red, infra = scene.under(g)
-            # Dry beds are bright soil. Water stays dark even when algae turn it green.
-            if red.size and np.mean((red > 950) & (green < infra)) > 0.6 and np.mean(green > infra) < 0.25:
-                state = "dry"
-        out.append((g, name, state, False))
-    index = (scene.green - scene.infra) / (scene.green + scene.infra + 1)
-    with rasterio.open("tmp/cover.tif") as src, WarpedVRT(src, crs="EPSG:32644", transform=scene.at, width=index.shape[1], height=index.shape[0]) as cover:
-        known = cover.read(1) == 80
-    wet = rasterio.features.sieve((index > 0.05).astype("uint8"), 100)
-    # A pool left in the bed of a dry tank is traced as well.
-    mapped = shapely.STRtree([g for g, _, state, _ in out if state != "dry"] + flowing)
-    for ring, _ in rasterio.features.shapes(wet, mask=wet == 1, transform=scene.at):
-        g = shapely.geometry.shape(ring)
-        w, inside = scene.inside(g)
-        # Deep, dark water today, or shallow water that the 2021 land cover map also shows.
-        if not (np.mean(index[w][inside]) > 0.2 and np.mean(scene.infra[w][inside]) < 650 or np.mean(known[w][inside]) > 0.6 and np.mean(scene.infra[w][inside]) < 900):
-            continue
-        z = scene.tiled(g.buffer(12).buffer(-12).simplify(6))
-        if any(z.distance(shapely.Point(p)) < 0.05 for p in SHADOWS):
-            continue
-        near = mapped.query(z.buffer(0.01))
-        if len(near) and z.intersection(shapely.union_all(mapped.geometries[near].tolist())).area > 0.1 * z.area:
-            continue
-        out.append((z, ("", ""), "channel" if channel(z) else "wet", True))
+        lake = tree.query(shapely.transform(shapely.Point(fix["at"]), tiled), predicate="within")
+        assert len(lake), ("no mapped lake at", fix)
+        fixed[lake[0]] = fix["do"], g
+    for i, g in enumerate(joined):
+        name = max(((a, n) for a, n, _ in pieces[i] if n), default=(0, None))[1]
+        do, new = fixed.get(i, ("channel" if channel(g) else "mapped", g))
+        out.append((new, name, max(pieces[i])[2], do, g))
     return out
 
 
@@ -156,9 +134,9 @@ def make(kind, z):
     counts = collections.Counter()
     seen = set()
     scene = Scene()
-    lakes = still_water(scene)
-    counts.update(("traced " if added else "mapped ") + state for *_, state, added in lakes)
-    dry, channels = (shapely.union_all([g for g, _, state, _ in lakes if state == s]) for s in ("dry", "channel"))
+    lakes = still_water()
+    counts.update("lakes " + state for *_, state, _ in lakes)
+    redrawn, channels = (shapely.union_all([old for *_, state, old in lakes if state in s]) for s in (("dry", "outline"), ("channel",)))
     # A feature cut by a tile edge must look the same on both sides, so judge all its pieces together.
     turf = collections.defaultdict(lambda: np.zeros(2))
     for x, y, layer in source(kind):
@@ -202,12 +180,11 @@ def make(kind, z):
                 for f, attrs in attributes(layer):
                     cls, name = attrs.get("class") or attrs.get("subtype", "other"), attrs.get("@name")
                     if layer.name == "water":
-                        if f.type == 3 and cls != "swimming_pool":
+                        if f.type == 3 and cls != "swimming_pool" and attrs.get("subtype") not in FLOWING:
                             g = shapely.transform(shape(f), lambda p: p / 4096 + [x, y])
-                            if g.intersection(dry).area > 0.5 * g.area:
-                                add("ground", f.geometry, 3, "tank_bed", name)
+                            if g.intersection(redrawn).area > 0.5 * g.area:
                                 continue
-                            if attrs.get("subtype") not in ("river", "stream", "canal") and g.intersection(channels).area > 0.5 * g.area:
+                            if g.intersection(channels).area > 0.5 * g.area:
                                 cls = "stream"
                         add("water", f.geometry, f.type, cls, name)
                         continue
@@ -233,12 +210,12 @@ def make(kind, z):
                         counts[cls] += 1
                         if not any(abs(lon - a) < 0.0015 and abs(lat - b) < 0.0015 for _, a, b in schools):
                             schools.append((name, round(lon, 6), round(lat, 6)))
-            for g, _, state, added in lakes:
-                if not added:
-                    continue
-                part = shapely.transform(g, lambda p: (p - [x, y]) * 4096).intersection(edge)
-                if not part.is_empty:
-                    add("water", encode(part), 3, "stream" if state == "channel" else "water")
+            here = lambda g: encode(shapely.transform(g, lambda p: (p - [x, y]) * 4096).intersection(edge))
+            for g, name, cls, state, old in lakes:
+                if state in ("outline", "add"):
+                    add("water", here(g), 3, cls, name)
+                if state in ("dry", "outline"):
+                    add("ground", here(old.difference(g) if g else old), 3, "tank_bed", name)
             w.write_tile(zxy_to_tileid(z, x, y), gzip.compress(out.SerializeToString(), 6, mtime=0))
         w.finalize(
             dict(tile_type=TileType.MVT, tile_compression=Compression.GZIP, **bounds),

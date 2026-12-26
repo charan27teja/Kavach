@@ -39,6 +39,9 @@ CC BY 4.0, cropped and resampled. Source imagery for CHM © 2016 Vantor. Accesse
 https://registry.opendata.aws/dataforgood-fb-forestsv2/ · https://creativecommons.org/licenses/by/4.0/
 
 Ground imagery (/geo/surface.pmtiles) contains modified Copernicus Sentinel-2 data (2026), true-colour scene of 13 December 2026.
+The roof colours in /geo/hyderabad.pmtiles contain modified Copernicus Sentinel-2 data (2026), six pictures of 13 March to 7 April 2026.
+The corrected lakes in /geo/base.pmtiles were traced from modified Copernicus Sentinel-2 data (2026), scenes of 9 October and 13 and 18 December 2026.
+Towers built since 2023 were located, and partly measured by their shadows, in modified Copernicus Sentinel-2 data (2022 and 2026), scenes of 24 December 2022 and 13 December 2026.
 https://sentinels.copernicus.eu/web/sentinel/terms-conditions
 Landmark models (/atlas/models/) were modelled for JalKavach. Plans of the mapped buildings and the
 Golconda rampart lines are derived from OpenStreetMap, © OpenStreetMap contributors, ODbL 1.0.
@@ -233,7 +236,27 @@ are AI-generated images. The other city landmarks were drawn for this project. N
 third-party logos were used. The shield outline and the JalKavach logo come from the project's own earlier work.
 Icons (glyphs.svg) are Phosphor Icons, MIT, Copyright (c) 2023 Phosphor Icons, except "help", "hazard", "hourglass",
 "alarm", "mobile", "plane", "radio", "crack", "boat", "engine",
-"truck", "ambulance" and "digger", which were drawn for this project.
+"truck", "ambulance", "digger" and "staff", which were drawn for this project.
 Names and positions of streets, neighbourhoods, open grounds, halls, hospitals and fire stations in places.json and
 practice.json come from OpenStreetMap, (c) OpenStreetMap contributors, ODbL 1.0. Free places, reports, crews,
 earthquakes and closed roads are made up.
+
+
+Textures of the 3D city made for this project (public/atlas/tex)
+The wall pictures (walls-c, walls-n, walls-m.webp) and the leaves (leaves.webp) were modelled and baked in Blender on
+24 December 2026 with the scripts in scripts/hyderabad/walls and scripts/hyderabad/plants. No photographs, stock art
+or third-party logos were used, and the shop signs carry made-up shapes instead of words. The parked vehicles are
+drawn by scripts/hyderabad/traffic.js and copy no real model.
+
+
+Rise of the rivers (public/geo/rise.pmtiles, rise.json)
+Computed for this project from the ground of the map (Copernicus GLO-30 and GEDTM30, credited above) and the course of
+the Musi and Esi in OpenStreetMap, (c) OpenStreetMap contributors, ODbL 1.0. Simulated, not a forecast.
+
+
+Landmarks laid out by hand (public/atlas/models, scripts/hyderabad/campus)
+Drawn for this project after photographs, mostly from Wikimedia Commons (CC BY-SA 4.0 and other free licences), and after
+OpenStreetMap, (c) OpenStreetMap contributors, ODbL 1.0. No photograph is part of the project. Some positions at the
+Chowmahalla Palace, the High Court, the Osmania General Hospital and the Moazzam Jahi Market were measured on World
+Imagery, (c) Esri, Maxar, Earthstar Geographics and the GIS User Community. Esri allows that for non-commercial use, so
+these positions have to be measured again before any commercial use.
