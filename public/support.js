@@ -53,7 +53,7 @@ function mutate(body) {
     data=await request("support/actions",body);
     editor.close();
     draw();
-    notice("Saved to the exercise log.");
+    notice("Saved to the log.");
   });
 }
 function edit(title,contents,submit,confirmed) {
@@ -254,7 +254,7 @@ setInterval(async()=>{
     if(JSON.stringify(before)!==JSON.stringify(current)) {
       data=current;
       draw();
-      notice("Updated from the exercise database.");
+      notice("Updated.");
     }
   } catch {
     if(before===data && !busy) notice("Updates paused. Refresh to reconnect.");

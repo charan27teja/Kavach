@@ -21,7 +21,7 @@ export function model(data,kind,at) {
     const runs=f.runs.filter(r=>r!==null).sort((a,b)=>a-b);
     const depth=runs.length?(runs[Math.floor(runs.length/2)]+runs[Math.floor((runs.length-1)/2)])/2:null;
     return {id:f.area,name,point,value:depth===null?"Unknown":depth.toFixed(2)+" m",
-      detail:f.exposed===null?"Exposure unknown":f.exposed+" exposed in scenario",depth};
+      detail:f.exposed===null?"Exposure unknown":f.exposed+" people exposed",depth};
   }).sort((a,b)=>(b.depth??-1)-(a.depth??-1));
 }
 function boundary(point,radius,kind) {
@@ -55,11 +55,11 @@ export async function renderMap(data,kind,at,failed) {
   const located=reports.filter(i=>i.verifiedPoint||i.report.point);
   const crews=data.crews.filter(u=>u.point);
   box.style.setProperty("--tone",color);
-  box.replaceChildren(h("h2",{},name+" exercise"),h("div",{class:"key"},key),
+  box.replaceChildren(h("h2",{},name),h("div",{class:"key"},key),
     ...zones.map(z=>h("button",{class:"zone","data-area":z.id,onclick:()=>focus(z.point)},
       h("span",{},z.name,h("small",{},z.detail)),h("strong",{},z.value))),
-    ...(!zones.length?[h("p",{},"No exercise zones for this city.")]:[]),
-    h("small",{},zones.length?(kind==="flood"?"Depth scenarios · Hyderabad":"Zones and exposure"):"Showing confirmed and reported pins only."),
+    ...(!zones.length?[h("p",{},"No zones for this city.")]:[]),
+    h("small",{},zones.length?(kind==="flood"?"Depth · Hyderabad":"Zones and exposure"):"Showing confirmed and reported pins only."),
     h("div",{class:"pin-key"},h("b",{},located.length+" report pins")," · ",h("b",{},crews.length+" crews")),
     h("small",{},(reports.length-located.length)+" reports without a pin"));
   if(!ready) ready=import("./map.js").then(({createMap})=>createMap(document.querySelector("#map"),{mode(){},pick(){},select(){}}));

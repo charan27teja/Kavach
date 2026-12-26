@@ -5,7 +5,7 @@ import { lines } from "../src/phone-lines.ts";
 import { say, type Line } from "../src/replies.ts";
 
 // Decided on 26 December 2026: nothing people see or hear calls itself a simulation, practice, drill or exercise.
-const word = /\b(simulat\w*|practi[cs]e|drills?|fictional|synthetic)\b|अभ्यास|ప్రాక్టీస్/i;
+const word = /\b(simulat\w*|practi[cs]e|drills?|exercises?|fictional|synthetic)\b|अभ्यास|ప్రాక్టీస్/i;
 const at = (path: string) => new URL("../public/" + path, import.meta.url);
 
 test("no page says simulation or practice", () => {

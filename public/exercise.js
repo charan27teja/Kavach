@@ -155,10 +155,10 @@ try {
   if (monitoring) showEnvironment(resident, fields.region);
   if (setup) {
     el("hint").textContent = "Create a local desk password (12+ characters)";
-    el("login").textContent = "Set up exercise desk";
+    el("login").textContent = "Set up the desk";
   }
   el("login").disabled = false;
   const voice = await resident.request("voice").catch(() => ({ on: false }));
   el("talk").disabled = !voice.on;
   el("availability").textContent = voice.on ? "English, Hindi or Telugu · Gemini Live" : "Voice offline. Use the written form.";
-} catch { notify("Exercise unavailable. Start the local exercise server."); }
+} catch { notify("The desk is not available."); }
