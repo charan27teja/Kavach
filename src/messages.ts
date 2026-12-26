@@ -5,6 +5,7 @@ import { createHash, randomUUID } from "node:crypto";
 import express from "express";
 import { z } from "zod";
 import { haversineKm } from "./geo.ts";
+import { numberOf, withoutNumber } from "./contact.ts";
 import { VIAS, type Ask, type Incoming, type Need, type Sender, type Via } from "./intake.ts";
 import type { Facts as ModelFacts } from "./ai/text-model.ts";
 import { practiceReport } from "./practice-report.ts";
@@ -41,9 +42,9 @@ export type MessageOptions = {
   clock?: () => number;
 };
 type Facts = { about: "rescue" | "safe" | "question" | "other"; people: number | null; place: string; priority: ReportInput["priority"]; language: string; english: string; hazard: Hazard | null; depth: NonNullable<ReportInput["depth"]>; by: "model" | "rules" };
-type Thread = { key: string; via: Via; chat: string; lang: Lang; incident: string | null; asked: string | null; pin: string | null; aloud: number; at: number };
+type Thread = { key: string; via: Via; chat: string; lang: Lang; incident: string | null; asked: string | null; pin: string | null; aloud: number; at: number; phone: string | null };
 /** What the desk has to remember about a report that came as a message. `guess` means nobody said what happened yet. */
-type Case = { incident: string; thread: string; radius: number; guess: number; told: string | null; hinted: number };
+type Case = { incident: string; thread: string; radius: number; guess: number; told: string | null; hinted: number; called: number };
 
 const TALK_MS = 3 * 3600_000, MAX_IN = 30, MAX_OUT = 40, WINDOW_MS = 600_000, READ_MS = 9000, NEAR_KM = 90;
 const rank = { standard: 0, urgent: 1, critical: 2 };
@@ -125,6 +126,14 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
   `));
   if (!db.prepare("SELECT 1 FROM pragma_table_info('message_log') WHERE name='english'").get()) db.exec("ALTER TABLE message_log ADD COLUMN english TEXT");
   db.exec("UPDATE message_log SET who='pehara' WHERE who='kavach'"); // old name
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('message_threads') WHERE name='phone'").get()) db.exec("ALTER TABLE message_threads ADD COLUMN phone TEXT");
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('message_cases') WHERE name='called'").get()) db.exec("ALTER TABLE message_cases ADD COLUMN called INTEGER NOT NULL DEFAULT 0");
+  // Texts and calls from before the desk showed numbers get theirs as well.
+  for (const row of db.prepare(`SELECT i.id AS id, i.snapshot AS snapshot, t.chat AS chat FROM message_cases c JOIN message_threads t ON t.key=c.thread JOIN incidents i ON i.id=c.incident
+    WHERE t.via IN ('sms','call') AND json_extract(i.snapshot,'$.resident.phone') IS NULL`).all()) {
+    const item = JSON.parse(String(row.snapshot)) as Incident, phone = numberOf(String(row.chat));
+    if (phone && item.resident) db.prepare("UPDATE incidents SET snapshot=? WHERE id=?").run(JSON.stringify({ ...item, resident: { ...item.resident, phone } }), String(row.id));
+  }
 
   // ---------- What is remembered ----------
   const thread = (key: string) => db.prepare("SELECT * FROM message_threads WHERE key=?").get(key) as Thread | undefined;
@@ -219,7 +228,9 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
     const hazard = f.hazard ?? o.usual(city), landmark = (f.place || spot?.name || (exact && o.beside?.(city, exact)) || "").slice(0, 160).trim();
     const item = practiceReport({ clientReportId: receipt(id), region: city, hazard, channel: t.via === "call" ? "voice" : t.via === "sms" ? "sms" : "telegram", details: text.slice(0, 1000).trim(), priority: f.priority, people: f.people,
       ...(hazard === "flood" ? { depth: f.depth } : {}), ...(landmark ? { landmark } : {}), ...(exact ? { point: exact } : spot ? { point: apart(spot) } : {}) }, new Date(now()).toISOString());
-    item.resident = { grade: hazard === "flood" ? levels.indexOf(f.depth) : 0, ...(clip?.kind === "audio" ? { recording: true } : {}) };
+    // A text and a call come from a number. In a chat the desk only knows the one that somebody gave.
+    const phone = t.phone ?? (t.via === "sms" || t.via === "call" ? numberOf(t.chat) : null);
+    item.resident = { grade: hazard === "flood" ? levels.indexOf(f.depth) : 0, ...(phone ? { phone } : {}), ...(clip?.kind === "audio" ? { recording: true } : {}) };
     const done = store.insert("message:" + t.key, item, clip?.kind === "audio" ? { mime: clip.mime_type.split(";")[0], clip: Buffer.from(clip.data_base64, "base64") } : undefined);
     if (!done.ok) { console.error("Messages: a report was not saved. " + done.error); return null; }
     db.prepare("INSERT OR IGNORE INTO message_cases(incident,thread,radius,guess) VALUES (?,?,?,?)").run(done.incident.id, t.key, exact ? 0 : Math.round(spot?.radius ?? 0), f.hazard ? 0 : 1);
@@ -283,8 +294,13 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
   async function reply(key: string, i: Incident, first: boolean, exact = false, before = "") {
     const sent = await answered(key, i, first, exact, before), t = thread(key)!, text = known(i.id)?.guess ? null : precautions(i.report.hazard, t.lang, t.via === "sms");
     // Then the precautions, in a message of their own. Not on a call, and not again and again.
-    if (!text || (t.via !== "sms" && t.via !== "telegram") || i.unitId || db.prepare("SELECT 1 FROM message_log WHERE thread=? AND who='pehara' AND text=? AND at>?").get(key, text, now() - 10 * 60_000)) return sent;
-    await send(t, text, t.via === "telegram" && (!i.report.point || known(i.id)!.radius > 300) ? { pin: true } : false, "pehara", true);
+    if (!text || (t.via !== "sms" && t.via !== "telegram") || i.unitId || db.prepare("SELECT 1 FROM message_log WHERE thread=?1 AND who='pehara' AND substr(text,1,length(?2))=?2 AND at>?3").get(key, text, now() - 10 * 60_000)) return sent;
+    // This message comes last, so the buttons of the question before it have to be on it too.
+    if (t.via !== "telegram") { await send(t, text, false, "pehara", true); return sent; }
+    const asked = thread(key)!.asked, info = known(i.id)!, open = !i.resident?.phone, number = open && !info.called;
+    if (number) mark(i.id, { called: 1 });
+    const more = { ...(!i.report.point || info.radius > 300 ? { pin: true } : {}), ...(asked === "people" ? { keys: counting } : {}), ...(open ? { phone: true } : {}) };
+    await send(t, text + (number ? "\n\n" + say("phone", t.lang, { bare: true }) : ""), Object.keys(more).length ? more : false, "pehara", true);
     return sent;
   }
   function answered(key: string, i: Incident, first: boolean, exact: boolean, before: string) {
@@ -295,6 +311,7 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
     const formal = t.via === "sms" || t.via === "telegram", whole = { place: now, level: levelNames[r.priority][t.lang], bare }, form: Line = first ? "alert" : "update";
     if (info.radius > 300 && !info.hinted) { mark(i.id, { hinted: 1 }); ask(r.people === null ? "people" : "place"); if (formal) return tell(key, form, { ...whole, then: r.people === null ? "many" : "exactly" }, { pin: true, ...(r.people === null ? { keys: counting } : {}) }); return tell(key, heard ? "exactly" : "closer", { place, bare, heard, ...(r.people === null ? { then: "many" as const } : {}) }, { pin: true, ...(r.people === null ? { keys: counting } : {}) }); }
     if (r.people === null) { ask("people"); return formal ? tell(key, form, { ...whole, then: "many" }, { keys: counting }) : tell(key, lead, { place, bare, heard, then: "many" }, { keys: counting }); }
+    if (t.via === "telegram" && !i.resident?.phone && !info.called) { mark(i.id, { called: 1 }); ask("phone"); return tell(key, form, { ...whole, then: "phone" }, { phone: true }); }
     ask(null);
     return formal ? tell(key, form, whole) : tell(key, lead, { place, bare, heard });
   }
@@ -312,7 +329,9 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
     return next;
   }
   async function take(key: string, m: Incoming) {
-    const id = digest(m.via + ":" + m.from + ":" + m.id), at = Math.min(m.at ?? now(), now()), own = m.text.trim().slice(0, 1500), before = thread(key);
+    const id = digest(m.via + ":" + m.from + ":" + m.id), at = Math.min(m.at ?? now(), now()), said = m.text.trim().slice(0, 1500), before = thread(key);
+    // In a chat a number is the one to call back on. It is taken out here, before anything reads the words.
+    const phone = m.via === "telegram" ? numberOf(m.phone ? "+" + m.phone.replace(/\D/g, "") : said) : null, rest = phone && !m.phone ? withoutNumber(said) : { text: said, bare: !!m.phone }, own = rest.text;
     const kind = m.media ? (m.media.kind === "audio" ? "voice" : "photo") : m.point && !own ? "pin" : "text";
     const sos = m.via === "sms" && kind === "text" ? o.sos?.bySms(own, key) : null;
     if (sos) { // The app wrote this text, so there is nothing to read or to ask.
@@ -324,7 +343,7 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
     }
     const keep = () => {
       db.prepare("INSERT INTO message_threads(key,via,chat,lang,at) VALUES (?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET chat=excluded.chat, at=excluded.at").run(key, m.via, m.to, script(own), at);
-      return log({ id, thread: key, via: m.via, incident: current(before)?.id, at, who: "resident", kind, text: own || { voice: "Voice note", photo: "Photo", pin: "Location" }[kind as "voice"] || "" });
+      return log({ id, thread: key, via: m.via, incident: current(before)?.id, at, who: "resident", kind, text: own || (phone ? "Phone number" : { voice: "Voice note", photo: "Photo", pin: "Location" }[kind as "voice"]) || "" });
     };
     let early: Facts | null = null;
     if (m.unsure) { // Perhaps a private text. It is kept only once it turns out to be a call for help.
@@ -339,6 +358,15 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
       return void await tell(key, "hello");
     }
     const open = current(thread(key));
+    if (phone) {
+      set(key, { phone });
+      if (open && open.resident?.phone !== phone) amend(open.id, (i) => { i.resident = { ...i.resident!, phone }; });
+      if (rest.bare && !m.media && !m.point) {
+        const t = thread(key)!, needs = open && !open.unitId ? (!open.report.point ? "where" : open.report.people === null ? "many" : null) : null;
+        if (t.asked === "phone") set(key, { asked: needs === "many" ? "people" : needs ? "place" : null });
+        return void await tell(key, "numbered", { place: phone.slice(-4), bare: !!open, then: open ? needs ?? undefined : "pin" }, needs === "many" ? { keys: counting } : needs || !open ? { pin: true } : false);
+      }
+    }
 
     // A shared location says where, never what.
     if (kind === "pin") {
