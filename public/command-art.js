@@ -1,5 +1,5 @@
 import { depthFigure, h, s } from "./dom.js";
-import { kavachs, priorities } from "./hazards.js";
+import { peharas, priorities } from "./hazards.js";
 
 export const calm = matchMedia("(prefers-reduced-motion: reduce)");
 export const ease = "cubic-bezier(.22,1,.36,1)";
@@ -8,26 +8,26 @@ export const ease = "cubic-bezier(.22,1,.36,1)";
 const added = new Set(["boat", "engine", "truck", "ambulance", "digger", "station", "ground", "stairs", "wall", "grid", "cities", "cone", "later", "again", "cube", "signal", "apartment", "crack", "help", "hazard", "hourglass", "alarm", "mobile", "plane", "radio", "follow", "wheel", "staff"]);
 export function icon(name, size = 20) {
   return s("svg", { class: "i", width: size, height: size, viewBox: "0 0 256 256", fill: "currentColor", "aria-hidden": "true" },
-    s("use", { href: (added.has(name) ? "/kavach/glyphs.svg#" : "/icons.svg#") + name }));
+    s("use", { href: (added.has(name) ? "/pehara/glyphs.svg#" : "/icons.svg#") + name }));
 }
-export const picture = (name, large) => h("img", { src: "/kavach/models/" + (large ? "large/" : "") + name + ".webp", alt: "", decoding: "async", draggable: "false" });
+export const picture = (name, large) => h("img", { src: "/pehara/models/" + (large ? "large/" : "") + name + ".webp", alt: "", decoding: "async", draggable: "false" });
 /** The sign of a report, the same on the map, in the numbers and on its page: a colour and an icon for each level. */
 export const ping = (level, size = 20) => h("span", { class: "ping " + level }, icon(level === "safe" ? "check" : priorities[level].icon, size));
 export const portrait = (id) => s("svg", { class: "portrait", viewBox: "0 0 120 100", "aria-hidden": "true" },
-  s("use", { href: (drawn.has(id) ? "/cities.svg#" : "/kavach/cities/portraits.svg#") + id }));
+  s("use", { href: (drawn.has(id) ? "/cities.svg#" : "/pehara/cities/portraits.svg#") + id }));
 const drawn = new Set(["hyderabad", "mumbai", "bengaluru", "chennai", "kolkata", "delhi"]); // already in the JalKavach set
 
 // ---------- The name: one shield and one word that change together ----------
-export const face = (key) => "/kavach/marks/" + key + ".svg";
-export function brand(key = "kavach") {
+export const face = (key) => "/pehara/marks/" + key + ".svg";
+export function brand(key = "pehara") {
   return h("div", { class: "brand", "data-key": key }, h("span", { class: "crest" }, h("img", { src: face(key), alt: "" })),
-    h("span", { class: "word" }, h("span", { class: "prefix" }, kavachs[key]?.prefix ?? ""), "Kavach"));
+    h("span", { class: "word" }, h("span", { class: "prefix" }, peharas[key]?.prefix ?? ""), "Pehara"));
 }
 /** Changes the shield and the first half of the name. The old ones fade out first, then the new ones bop in. */
 export function wear(node, key) {
   if (node.dataset.key === key) return;
   node.dataset.key = key;
-  const img = node.querySelector(".crest img"), prefix = node.querySelector(".prefix"), text = kavachs[key]?.prefix ?? "";
+  const img = node.querySelector(".crest img"), prefix = node.querySelector(".prefix"), text = peharas[key]?.prefix ?? "";
   if (calm.matches || !node.offsetWidth) { img.src = face(key); prefix.replaceChildren(text); return; }
   const out = { duration: 150, easing: "ease-in", fill: "forwards" }, bop = (x) => [
     { transform: x, opacity: 0, easing: "cubic-bezier(.2,.7,.3,1)" }, { transform: "scale(1.09)", opacity: 1, offset: 0.5, easing: "ease-in-out" }, { transform: "none", opacity: 1 }];
@@ -46,11 +46,11 @@ const scaleOf = (node) => node.offsetWidth ? node.getBoundingClientRect().width 
 
 // ---------- How bad it is, as a small picture: water on a person, fire in a building, cracks in a house ----------
 let made = 0;
-export function gauge(kavach, grade, size = 76) {
-  if (kavach === "jal") return depthFigure(grade || null, size);
+export function gauge(pehara, grade, size = 76) {
+  if (pehara === "jal") return depthFigure(grade || null, size);
   const id = "gauge" + ++made, known = grade > 0, kids = [];
   const p = (d, cls) => s("path", { d, class: cls });
-  if (kavach === "agni") {
+  if (pehara === "agni") {
     kids.push(p("M17 21h30v43H17z", "wall"));
     for (let floor = 0; floor < 4; floor++) for (let room = 0; room < 3; room++) {
       const hot = known && (grade === 1 ? false : grade === 2 ? floor === 1 && room === 2 : grade === 3 ? floor === 1 : floor <= 2);
@@ -68,7 +68,7 @@ export function gauge(kavach, grade, size = 76) {
     if (grade === 3) kids.push(p("M13 30 30 15l1 10-5 9 5 7-3 12H13z", "wall"), p("M9 32 30 13l1 6-19 16z", "roof"), p("M27 53l5-9 6 3 4-7 7 6 6 7z", "rubble"), p("M35 38l14-4 5 6-15 3z", "roof"));
     if (grade === 4) kids.push(p("M8 53l7-9 7 3 6-8 8 5 7-4 6 6 8 7z", "rubble"), p("M16 40l18-7 13 7-18 6z", "roof"), p("M6 53l6-5 4 5zm40 0 5-5 6 5z", "wall"));
   }
-  return s("svg", { class: "gauge " + kavach + (known ? "" : " is-unknown"), width: size, height: size, viewBox: "0 0 64 64", "aria-hidden": "true" },
+  return s("svg", { class: "gauge " + pehara + (known ? "" : " is-unknown"), width: size, height: size, viewBox: "0 0 64 64", "aria-hidden": "true" },
     s("clipPath", { id }, s("rect", { width: 64, height: 64, rx: 15 })), s("g", { "clip-path": `url(#${id})` }, s("rect", { width: 64, height: 64, class: "sky" }), ...kids),
     !known && s("text", { x: 53, y: 20, "text-anchor": "middle" }, "?"));
 }

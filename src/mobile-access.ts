@@ -9,7 +9,7 @@ import { z } from "zod";
 type Device = { name: string; expires: number };
 const residentPage = readFileSync(new URL("../public/resident.html", import.meta.url), "utf8")
   .replace(/<div class="end">[\s\S]*?<\/div>/, "");
-const media = /^\/(?:[\w-]+\.(?:js|css|svg|webmanifest)|(?:atlas|fonts|geo|kavach|vendor\/maplibre)(?:\/[\w.-]+)+\.(?:js|css|woff2|json|svg|png|webp|bin|pmtiles|glb))$/;
+const media = /^\/(?:[\w-]+\.(?:js|css|svg|webmanifest)|(?:atlas|fonts|geo|pehara|vendor\/maplibre)(?:\/[\w.-]+)+\.(?:js|css|woff2|json|svg|png|webp|bin|pmtiles|glb))$/;
 const residentPost = /^\/api\/v1\/resident\/(?:reports|sos|[a-f0-9-]{36}\/changes)$/;
 const mapModule = /^\/vendor\/maplibre\/maplibre-gl(?:-worker|-shared)?\.mjs$/;
 const playback = /^\/api\/v1\/resident\/[a-f0-9-]{36}\/audio$/;
@@ -33,7 +33,7 @@ export function mobileAccess(desk: Express, origin: string, crewLogin: (name: st
     for (const group of [links,devices]) for (const [key,entry] of group)
       if (entry.expires <= clock()) group.delete(key);
   };
-  const resident = origin + "/resident?city=hyderabad&kavach=jal";
+  const resident = origin + "/resident?city=hyderabad&pehara=jal";
   const info = { resident, loopback, qr: loopback ? null : qr(resident) };
   const app = express();
   app.disable("x-powered-by");
@@ -46,7 +46,7 @@ export function mobileAccess(desk: Express, origin: string, crewLogin: (name: st
     delete req.headers.authorization;
     next();
   });
-  app.get("/", (_req,res) => res.redirect("/resident?city=hyderabad&kavach=jal"));
+  app.get("/", (_req,res) => res.redirect("/resident?city=hyderabad&pehara=jal"));
   app.get(["/resident","/resident/"], (_req,res) => res.type("html").send(residentPage));
   app.post("/pair", express.json({limit:"1kb"}), async (req,res) => {
     clean();
@@ -112,8 +112,8 @@ export function mountMobile(router: express.Router, city: string, crewExists: (n
 }
 
 export function startMobile(desk: Express, officerPort: number, env: NodeJS.ProcessEnv) {
-  const origin = env.KAVACH_PHONE_ORIGIN || "http://127.0.0.1:3217";
-  const bind = env.KAVACH_PHONE_BIND || "127.0.0.1";
+  const origin = env.PEHARA_PHONE_ORIGIN || "http://127.0.0.1:3217";
+  const bind = env.PEHARA_PHONE_BIND || "127.0.0.1";
   const url = new URL(origin);
   const port = Number(url.port || (url.protocol === "https:" ? 443 : 80));
   if (port === officerPort || !isIPv4(bind) || bind === "0.0.0.0" ||
@@ -129,7 +129,7 @@ export function startMobile(desk: Express, officerPort: number, env: NodeJS.Proc
   });
   const ready = () => { desk.locals.mobile = access; console.log("Resident practice entry " + access.info.resident); };
   const server = url.protocol === "https:"
-    ? createServer({ minVersion:"TLSv1.2", cert:readFileSync(env.KAVACH_TLS_CERT!), key:readFileSync(env.KAVACH_TLS_KEY!) },access.app).listen(port,bind,ready)
+    ? createServer({ minVersion:"TLSv1.2", cert:readFileSync(env.PEHARA_TLS_CERT!), key:readFileSync(env.PEHARA_TLS_KEY!) },access.app).listen(port,bind,ready)
     : access.app.listen(port,bind,ready);
   server.once("close", () => { delete desk.locals.mobile; });
   return server;

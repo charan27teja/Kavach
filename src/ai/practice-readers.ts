@@ -56,11 +56,11 @@ export function practiceReaders(env: NodeJS.ProcessEnv): PracticeReaders {
   if (model) {
     readers.local = model;
     readers.canShare = (_id, _revision, audio, provider) => provider === "local" && text(audio);
-  } else if (env.KAVACH_LOCAL_CHAT_URL) readers.local = localReader(env.KAVACH_LOCAL_CHAT_URL,
-    z.string().trim().min(1).max(100).parse(env.KAVACH_LOCAL_MODEL));
+  } else if (env.PEHARA_LOCAL_CHAT_URL) readers.local = localReader(env.PEHARA_LOCAL_CHAT_URL,
+    z.string().trim().min(1).max(100).parse(env.PEHARA_LOCAL_MODEL));
   // A provider key on its own never enables data sharing.
-  if (env.KAVACH_GEMINI_APPROVALS) {
-    const grants = z.array(approval).parse(JSON.parse(env.KAVACH_GEMINI_APPROVALS));
+  if (env.PEHARA_GEMINI_APPROVALS) {
+    const grants = z.array(approval).parse(JSON.parse(env.PEHARA_GEMINI_APPROVALS));
     if (grants.length) {
       readers.canShare = (id,revision,audio,provider) => provider === "local" ? text(audio) :
         grants.some(g => g.incident === id && g.revision === revision && g.audio === audio);

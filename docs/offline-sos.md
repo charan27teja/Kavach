@@ -13,7 +13,7 @@ The ways do not wait for each other. Bluetooth starts at once, because signal ba
 
 ## Start it
 
-1. `npm run kavach`. With Bluetooth on, it prints `Offline SOS: this computer listens by Bluetooth.` On Windows the small receiver (`src/sos-radio.cs`) is built on the first start with the compiler that Windows has. Nothing to install. `KAVACH_BLUETOOTH=off` switches it off.
+1. `npm run pehara`. With Bluetooth on, it prints `Offline SOS: this computer listens by Bluetooth.` On Windows the small receiver (`src/sos-radio.cs`) is built on the first start with the compiler that Windows has. Nothing to install. `PEHARA_BLUETOOTH=off` switches it off.
 2. Open the control room and switch to **Simulation**. An SOS appears as **Offline SOS**.
 3. Build the app with `sh android/build.sh`, then `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`. The first page asks for Bluetooth, location, SMS and notifications.
 4. In airplane mode, switch Bluetooth on again and hold the SOS button until it is full.
@@ -51,7 +51,7 @@ Looked at and left out: Google Nearby Connections (needs connections and Play se
 
 - The other phone needs the app too, and the app is Android only.
 - Broadcasts are not signed. Somebody could send a false SOS or a false answer. A real service needs keys from the authorities.
-- Some brands stop apps in the background. **Settings → Let Kavach run in the background** helps.
+- Some brands stop apps in the background. **Settings → Let Pehara run in the background** helps.
 - Android blocks SMS for apps from outside the Play Store until the user allows restricted settings for the app. Without the permission the app opens the message ready to send.
 - Hindi and Telugu texts have not been checked by a native speaker.
 
@@ -65,10 +65,10 @@ Looked at and left out: Google Nearby Connections (needs connections and Play se
 | `MainActivity.kt` | The pages. `SosButton.kt`, `Journey.kt` and `Look.kt` are its parts |
 
 - **One thing at a time.** Hold the button, then answer four questions with one touch each. The SOS leaves before the first answer.
-- **Understood without reading.** Every answer has a picture (`android/pictograms`, drawn for Kavach). The water is set on the body of a person.
+- **Understood without reading.** Every answer has a picture (`android/pictograms`, drawn for Pehara). The water is set on the body of a person.
 - **Honest.** The line at the top shows only what this phone knows: nobody has heard it, two phones repeat it, the desk has it, a crew is on the way.
 - **Motion with a reason.** Water rises in the button while it is held. The red of the button becomes the page. Teal spreads from the desk when it answers. All of it is off when the phone's animations are off.
 - **For everybody.** English, Hindi and Telugu (`android/texts.py`), day and night, letters up to 130 %, targets of at least 48 dp, names for screen readers. `ScreensTest.kt` checks this on every page and draws all pages into `android/app/build/screens`.
 - **Icons** come from the control room: `node android/icons.mjs` converts them.
 
-Checks: `node --test tests/sos.test.ts` and `sh android/look.sh`. With `KAVACH_TEST_DESK=http://127.0.0.1:3217` the app test also talks to a running desk.
+Checks: `node --test tests/sos.test.ts` and `sh android/look.sh`. With `PEHARA_TEST_DESK=http://127.0.0.1:3217` the app test also talks to a running desk.

@@ -52,7 +52,7 @@ export function talks({ request, changed, say }) {
       const list = all[id];
       if (!list) return null;
       return h("section", { class: "talk" },
-        h("ol", {}, list.slice(1).map((m) => h("li", { class: m.who }, m.kind === "pin" ? h("p", { class: "pinned" }, icon("pin", 16), "Location") : m.who === "kavach" ? automatic(m.text) : h("p", {}, m.text), h("small", {}, (m.who === "kavach" ? "Automatic · " : m.who === "officer" ? "Officer · " : "") + time(m.at))))),
+        h("ol", {}, list.slice(1).map((m) => h("li", { class: m.who }, m.kind === "pin" ? h("p", { class: "pinned" }, icon("pin", 16), "Location") : m.who === "pehara" ? automatic(m.text) : h("p", {}, m.text), h("small", {}, (m.who === "pehara" ? "Automatic · " : m.who === "officer" ? "Officer · " : "") + time(m.at))))),
         list[0].via === "call" ? null : write(id, "Write to them"));
     },
     /** How people reach this desk. A line with a code opens it, large enough to scan from a few steps away. */
@@ -62,7 +62,7 @@ export function talks({ request, changed, say }) {
       return ready.length > 0 && h("div", { class: "lines" },
         h("div", { class: "row-of-lines", role: "group", "aria-label": "How people reach the desk" }, ready.map((l) => h("button", { type: "button", class: "line-in " + l.state, "data-k": "line-" + l.id, disabled: !l.qr, "aria-expanded": l.qr ? String(chosen === l) : null, title: l.note || words[l.state], onclick: () => { open = open === l.id ? "" : l.id; changed(); } },
           h("i", {}, icon(signs[l.id] ?? "sms", 19)), h("span", {}, h("strong", {}, l.name), h("small", {}, l.state === "on" ? l.address ?? words.on : words[l.state])), h("b", { "aria-hidden": "true" })))),
-        chosen && h("figure", { class: "code" }, h("img", { src: chosen.qr, alt: "Code that opens " + chosen.name, width: 190, height: 190 }), h("figcaption", {}, h("strong", {}, "Scan to write to Kavach"), h("span", {}, chosen.address))));
+        chosen && h("figure", { class: "code" }, h("img", { src: chosen.qr, alt: "Code that opens " + chosen.name, width: 190, height: 190 }), h("figcaption", {}, h("strong", {}, "Scan to write to Pehara"), h("span", {}, chosen.address))));
     },
     /** Questions and calls that did not become a report. */
     waiting() {

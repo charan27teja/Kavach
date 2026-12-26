@@ -46,7 +46,7 @@ class WaysTest {
     @Before fun set() { Hub.drop(); prefs.edit().clear().commit(); app.filesDir.listFiles()?.forEach { it.delete() }; shadowOf(app).grantPermissions(*(SosService.needed() + listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.SEND_SMS)).toTypedArray()); shadowOf(radio).setEnabled(true); signal(false); internet(false) }
     @After fun drop() { hub.air.stop(); Hub.drop() }
 
-    @Test fun `the service listens for Kavach packets only and stays in front`() {
+    @Test fun `the service listens for Pehara packets only and stays in front`() {
         val s = Robolectric.buildService(SosService::class.java, Intent()).create().startCommand(0, 1).get(); rest(500)
         val note: Notification = shadowOf(s).lastForegroundNotification; assertNotNull(note)
         val scans = Shadow.extract<ShadowBluetoothLeScanner>(radio.bluetoothLeScanner).activeScans; assertEquals(1, scans.size)
@@ -79,14 +79,14 @@ class WaysTest {
     }
     @Test fun `the desk's phone turns a text message into a call on the air and answers it`() {
         prefs.edit().putBoolean("deskPhone", true).commit(); val s = Sos(0x00C0FFEE, System.currentTimeMillis(), 17.38, 78.49, 8, 5, where = Where.ROOF)
-        hub.relay.hear(Packet.fromSms("KAVACH SOS nonsense") ?: ByteArray(0), "x", 0); assertTrue(hub.relay.held.isEmpty())
+        hub.relay.hear(Packet.fromSms("PEHARA SOS nonsense") ?: ByteArray(0), "x", 0); assertTrue(hub.relay.held.isEmpty())
         hub.relay.hear(Packet.fromSms(Packet.sms(s))!!, "sms", 0); hub.texters[s.id] = "+911234567890"; hub.changed(true)
         hub.relay.hear(Packet.answers(listOf(s.id to Answer.RECEIVED)), "desk", -40); hub.changed(true); rest(200)
         val m = sms().single(); assertEquals("+911234567890", m.destinationAddress); assertEquals("00C0FFEE" to "1", SmsIn.ANSWER.find(m.text)!!.destructured.toList().let { it[0] to it[1] })
     }
-    /** Talks to a desk that is really running, when there is one: KAVACH_TEST_DESK=http://127.0.0.1:3257 */
+    /** Talks to a desk that is really running, when there is one: PEHARA_TEST_DESK=http://127.0.0.1:3257 */
     @Test fun `with internet the running desk gets it once and answers`() {
-        val desk = System.getenv("KAVACH_TEST_DESK") ?: ""; assumeTrue(desk.isNotEmpty())
+        val desk = System.getenv("PEHARA_TEST_DESK") ?: ""; assumeTrue(desk.isNotEmpty())
         prefs.edit().putString("desk", desk).commit(); internet(true); hub.call(Hazard.FLOOD); hub.amend { it.copy(people = 4, where = Where.UPSTAIRS, lat = 17.3712, lng = 78.4804, accuracy = 12) }
         for (i in 1..40) { hub.reach.tick(); Thread.sleep(100); rest(200); if (hub.relay.mine!!.answer != Answer.NONE) break }
         assertEquals(Answer.RECEIVED, hub.relay.mine!!.answer); assertTrue(hub.reach.deskReachable()); println("desk has ${hub.relay.mine!!.sos.code}")

@@ -1,4 +1,4 @@
-# Coordinating Kavach work
+# Coordinating Pehara work
 
 Use GitHub Issues as the shared record across teammates and coding agents. Read this file at the start of each task.
 

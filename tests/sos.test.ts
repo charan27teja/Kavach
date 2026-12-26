@@ -46,7 +46,7 @@ test("answers and the text message carry the same facts", () => {
   assert.ok(text.length <= 160, String(text.length));
   assert.match(text, /6 people, roof, water waist, 17\.3797,78\.4947/);
   assert.equal(sosOfSms("Fwd: " + text, T)!.id, base.id);
-  assert.equal(sosOfSms("KAVACH SOS hello", T), null);
+  assert.equal(sosOfSms("PEHARA SOS hello", T), null);
 });
 test("the app and the desk write the same bytes", () => {
   const lines = readFileSync(new URL("../data/sos-vectors.txt", import.meta.url), "utf8").split(/\r?\n/).filter((l) => l && !l.startsWith("#"));
@@ -123,12 +123,17 @@ test("an SOS sent as a text message is the same case, and the answers are in wor
   const first = desk.bySms(smsOf({ ...base, update: base.update }), "sender")!;
   assert.equal(items().length, 1);
   assert.equal(first.incident, items()[0].id);
-  assert.match(first.answer, /^KAVACH OK A1B2C3D4 1\. The desk has your SOS\.$/);
+  assert.match(first.answer, /^PEHARA OK A1B2C3D4 1\. The desk has your SOS\.$/);
   assert.deepEqual(items()[0].sos!.ways, ["bluetooth", "sms"]);
-  assert.equal(desk.bySms("KAVACH SOS " + "A".repeat(27) + " 6 people", "sender"), null);
+  assert.equal(desk.bySms("PEHARA SOS " + "A".repeat(27) + " 6 people", "sender"), null);
   assert.equal(desk.bySms("Six people on a roof, please help", "sender"), null);
   assert.equal(desk.newsBySms("nobody"), null);
-  assert.match(desk.newsBySms(first.incident)!, /^KAVACH OK A1B2C3D4 1/);
+  assert.match(desk.newsBySms(first.incident)!, /^PEHARA OK A1B2C3D4 1/);
+  // A phone with the first version of the app understands only the old name, so it is answered with that.
+  const old = desk.bySms(smsOf(base).replace("PEHARA", "KAVACH"), "sender")!; // old name
+  assert.equal(items().length, 1);
+  assert.match(old.answer, /^KAVACH OK A1B2C3D4 1\./); // old name
+  assert.match(desk.newsBySms(first.incident)!, /^KAVACH OK A1B2C3D4 1/); // old name
   store.db.close();
 });
 test("one address can bring a whole street: known calls always get an answer, only a flood of new ones waits", async () => {

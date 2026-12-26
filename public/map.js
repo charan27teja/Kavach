@@ -652,7 +652,7 @@ export async function createMap(box, on) {
       if (!rising && level) rising = sheet(map);
       rising?.(level);
     },
-    /** The Kavach room's moving heat. False when this browser cannot draw it. */
+    /** The Pehara room's moving heat. False when this browser cannot draw it. */
     danger(next, kind, quakes) {
       living ??= dangerLayer(heat) ?? false;
       if (!living) return false;

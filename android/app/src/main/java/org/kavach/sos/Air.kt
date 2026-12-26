@@ -112,7 +112,7 @@ class Air(private val ctx: Context, private val relay: Relay, private val heard:
     fun canSend() = adapter?.let { !it.isEnabled || it.bluetoothLeAdvertiser != null } == true
 
     companion object {
-        const val TAG = "Kavach"
+        const val TAG = "Pehara"
         const val SLOT = 600L
         const val INTERVAL = 200 // times 0.625 ms: eight times a second
     }

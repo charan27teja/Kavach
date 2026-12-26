@@ -1,6 +1,6 @@
 // The desk's Bluetooth ear and voice for offline SOS packets. src/sos-radio.ts builds it with the C# compiler of Windows
 // and starts it, so nobody has to install anything. Needs Windows 10 or 11 with Bluetooth on.
-// Out: "R <signal dBm> <sender> <hex>" for every Kavach packet heard, "I <text>" for news, "E <text>" for a problem.
+// Out: "R <signal dBm> <sender> <hex>" for every Pehara packet heard, "I <text>" for news, "E <text>" for a problem.
 // In: "S <hex> <hex> ..." sets the packets to repeat, "S" alone stops them. The end of the input ends the program.
 using System;
 using System.Collections.Generic;

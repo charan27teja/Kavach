@@ -1,7 +1,7 @@
-// Made-up emergencies on real streets, for any city and any Kavach. The same city and Kavach always give the same
+// Made-up emergencies on real streets, for any city and any Pehara. The same city and Pehara always give the same
 // scene, so the server that puts it on the desk and the page that shows it agree without sending it twice.
 // Real: the names and places (OpenStreetMap). Made up: every person, message, crew and number.
-import { kavachs } from "./hazards.js";
+import { peharas } from "./hazards.js";
 
 function dice(text) {
   let a = 2166136261;
@@ -69,7 +69,7 @@ const tales = {
 };
 
 const memo = new Map();
-/** Reports, crews, places and closed roads for one city under one Kavach. `file` is /kavach/places.json, `written` the scenes made by hand. */
+/** Reports, crews, places and closed roads for one city under one Pehara. `file` is /pehara/places.json, `written` the scenes made by hand. */
 export function scene(city, key, file, written) {
   const id = city.id + ":" + key;
   if ((key === "cyclone" || key === "landslide") && !memo.has(id)) {
@@ -86,7 +86,7 @@ export function scene(city, key, file, written) {
     }));
     memo.set(id, { crews: base.crews, places: base.places, reports, quakes: [], closures: [] });
   }
-  if (!memo.has(id)) memo.set(id, make(city, key, file[city.id], written[city.id]?.kavach === key ? written[city.id] : null));
+  if (!memo.has(id)) memo.set(id, make(city, key, file[city.id], written[city.id]?.pehara === key ? written[city.id] : null));
   return memo.get(id);
 }
 function make(city, key, real, hand) {
@@ -107,7 +107,7 @@ function make(city, key, real, hand) {
     const n = more.people ?? (low === null ? null : between(low, high)), own = !more.text && hindi.has(city.state) && roll() < 0.5;
     const { text, people, away = 0, ...rest } = more;
     reports.push({ grade, facts: facts.map(([k, v]) => [k, say(v, n)]), ...rest, report: {
-      clientReportId: uuid(id + reports.length), region: city.id, hazard: kavachs[key].hazard, channel: more.channel ?? channel, details: say(text ?? (own ? local : english), n), people: n, priority,
+      clientReportId: uuid(id + reports.length), region: city.id, hazard: peharas[key].hazard, channel: more.channel ?? channel, details: say(text ?? (own ? local : english), n), people: n, priority,
       ...(spot ? { landmark: name(spot), point: { lat: +(spot[1] + away).toFixed(6), lng: +(spot[2] + away).toFixed(6) } } : {}) } });
     delete reports.at(-1).channel;
     return n;
@@ -124,7 +124,7 @@ function make(city, key, real, hand) {
   const base = { jal: spots.slice(7), agni: [...near(real.fire).slice(0, 5), ...spots.slice(7)], bhu: [...shuffle(parks).slice(0, 4), ...spots.slice(7)] }[key];
   const numbers = shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9]).slice(0, 4).sort(), size = shuffle([6, 8, 10, 12]);
   const starts = base.length ? base : spots;
-  const crews = numbers.map((n, i) => ({ name: city.name + " " + tale.crew + " " + n, kind: key === "jal" ? "boat" : "team", equipment: kavachs[key].crew, capacity: size[i], point: point(starts[i % starts.length]) }));
+  const crews = numbers.map((n, i) => ({ name: city.name + " " + tale.crew + " " + n, kind: key === "jal" ? "boat" : "team", equipment: peharas[key].crew, capacity: size[i], point: point(starts[i % starts.length]) }));
   const nearest = (p) => near(real.hoods).sort((a, b) => far(point(a), point(p)) - far(point(b), point(p)))[0]?.[0];
   const places = [
     ...(key === "jal" ? shuffle(halls).slice(0, 4).map((p, n) => ({ id: id + ":s" + n, kind: "shelter", name: p[0], point: point(p), ...room() })) : []),

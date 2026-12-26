@@ -6,7 +6,7 @@ import { haversineKm } from "./geo.ts";
 import { practiceReport } from "./practice-report.ts";
 import type { Incident } from "./shared/contracts.ts";
 import type { SqliteIncidents } from "./shared/sqlite-incidents.ts";
-import { type Answer, answerSms, codeOf, decodeSos, encodeAnswers, encodeSos, fromHex, type Sos, sosOfSms, toHex } from "./sos-packet.ts";
+import { type Answer, answerSms, codeOf, decodeSos, encodeAnswers, encodeSos, fromHex, type Sos, sosOfSms, toHex, wordOf } from "./sos-packet.ts";
 
 export type Way = "bluetooth" | "internet" | "sms";
 type Place = { name: string; point: { lat: number; lng: number } };
@@ -33,7 +33,9 @@ export function sosDesk(store: SqliteIncidents, options: { cities: City[]; place
   const now = options.clock ?? Date.now, home = options.home ?? "hyderabad";
   const heard = new Map<number, { last: number; phones: Set<string>; ways: Set<Way>; best: number }>();
   // Only an SOS that came by text needs its number later, for the answers by text.
-  store.db.exec("CREATE TABLE IF NOT EXISTS sos_texts(incident TEXT PRIMARY KEY REFERENCES incidents(id) ON DELETE CASCADE, number INTEGER NOT NULL) STRICT");
+  store.db.exec("CREATE TABLE IF NOT EXISTS sos_texts(incident TEXT PRIMARY KEY REFERENCES incidents(id) ON DELETE CASCADE, number INTEGER NOT NULL, word TEXT NOT NULL DEFAULT 'PEHARA') STRICT");
+  // Every text from before this column came from the first version of the app.
+  if (!store.db.prepare("SELECT 1 FROM pragma_table_info('sos_texts') WHERE name='word'").get()) store.db.exec("ALTER TABLE sos_texts ADD COLUMN word TEXT NOT NULL DEFAULT 'KAVACH'"); // old name
   const listeners = new Set<() => void>();
   const changed = () => { for (const f of listeners) f(); };
   const row = (id: number) => store.db.prepare("SELECT id FROM incidents WHERE owner=? AND receipt=?").get(OWNER, receipt({ id }));
@@ -113,13 +115,14 @@ export function sosDesk(store: SqliteIncidents, options: { cities: City[]; place
   function bySms(text: string, from: string): { incident: string; answer: string; about: string } | null {
     const s = sosOfSms(text, now()), r = s && take(encodeSos(s), "sms", from), item = s && r!.result !== "refused" && find(s.id);
     if (!s || !item) return null;
-    store.db.prepare("INSERT OR IGNORE INTO sos_texts(incident,number) VALUES (?,?)").run(item.id, s.id);
-    return { incident: item.id, answer: answerSms(s.id, r!.answer!), about: words(s) };
+    const word = wordOf(text); // the phone understands only the word it uses itself
+    store.db.prepare("INSERT INTO sos_texts(incident,number,word) VALUES (?,?,?) ON CONFLICT(incident) DO UPDATE SET word=excluded.word").run(item.id, s.id, word);
+    return { incident: item.id, answer: answerSms(s.id, r!.answer!, word), about: words(s) };
   }
   /** The news for somebody who sent the SOS as a text message. */
   function newsBySms(incident: string) {
-    const r = store.db.prepare("SELECT number FROM sos_texts WHERE incident=?").get(incident);
-    return r ? answerSms(Number(r.number), answer(Number(r.number))) : null;
+    const r = store.db.prepare("SELECT number,word FROM sos_texts WHERE incident=?").get(incident);
+    return r ? answerSms(Number(r.number), answer(Number(r.number)), String(r.word)) : null;
   }
 
   const router = express.Router(), calls = new Map<string, { n: number; until: number }>();

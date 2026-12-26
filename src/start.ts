@@ -1,3 +1,4 @@
+import "./old-name.ts";
 import { createLiveGateway, hedged } from "./ai/gateway.ts";
 import { Channels } from "./channels.ts";
 import { speaker } from "./speech.ts";
@@ -11,7 +12,7 @@ const hosted = !!process.env.RENDER || process.env.NODE_ENV === "production";
 if (hosted && process.argv.includes("--demo")) throw Error("The phone demo is local only.");
 const demo = !hosted && !process.argv.includes("--desk") &&
   (process.argv.includes("--demo") || (!process.env.JALKAVACH_ADMIN_KEY && !process.env.JALKAVACH_DB && !process.env.HOST));
-const file = demo ? ":memory:" : process.env.JALKAVACH_DB || "var/jalkavach.sqlite";
+const file = demo ? ":memory:" : process.env.JALKAVACH_DB || "var/jalkavach.sqlite"; // old name, it holds the data of the first flood desk
 if (file !== ":memory:") mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
 const port = Number(process.env.PORT || 3000);
 const host = demo ? "127.0.0.1" : process.env.HOST || (hosted ? "0.0.0.0" : "127.0.0.1");
@@ -35,7 +36,7 @@ const app = operations(demo ? { file, showcase, ai, reader, voice } : { file, ad
 const channels = (app.locals.channels = new Channels(process.env, app.locals.intake, fetch, voice && speaker(voice.key), { demo }));
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => void channels.stop().finally(() => process.exit(0)));
 app.listen(port, host, () => {
-  console.log("JalKavach listening on", host, port, ai ? "with Gemini" : "without a Gemini key, using rules");
+  console.log("JalPehara listening on", host, port, ai ? "with Gemini" : "without a Gemini key, using rules");
   channels.start();
   // Phones only allow the microphone and GPS over https. This link shows the resident and crew pages:
   // the control room still opens on this computer only, and every record here is disposable.

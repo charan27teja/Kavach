@@ -1,3 +1,4 @@
+import "./old-name.ts";
 import { createLiveGateway } from "./ai/gateway.ts";
 import { readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
@@ -14,15 +15,15 @@ const key = config.GEMINI_API_KEY?.trim();
 if (config.GEMINI_LIVE_MODEL) process.env.GEMINI_LIVE_MODEL = config.GEMINI_LIVE_MODEL;
 const alerts = new AlertFeed();
 alerts.exercise({
-  id: "drill-1", region: "hyderabad", hazard: "flood", source: "Kavach drill", severity: "moderate",
+  id: "drill-1", region: "hyderabad", hazard: "flood", source: "Pehara drill", severity: "moderate",
   headline: "Fictional river gauge rising at the training site.",
   issuedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 3600000).toISOString(),
 });
 
 // Optional approved gateway returning the normalized JSON array described in docs.
 // Remote refresh is independent of local intake and never triggers real dispatch.
-const endpoint = process.env.KAVACH_ALERT_URL;
-const provider = process.env.KAVACH_ALERT_SOURCE?.trim();
+const endpoint = process.env.PEHARA_ALERT_URL;
+const provider = process.env.PEHARA_ALERT_SOURCE?.trim();
 if (endpoint && provider && /^https:\/\//i.test(endpoint)) {
   async function refresh() {
     const ok = await alerts.refresh(provider!, async () => {
@@ -36,11 +37,12 @@ if (endpoint && provider && /^https:\/\//i.test(endpoint)) {
   void refresh();
 }
 // The exercise reader is opt-in and only receives officer-selected fictional text.
-if (key && config.KAVACH_TEXT_REVIEW === "true") process.env.GEMINI_API_KEY = key;
-const reader = key && config.KAVACH_TEXT_REVIEW === "true" ? createLiveGateway() : null;
+const review = (config.PEHARA_TEXT_REVIEW ?? config.KAVACH_TEXT_REVIEW) === "true"; // the second is the old name
+if (key && review) process.env.GEMINI_API_KEY = key;
+const reader = key && review ? createLiveGateway() : null;
 const app = operations({ exerciseReader: reader, file: ":memory:", exercise: true, environment: monitor?.snapshot, alerts, localSetup: true, voice: key ? { key } : null });
 const port = Number(process.env.PORT ?? (monitor ? 3102 : 3100));
 app.listen(port, "127.0.0.1", () => {
   monitor?.start();
-  console.log("Kavach reporting drill · http://127.0.0.1:" + port + "/exercise · see docs/shared-api.md");
+  console.log("Pehara reporting drill · http://127.0.0.1:" + port + "/exercise · see docs/shared-api.md");
 }).on("close", () => monitor?.stop());

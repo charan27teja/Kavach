@@ -59,7 +59,7 @@ export async function renderMap(data,kind,at,failed) {
     ...zones.map(z=>h("button",{class:"zone","data-area":z.id,onclick:()=>focus(z.point)},
       h("span",{},z.name,h("small",{},z.detail)),h("strong",{},z.value))),
     ...(!zones.length?[h("p",{},"No exercise zones for this city.")]:[]),
-    h("small",{},zones.length?(kind==="flood"?"Synthetic depth scenarios · Hyderabad replay · illustrative boundaries":"Kavach simulation · illustrative zones and exposure"):"Showing confirmed and reported pins only."),
+    h("small",{},zones.length?(kind==="flood"?"Synthetic depth scenarios · Hyderabad replay · illustrative boundaries":"Pehara simulation · illustrative zones and exposure"):"Showing confirmed and reported pins only."),
     h("div",{class:"pin-key"},h("b",{},located.length+" report pins")," · ",h("b",{},crews.length+" crews")),
     h("small",{},(reports.length-located.length)+" reports without a pin"));
   if(!ready) ready=import("./map.js").then(({createMap})=>createMap(document.querySelector("#map"),{mode(){},pick(){},select(){}}));

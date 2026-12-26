@@ -1,14 +1,16 @@
-# Kavach
+# Pehara
 
 **Integrated Disaster Intelligence & Response System**
 
-Kavach is a proposed 24/7 disaster monitoring and response platform for India. It builds on JalKavach, a flood rescue coordination project, to help district officers anticipate hazards, detect unexpected incidents and coordinate rescue teams.
+Called Kavach until 26 December 2026 (old name). *Pehara* means standing guard. Branches from before: commit, run `node scripts/rename-pehara.mjs`, commit, then merge.
 
-**Project status** — This repository includes the JalKavach flood app, a local exercise API and the [master plan (PDF)](Kavach-Master.pdf). The resident and desk screens accept multi-hazard reports. The original planning engine remains flood-specific. Kavach is not an operational emergency service.
+Pehara is a proposed 24/7 disaster monitoring and response platform for India. It builds on JalKavach, a flood rescue coordination project, to help district officers anticipate hazards, detect unexpected incidents and coordinate rescue teams.
+
+**Project status** — This repository includes the JalKavach flood app, a local exercise API and the [master plan (PDF)](Kavach-Master.pdf). The resident and desk screens accept multi-hazard reports. The original planning engine remains flood-specific. Pehara is not an operational emergency service.
 
 ## JalKavach baseline
 
-The [flood app guide](JALKAVACH.md) covers the original app, configuration and deployment from [JalKavach 6d470b6](https://github.com/Zaraar21-cloud/JalKavach/tree/6d470b6cbbb2beaf466b29477e101d09678bdac7). Keep credentials local. The [Kavach master plan](Kavach-Master.pdf), [agent instructions](AGENTS.md) and issues #3–#5 govern current work. Earlier team scripts, instructions and GitHub templates are archived as text under docs/legacy-jalkavach to avoid sending updates to the old project.
+The [flood app guide](JALKAVACH.md) covers the original app, configuration and deployment from [JalKavach 6d470b6](https://github.com/Zaraar21-cloud/JalKavach/tree/6d470b6cbbb2beaf466b29477e101d09678bdac7). Keep credentials local. The [Pehara master plan](Kavach-Master.pdf), [agent instructions](AGENTS.md) and issues #3–#5 govern current work. Earlier team scripts, instructions and GitHub templates are archived as text under docs/legacy-jalkavach to avoid sending updates to the old project.
 
 ## Start developing
 
@@ -26,9 +28,9 @@ The example uses three synthetic cases and independent resident, officer and cre
 
 Read the [API guide](docs/shared-api.md), [shared types](src/shared/contracts.ts), [storage interface](src/shared/incident-store.ts) and [browser client](public/exercise-client.js).
 
-## Open the Kavach control room
+## Open the Pehara control room
 
-Run `npm run kavach` and open [the control room](http://127.0.0.1:3215/admin). One server runs everything: the control room, the [city, state and national support desks](docs/support-desk.md), the [duty desk](docs/sriram-practice.md) and a separate port for residents. Text reports are read by [Gemma 4 26B](docs/gemma.md) once it is connected, and `npm run phone` adds the [phone line](docs/phone-line.md). Telegram, SMS and calls that ring back are connected with `npm run connect` ([guide](docs/messages.md)). Select a city and open Floods, Earthquakes, Cyclones or Landslides for a full map and time series. The [monitoring guide](docs/monitoring.md) explains data coverage and gaps. The header switch defaults to **Live**. Turn on **Simulation** for fictional incidents, thresholds and rescue exercises on the same map.
+Run `npm run pehara` and open [the control room](http://127.0.0.1:3215/admin). One server runs everything: the control room, the [city, state and national support desks](docs/support-desk.md), the [duty desk](docs/sriram-practice.md) and a separate port for residents. Text reports are read by [Gemma 4 26B](docs/gemma.md) once it is connected, and `npm run phone` adds the [phone line](docs/phone-line.md). Telegram, SMS and calls that ring back are connected with `npm run connect` ([guide](docs/messages.md)). Select a city and open Floods, Earthquakes, Cyclones or Landslides for a full map and time series. The [monitoring guide](docs/monitoring.md) explains data coverage and gaps. The header switch defaults to **Live**. Turn on **Simulation** for fictional incidents, thresholds and rescue exercises on the same map.
 
 ## Call for help without a network
 
@@ -54,7 +56,7 @@ Run `npm run exercise` and open [the reporting drill](http://127.0.0.1:3100/exer
 
 Set up an exercise desk password, submit a fictional urgent report, then acknowledge it from the officer inbox. The inbox shows alert provenance and routes unanswered SOS reports to the backup and command queues. These are local exercise states. No external officer notifications, public warnings or dispatches are sent. See the [shared API guide](docs/shared-api.md) for reservation and crew commands.
 
-## Try the Kavach voice agent
+## Try the Pehara voice agent
 
 Use Node 24.22+ and run `npm run voice:demo` with a local GEMINI_API_KEY. To reuse a private configuration file without copying it, run `npm run voice:demo -- <path-to-env-file>`. The launcher reads only the Gemini key and optional GEMINI_LIVE_MODEL from that file. Keep the file outside version control.
 
@@ -103,11 +105,11 @@ Each region could operate independently in Normal, Watch, Alert, Emergency, Reco
 
 | Proposed module | Focus |
 | --- | --- |
-| JalKavach | Floods |
-| AgniKavach | Fires |
-| BhuKavach | Earthquakes and landslides |
-| VayuKavach | Cyclones and atmospheric threats |
-| SamudraKavach | Tsunamis and coastal hazards |
+| JalPehara | Floods |
+| AgniPehara | Fires |
+| BhuPehara | Earthquakes and landslides |
+| VayuPehara | Cyclones and atmospheric threats |
+| SamudraPehara | Tsunamis and coastal hazards |
 
 The broader plan also covers heatwaves and industrial accidents. For earthquakes, the focus is rapid detection, official warnings where available and impact assessment. See [USGS on earthquake prediction](https://www.usgs.gov/faqs/can-you-predict-earthquakes).
 
@@ -149,7 +151,7 @@ Estimated shares of the remaining work for the first integrated rescue exercise.
 | [Zaraar](https://github.com/charan27teja/Kavach/issues/4) | 35% | Hyderabad 3D terrain, buildings, schools and infrastructure 16%, database 8%, command centre and dispatch 7%, integration and deployment 4% |
 | [Sriram](https://github.com/charan27teja/Kavach/issues/5) | 30% | Resident intake and voice controls 8%, responder screens 7%, regional exercises 5%, mobile testing and rehearsal 5%, backend reliability and testing 5% |
 
-Kavach reuses the JalKavach microphone and Gemini Live session for multi-hazard reporting. All medical features remain waitlisted and excluded from these estimates.
+Pehara reuses the JalKavach microphone and Gemini Live session for multi-hazard reporting. All medical features remain waitlisted and excluded from these estimates.
 
 ## Team workflow
 

@@ -149,7 +149,7 @@ function layers() {
   if($("reviewLink")) $("reviewLink").href=$("monitor").href;
   // The resident page knows floods and earthquakes. The other two open the nearest of them.
   if(data.resident) $("residentLink").href=data.resident+"/resident?"+new URLSearchParams({city:data.desk,
-    kavach:kind==="earthquake"||kind==="landslide"?"bhu":"jal"});
+    pehara:kind==="earthquake"||kind==="landslide"?"bhu":"jal"});
   const release=$("release").checked?850:0;
   const signals=data.signals.filter(s=>s.kind!=="forecast" || s.data.forecast.gates_m3s===release);
   renderMap({...data,signals},kind,frame.value,failed).catch(failed);
@@ -221,7 +221,7 @@ function draw() {
       if(expanded.has(item.firstChild.textContent)) item.open=true;
     }
     const fill=btn("Load practice reports",()=>run(async()=>{
-      await request("practice/fill",{city:data.desk,kavach:codes[kind]});
+      await request("practice/fill",{city:data.desk,pehara:codes[kind]});
       data=await request("support/view");draw();
     }));
     const alert=btn(data.watching?"Stop following drill":"Follow city drill",()=>run(async()=>{

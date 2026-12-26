@@ -7,7 +7,7 @@ import { join } from "node:path";
 import express from "express";
 import { environmentMonitor } from "../src/environment.ts";
 import { replay } from "../src/forecast.ts";
-import { kavach } from "../src/kavach.ts";
+import { pehara } from "../src/pehara.ts";
 import { mobileAccess } from "../src/mobile-access.ts";
 import { action,DeskStore } from "../src/shared/desk-store.ts";
 import { contracts } from "../src/shared/intelligence.ts";
@@ -22,12 +22,12 @@ const request=(teams=4)=>({action:"ask" as const,id:randomUUID(),need:{teams,boa
 const approve=(id:string,units:string[],escalate=false)=>({action:"decide" as const,id,revision:1,units,escalate,reason:"Exercise review"});
 /** The whole control room with its separate entry for residents, on a database that can be reopened. */
 async function fixture(t:TestContext) {
-  const dir=mkdtempSync(join(tmpdir(),"kavach-support-"));
+  const dir=mkdtempSync(join(tmpdir(),"pehara-support-"));
   let at=Date.parse("2025-09-27T00:04:25+05:30");
   const environment=environmentMonitor(async()=>{throw Error("Offline exercise");},()=>at,[{id:city,lat:17.38,lng:78.48}]);
   const options={file:join(dir,"desk.sqlite"),key:join(dir,"key"),clock:()=>at,environment};
   async function open() {
-    const app=kavach(options), phone=express();
+    const app=pehara(options), phone=express();
     const url=await listen(app), publicUrl=await listen(phone);
     phone.use((app.locals.mobile=mobileAccess(app,publicUrl,async()=>"")).app);
     return {app,url,publicUrl,store:app.locals.support as DeskStore};
@@ -142,7 +142,7 @@ test("all four practice hazards reach the city review queue",async t=>{
   const {now}=await fixture(t), local=client(now.url);
   await local.role(city);
   for(const [shield,hazard] of Object.entries({jal:"flood",bhu:"earthquake",cyclone:"cyclone",landslide:"landslide"})) {
-    await local("/api/practice/fill",{city,kavach:shield});
+    await local("/api/practice/fill",{city,pehara:shield});
     assert.ok((await local.view()).reports.some((r:any)=>r.report.hazard===hazard),hazard);
   }
 });

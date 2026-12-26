@@ -35,7 +35,7 @@ export function loadWatch(store: DeskStore, city: string, tracks: Track[]) {
   store.incidents.transact(() => {
     for (const row of tracks) {
       if (row.alert && row.alert.region !== city) throw new DeskError(400, "Wrong exercise region.");
-      const fields = { id: row.key, region: city, at: new Date(row.at).toISOString(), revision: row.at, source: "Kavach drill · " + row.name };
+      const fields = { id: row.key, region: city, at: new Date(row.at).toISOString(), revision: row.at, source: "Pehara drill · " + row.name };
       store.record({ ...fields, kind: "reading", data: { unit: row.unit, value: row.value } });
       store.record({ ...fields, kind: "warning", data: { active: !!row.alert, level: row.level, alert: row.alert?.id ?? null } });
     }
