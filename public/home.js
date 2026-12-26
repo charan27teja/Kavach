@@ -98,3 +98,4 @@ export function doors({ go, place, waiting, status }) {
     }));
   } };
 }
+/* Pehara, jury build of 26 December 2026. */

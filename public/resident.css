@@ -315,3 +315,4 @@ html.app body[data-role=resident] #atlas {border-radius:28px}
 html.app body[data-role=resident] #resident .rescue-button {box-shadow:inset 3px 4px 6px #ffc6ad80,inset -4px -6px 11px #7d210478,0 9px 18px #a537133b,0 2px 4px #a5371330}
 html.app body[data-role=resident]:is(.picking,.wide) #atlas {border:0;border-radius:0}
 html.app #resident .report-form>small+.voice-note>button {border-radius:32px;box-shadow:inset 3px 4px 7px #a9d0ff80,inset -5px -8px 14px #05307070,0 12px 22px #1059b640}
+/* Pehara, jury build of 26 December 2026. */
