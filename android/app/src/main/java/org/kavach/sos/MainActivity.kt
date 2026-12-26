@@ -33,7 +33,7 @@ import kotlin.math.hypot
 
 class MainActivity : Activity() {
     /** DESK, MAP and REPORTS are parts of the residents' page, all others are drawn by the app. */
-    enum class Page { READY, DESK, MAP, REPORTS, SOS, CALL, NEAR, ALERTS, SETTINGS }
+    enum class Page { READY, DESK, MAP, REPORTS, SOS, CALL, NEAR, ALERTS, ABOUT, SETTINGS }
     private lateinit var hub: Hub
     private lateinit var look: Look
     /** The residents' page is always light. The bars around it are too, and have its colour. */
@@ -63,7 +63,7 @@ class MainActivity : Activity() {
         stage = FrameLayout(this); dock = Dock(this) { t -> go(when (t) { Dock.Tab.HOME -> Page.DESK; Dock.Tab.MAP -> Page.MAP; Dock.Tab.ALERTS -> Page.ALERTS; Dock.Tab.REPORTS -> Page.REPORTS; else -> Page.SOS }, if (t.ordinal < (tab()?.ordinal ?: 2)) -1 else 1) }
         root = FrameLayout(this).apply { fitsSystemWindows = true; addView(look.column { addView(stage, LinearLayout.LayoutParams(MATCH, 0, 1f)); addView(dock, look.fill()) }, FrameLayout.LayoutParams(MATCH, MATCH)) }
         setContentView(root); root.viewTreeObserver.addOnGlobalLayoutListener { keyboard() }
-        page = when { hub.relay.mine != null -> Page.CALL; !hub.prefs.getBoolean("welcomed", false) -> Page.READY; intent.getBooleanExtra("warning", false) -> Page.ALERTS; else -> first() }
+        page = when { hub.relay.mine != null -> Page.CALL; !hub.prefs.getBoolean("welcomed", false) -> Page.READY; intent.getBooleanExtra("warning", false) -> Page.ALERTS; !hub.prefs.getBoolean("about", false) -> Page.ABOUT; else -> first() }
         // Not in the way when somebody calls for help or follows a message.
         if (saved == null && hub.relay.mine == null && !still() && !intent.getBooleanExtra("news", false)) opening = Opening(this, day, { if (page.web) day else look }, { stage.findViewWithTag("logo") }, { !page.web || site?.state.let { it == Site.State.SHOWN || it == Site.State.FAILED } }, ::uncover) { opening?.let(root::removeView); opening = null; bars() }.also { root.addView(it, FrameLayout.LayoutParams(MATCH, MATCH)) }
         draw()
@@ -76,7 +76,7 @@ class MainActivity : Activity() {
     override fun onStart() { super.onStart(); SosService.open = true; hub.listeners += listen; SosService.start(this); compass(true); finding(page == Page.ALERTS); site?.awake(true); clock.run() }
     override fun onStop() { super.onStop(); hub.voice.stop(); SosService.open = false; hub.listeners -= listen; main.removeCallbacks(clock); compass(false); finding(false); site?.awake(false); hub.changed() }
     override fun onDestroy() { beacon.stop(); site?.close(); super.onDestroy() }
-    @Deprecated("One window with a few pages") override fun onBackPressed() { if (page == Page.NEAR || page == Page.SETTINGS) go(before, -1) else if (page.web && site?.back() == true) return else if (page == Page.REPORTS || page == Page.MAP) go(Page.DESK, -1) else moveTaskToBack(true) }
+    @Deprecated("One window with a few pages") override fun onBackPressed() { if (page == Page.ABOUT) leaveAbout() else if (page == Page.NEAR || page == Page.SETTINGS) go(before, -1) else if (page.web && site?.back() == true) return else if (page == Page.REPORTS || page == Page.MAP) go(Page.DESK, -1) else moveTaskToBack(true) }
 
     // ---- Pages ----
     private val Page.web get() = this == Page.DESK || this == Page.MAP || this == Page.REPORTS
@@ -92,7 +92,7 @@ class MainActivity : Activity() {
     /** While somebody types, the keyboard needs the room. */
     private var typing = false
     private fun keyboard() { val now = Build.VERSION.SDK_INT >= 30 && root.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true; if (now != typing) { typing = now; root.post { dock() } } }
-    private fun dock() { dock.visibility = if (page == Page.CALL || page == Page.READY || typing) View.GONE else View.VISIBLE; val h = hub.relay.mine; dock.show(if (page.web) day else look, ground(), page.web, tab(), h?.answer, h?.sos?.safe == true, hub.relay.warnings.running().firstOrNull()?.it?.level ?: Level.OVER) }
+    private fun dock() { dock.visibility = if (page == Page.CALL || page == Page.READY || page == Page.ABOUT || typing) View.GONE else View.VISIBLE; val h = hub.relay.mine; dock.show(if (page.web) day else look, ground(), page.web, tab(), h?.answer, h?.sos?.safe == true, hub.relay.warnings.running().firstOrNull()?.it?.level ?: Level.OVER) }
     /** A page is built again only when it would say something else. The call page lives on and changes in place. */
     private fun draw(way: Int = 0) {
         if (bursting) return
@@ -112,7 +112,7 @@ class MainActivity : Activity() {
         shown = key; calling = null
         if (page != Page.CALL) beacon.stop()
         val at = (view as? ScrollView)?.scrollY ?: 0
-        val next = when (page) { Page.READY -> welcome(); Page.SOS -> home(); Page.CALL -> CallPage().also { calling = it }.view; Page.NEAR -> nearby(); Page.ALERTS -> alerts(); Page.SETTINGS -> settings(); else -> desk() }
+        val next = when (page) { Page.READY -> welcome(); Page.SOS -> home(); Page.CALL -> CallPage().also { calling = it }.view; Page.NEAR -> nearby(); Page.ALERTS -> alerts(); Page.ABOUT -> about(); Page.SETTINGS -> settings(); else -> desk() }
         place(next, if (again) 0 else way)
         bars()
         if (again) (next as? ScrollView)?.let { it.post { it.scrollTo(0, at) } }
@@ -152,7 +152,7 @@ class MainActivity : Activity() {
     private fun wanted() = (SosService.needed() + listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.SEND_SMS, Manifest.permission.RECEIVE_SMS) + if (Build.VERSION.SDK_INT >= 33) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList()).distinct()
     private fun ask() { val open = wanted().filter { checkSelfPermission(it) != PERMISSION_GRANTED }; if (open.isEmpty()) after() else requestPermissions(open.toTypedArray(), 1) }
     override fun onRequestPermissionsResult(code: Int, names: Array<out String>, results: IntArray) { if (code == 13) calling?.allowed() else if (site?.answered(code) != true) after() }
-    private fun after() { SosService.start(this); turnOn(); if (page == Page.READY) { go(first()); chosen = page == Page.DESK } else { if (page != Page.CALL && !page.web) shown = null; draw() } }
+    private fun after() { SosService.start(this); turnOn(); if (page == Page.READY) { if (hub.prefs.getBoolean("about", false)) { go(first()); chosen = page == Page.DESK } else go(Page.ABOUT) } else { if (page != Page.CALL && !page.web) shown = null; draw() } }
     /** Works in airplane mode too. After a second "never ask again" only the phone's own settings can help. */
     private fun fixRadio() { if (ready()) turnOn() else if (hub.prefs.getBoolean("asked", false) && SosService.needed().any { checkSelfPermission(it) != PERMISSION_GRANTED && !shouldShowRequestPermissionRationale(it) }) runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) } else { hub.prefs.edit().putBoolean("asked", true).apply(); ask() } }
     @SuppressLint("MissingPermission")
@@ -408,6 +408,9 @@ class MainActivity : Activity() {
             if (wet()) { addView(words(R.string.tips, 21, 850).apply { setPadding(0, dp(6), 0, 0) })
                 addView(column(12) { for ((sign, text) in listOf(R.drawable.p_high to R.string.tip_high, R.drawable.p_power to R.string.tip_power, R.drawable.p_no_walk to R.string.tip_walk, R.drawable.p_dry to R.string.tip_phone)) addView(row(14) { addView(icon(sign, 50, null)); addView(words(text, 17, 500), fill(1f)) }) }) }
             if (near().isNotEmpty()) addView(nearRow())
+            addView(row(14) { minimumHeight = dp(60); setPadding(dp(16), dp(10), dp(12), dp(10)); val me = hub.about(); press(this, R.color.mist, 16) { aboutFrom = Page.CALL; go(Page.ABOUT) }
+                addView(icon(R.drawable.i_people, 26, R.color.brand)); addView(column(1) { addView(words(R.string.my_name, 14, 500, R.color.grey)); addView(words(me.short.ifEmpty { getString(R.string.add_name) }, 18, 700, if (me.short.isEmpty()) R.color.brand else R.color.ink)) }, fill(1f)); addView(icon(R.drawable.i_next, 20, R.color.grey))
+                contentDescription = getString(R.string.my_name) + ": " + me.short.ifEmpty { getString(R.string.add_name) } })
             addView(words(R.string.travels, 21, 850).apply { setPadding(0, dp(10), 0, 0) })
             val r = hub.reach; val helpers = hub.relay.helpers()
             addView(column(2) {
@@ -517,6 +520,31 @@ class MainActivity : Activity() {
         addView(note())
     } }
 
+    // ---- About the owner of this phone ----
+    /** Where the page leads back to. Null on the first start: then the app opens as usual. */
+    private var aboutFrom: Page? = null
+    private fun leaveAbout() { hub.prefs.edit().putBoolean("about", true).apply(); val to = aboutFrom; aboutFrom = null; if (to == null) { go(first()); chosen = page == Page.DESK } else { val back = before; go(to, -1); before = back } }
+    private fun about() = look.scroll(16) { with(look) {
+        val me = hub.about(); val first = aboutFrom == null
+        addView(head(getString(R.string.about_you), back = !first)); addView(words(R.string.about_why, 16.5, 500, R.color.grey))
+        fun field(name: Int, text: String, type: Int, most: Int, hint: String) = EditText(context).apply { id = View.generateViewId(); setText(text); textSize = 19f; typeface = face(600); setTextColor(color(R.color.ink)); setHintTextColor(color(R.color.grey)); this.hint = hint; inputType = type; filters = arrayOf(android.text.InputFilter.LengthFilter(most)); isSingleLine = true
+            background = shape(R.color.mist, 14, R.color.line); setPadding(dp(16), dp(14), dp(16), dp(14)); minHeight = dp(56); contentDescription = getString(name) }
+        fun LinearLayout.named(name: Int, f: EditText, room: LinearLayout.LayoutParams) = addView(column(7) { addView(words(name, 15.5, 700).apply { labelFor = f.id }); addView(f, fill()) }, room)
+        val name = field(R.string.my_name, me.name ?: "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PERSON_NAME or InputType.TYPE_TEXT_FLAG_CAP_WORDS, 30, "")
+        val age = field(R.string.my_age, me.age?.toString() ?: "", InputType.TYPE_CLASS_NUMBER, 3, "")
+        val phone = field(R.string.my_phone, hub.prefs.getString("myPhone", "")!!, InputType.TYPE_CLASS_PHONE, 16, "+91")
+        named(R.string.my_name, name, fill()); addView(row(12) { gravity = Gravity.BOTTOM; named(R.string.my_age, age, fill(0.42f)); named(R.string.my_phone, phone, fill(1f)) })
+        addView(words(R.string.my_needs, 17, 850).apply { setPadding(0, dp(6), 0, 0) })
+        val needs = me.needs.toMutableSet()
+        addView(column(8) { for ((n, text) in listOf(Need.WALK to R.string.n_walk, Need.MEDICINE to R.string.n_medicine, Need.PREGNANT to R.string.n_pregnant, Need.CHILD to R.string.n_child, Need.SENSES to R.string.n_senses)) addView(row(12) {
+            minimumHeight = dp(52); setPadding(dp(16), dp(8), dp(14), dp(8)); val tick = icon(R.drawable.i_check, 22, R.color.on); val name1 = words(text, 16.5, 700); contentDescription = getString(text)
+            fun paint() { val on = n in needs; press(this, if (on) R.color.action else R.color.mist, 14) { if (!needs.remove(n)) needs += n; paint() }; name1.setTextColor(color(if (on) R.color.on else R.color.ink)); tick.visibility = if (on) View.VISIBLE else View.INVISIBLE; isSelected = on }
+            addView(name1, fill(1f)); addView(tick); paint() }, fill()) })
+        addView(words(R.string.about_open, 14.5, 500, R.color.grey)); push()
+        addView(button(getString(R.string.save), null, Look.Kind.MAIN) { hub.about(name.text.toString(), age.text.toString().toIntOrNull()?.takeIf { it in 1..120 }, phone.text.toString(), needs); getSystemService(android.view.inputmethod.InputMethodManager::class.java).hideSoftInputFromWindow(name.windowToken, 0); leaveAbout() })
+        if (first) addView(press(words(R.string.skip, 16, 700, R.color.brand, true).apply { minHeight = dp(48) }, null, 14) { leaveAbout() }, fill())
+    } }
+
     // ---- Settings ----
     private fun languages() = look.row(8) { val now = hub.prefs.getString("lang", null) ?: resources.configuration.locales[0].language
         for ((tag, name) in listOf("en" to "English", "hi" to "हिन्दी", "te" to "తెలుగు")) { val on = tag == now; addView(look.press(look.words(name, 17, 700, if (on) R.color.on else R.color.ink, true), if (on) R.color.action else R.color.mist, 14) { hub.prefs.edit().putString("lang", tag).commit(); recreate() }.apply { isSelected = on }, look.fill(1f, dp(52))) } }
@@ -526,6 +554,9 @@ class MainActivity : Activity() {
         fun switch(key: String, name: Int, why: Int?, usual: Boolean, set: (Boolean) -> Unit) = addView(row(12) { minimumHeight = dp(60)
             val w = Switch(context).apply { isChecked = hub.prefs.getBoolean(key, usual); contentDescription = getString(name); setOnCheckedChangeListener { _, on -> hub.prefs.edit().putBoolean(key, on).apply(); set(on) } }
             addView(column(2) { addView(words(name, 17, 700)); why?.let { addView(words(it, 15, 500, R.color.grey)) } }, fill(1f)); addView(w); setOnClickListener { w.toggle() } })
+        addView(row(14) { minimumHeight = dp(64); setPadding(dp(16), dp(10), dp(12), dp(10)); val me = hub.about(); press(this, R.color.mist, 16) { aboutFrom = Page.SETTINGS; go(Page.ABOUT) }
+            addView(icon(R.drawable.i_people, 26, R.color.brand)); addView(column(1) { addView(words(R.string.about_you, 17, 700)); addView(words(me.short.ifEmpty { getString(R.string.add_name) }, 15, 500, R.color.grey)) }, fill(1f)); addView(icon(R.drawable.i_next, 20, R.color.grey))
+            contentDescription = getString(R.string.about_you) + ": " + me.short.ifEmpty { getString(R.string.add_name) } })
         title(R.string.language); addView(languages())
         switch("helps", R.string.help_others, R.string.help_others_why, true) { hub.relay.helps = it; hub.changed(true) }
         if (!getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)) addView(press(row(12) { minimumHeight = dp(64); setPadding(dp(14), dp(10), dp(14), dp(10)); addView(column(2) { addView(words(R.string.keep_awake, 17, 700, R.color.brand)); addView(words(R.string.keep_awake_why, 15, 500, R.color.grey)) }, fill(1f)) }, R.color.ground, 16, R.color.line) { @SuppressLint("BatteryLife") val i = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")); runCatching { startActivity(i) } })

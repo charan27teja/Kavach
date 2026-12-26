@@ -180,6 +180,21 @@
     <string name="r1">ఫోన్, టార్చ్ ఛార్జ్ చేయండి.</string>
     <string name="r2">మందులు, పత్రాలు, నీళ్ళు ఒక సంచిలో పెట్టండి.</string>
     <string name="r3">సురక్షిత చోటికి దారి తెలుసుకోండి.</string>
+    <string name="about_you">మీ గురించి</string>
+    <string name="about_why">ఎవరిని వెతకాలో రక్షకులకు తెలియడానికి. మీరు సహాయం అడిగినప్పుడే పంపబడుతుంది.</string>
+    <string name="my_name">మీ పేరు</string>
+    <string name="my_age">వయస్సు</string>
+    <string name="my_phone">మీ ఫోన్ నంబర్</string>
+    <string name="my_needs">రక్షకులకు ఏమి తెలియాలి?</string>
+    <string name="n_walk">నేను నడవలేను</string>
+    <string name="n_medicine">నాకు మందులు కావాలి</string>
+    <string name="n_pregnant">నేను గర్భవతిని</string>
+    <string name="n_child">నాతో చిన్న బిడ్డ ఉంది</string>
+    <string name="n_senses">నాకు సరిగా కనిపించదు లేదా వినిపించదు</string>
+    <string name="about_open">దగ్గరి ఫోన్లు బ్లూటూత్‌లో మీ పేరు, వయస్సు అందుకోగలవు. మీ నంబర్ ఇంటర్నెట్ ద్వారా డెస్క్‌కు మాత్రమే వెళ్తుంది.</string>
+    <string name="skip">వదిలేయండి</string>
+    <string name="add_name">మీ పేరు చేర్చండి</string>
+    <string name="optional">ఐచ్ఛికం</string>
     <plurals name="heard_by"><item quantity="one">%d ఫోన్ దీన్ని ముందుకు పంపుతోంది</item><item quantity="other">%d ఫోన్లు దీన్ని ముందుకు పంపుతున్నాయి</item></plurals>
     <plurals name="people"><item quantity="one">%d వ్యక్తి</item><item quantity="other">%d మంది</item></plurals>
 </resources>

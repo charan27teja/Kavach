@@ -180,6 +180,21 @@
     <string name="r1">फ़ोन और टॉर्च चार्ज करें।</string>
     <string name="r2">दवा, काग़ज़ात और पानी एक थैले में रखें।</string>
     <string name="r3">सुरक्षित जगह का रास्ता जान लें।</string>
+    <string name="about_you">आपके बारे में</string>
+    <string name="about_why">ताकि बचाव दल जाने किसे ढूँढना है। यह तभी भेजा जाता है जब आप मदद माँगते हैं।</string>
+    <string name="my_name">आपका नाम</string>
+    <string name="my_age">उम्र</string>
+    <string name="my_phone">आपका फ़ोन नंबर</string>
+    <string name="my_needs">बचाव दल को क्या पता होना चाहिए?</string>
+    <string name="n_walk">मैं चल नहीं सकता/सकती</string>
+    <string name="n_medicine">मुझे दवा चाहिए</string>
+    <string name="n_pregnant">मैं गर्भवती हूँ</string>
+    <string name="n_child">मेरे साथ छोटा बच्चा है</string>
+    <string name="n_senses">मुझे कम दिखता या सुनाई देता है</string>
+    <string name="about_open">आसपास के फ़ोन ब्लूटूथ से आपका नाम और उम्र पा सकते हैं। आपका नंबर केवल इंटरनेट से डेस्क को जाता है।</string>
+    <string name="skip">छोड़ें</string>
+    <string name="add_name">अपना नाम जोड़ें</string>
+    <string name="optional">वैकल्पिक</string>
     <plurals name="heard_by"><item quantity="one">%d फ़ोन इसे आगे भेज रहा है</item><item quantity="other">%d फ़ोन इसे आगे भेज रहे हैं</item></plurals>
     <plurals name="people"><item quantity="one">%d व्यक्ति</item><item quantity="other">%d लोग</item></plurals>
 </resources>

@@ -27,7 +27,7 @@ class Hub private constructor(val ctx: Context) {
     /** Questions that were answered with "I don't know", so that they are not asked again. */
     val asked = HashSet<String>()
 
-    init { air.voice = { voice.open }; air.told = { id, take -> voice.arrived(id, take) }; runCatching { load() }; relay.helps = prefs.getBoolean("helps", true) }
+    init { relay.me = { id -> Who.encode(id, about(), Who.edition(prefs)) }; air.voice = { voice.open }; air.told = { id, take -> voice.arrived(id, take) }; runCatching { load() }; relay.helps = prefs.getBoolean("helps", true) }
 
     fun changed(news: Boolean = false) {
         if (Looper.myLooper() != Looper.getMainLooper()) { main.post { changed(news) }; return }
@@ -41,6 +41,12 @@ class Hub private constructor(val ctx: Context) {
     fun callMe() { val id = 1 + SecureRandom().nextInt(Int.MAX_VALUE - 1); wishedAt = System.currentTimeMillis(); SosService.start(ctx); air.callMe(id); reach.callMe(id); changed() }
     fun wished() = System.currentTimeMillis() - wishedAt < 20_000
 
+    // ---- About me ----
+    fun about() = Who.of(prefs)
+    fun about(name: String, age: Int?, phone: String, needs: Set<Need>) {
+        prefs.edit().putBoolean("about", true).putString("myName", Who.clean(name) ?: "").putInt("myAge", age ?: 0).putString("myPhone", phone.filter { it.isDigit() || it == '+' }).putInt("myNeeds", needs.fold(0) { b, n -> b or (1 shl n.ordinal) }).putInt("myEdition", Who.edition(prefs) + 1 and 15).apply()
+        relay.mine?.numbered = false; changed(true)
+    }
     // ---- My own call ----
     fun call(hazard: Hazard) {
         if (relay.mine != null) return

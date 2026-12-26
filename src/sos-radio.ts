@@ -55,6 +55,7 @@ export function startRadio(desk: SosDesk, log: (text: string) => void = console.
             steps.set(part.id, part.done ? -1 : step);
             return;
           }
+          if (desk.who(fromHex(hex))) return;
           const r = desk.take(fromHex(hex), "bluetooth", from);
           if (r.result === "refused") return;
           state.heard++; state.last = Date.now(); state.signal = Number(signal);

@@ -17,6 +17,11 @@ class Relay(private val now: () -> Long, private val chance: () -> Float = { Ran
         /** A call of this phone that is over. It is still passed on, but it is nobody nearby. */
         var own = false
         val from = HashMap<String, Long>()
+        /** Who it is, in the packets of the caller's phone. They are only passed on, never shown to the people around. */
+        val parts = java.util.TreeMap<Int, ByteArray>()
+        var edition = -1; var turn = 0
+        /** The own name and number that the desk already got through the internet. */
+        var named = -1; var numbered = false
         fun around(since: Long) = from.values.count { it >= since }
     }
     var mine: Held? = null
@@ -24,6 +29,8 @@ class Relay(private val now: () -> Long, private val chance: () -> Float = { Ran
     /** Off: this phone only calls for itself. */
     var helps = true
     val warnings = Warnings(now, chance)
+    /** The packets about the owner of this phone, for one SOS. */
+    var me: (Int) -> List<ByteArray> = { emptyList() }
 
     enum class News { NOTHING, HEARD, CALL, UPDATE, ANSWER, WARNING }
     fun hear(b: ByteArray, from: String, signal: Int): News {
@@ -38,6 +45,12 @@ class Relay(private val now: () -> Long, private val chance: () -> Float = { Ran
             return news
         }
         Warning.decode(b, t)?.let { return if (warnings.take(it, from)) News.WARNING else News.NOTHING }
+        Who.part(b)?.let { p ->
+            val h = held[p.id]?.takeIf { mine?.sos?.id != p.id } ?: return News.NOTHING
+            if (p.edition != h.edition) { if (h.edition >= 0 && ((p.edition - h.edition) and 15) > 8) return News.NOTHING; h.parts.clear(); h.edition = p.edition }
+            h.parts[p.index] = b
+            return News.HEARD
+        }
         val s = Packet.decode(b, t) ?: return News.NOTHING
         val own = mine
         if (own != null && s.id == own.sos.id) { // somebody repeats my call
@@ -71,14 +84,16 @@ class Relay(private val now: () -> Long, private val chance: () -> Float = { Ran
         told.chunked(4).forEach { few -> others += Packet.answers(few.map { it.sos.id to it.answer }) }
         held.values.filter { wanted(it, t) }.sortedWith(compareByDescending<Held> { it.sos.priority }.thenByDescending { it.newsAt }).take(12)
             // When three phones around already repeat it, one more adds only noise. Now and then this phone still does.
-            .filter { it.around(t - CROWD_TIME) < CROWD || chance() > 0.7f }.forEach { others += Packet.encode(it.sos) }
+            .filter { it.around(t - CROWD_TIME) < CROWD || chance() > 0.7f }.forEach { others += Packet.encode(it.sos); if (it.parts.isNotEmpty()) others += it.parts.values.elementAt(it.turn++ % it.parts.size) }
+        val about = mine?.takeIf { !it.sos.safe }?.let { me(it.sos.id) } ?: emptyList()
+        others += about
         // A warning is short and rare, so it goes first. An own call for help still gets every second turn.
         val warn = if (helps) warnings.round() else emptyList()
         if (warn.isNotEmpty()) others.addAll(0, warn)
-        val own = mine?.takeIf { it.answer != Answer.SAFE || t - it.newsAt < NEWS }?.let { Packet.encode(it.sos) } ?: return if (warn.isNotEmpty() && others.size == warn.size) others + null else others
+        val own = mine?.takeIf { it.answer != Answer.SAFE || t - it.newsAt < NEWS }?.let { Packet.encode(it.sos) } ?: return (others - about.toSet()).let { others -> if (warn.isNotEmpty() && others.size == warn.size) others + null else others }
         // An answer could be a mistake or a bad joke, so my own call gets slower but never stops until I am safe.
         val calm = mine!!.answer != Answer.NONE && t - mine!!.newsAt > NEWS
-        if (calm) return others + listOf(own) + if (others.isEmpty()) List(6) { null } else emptyList()
+        if (calm) return others + listOf(own) + if (others.size == about.size) List(6) { null } else emptyList()
         return if (others.isEmpty()) listOf(own) else others.flatMap { listOf(own, it) }
     }
     /** Phones that repeat my call right now. */

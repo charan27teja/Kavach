@@ -44,7 +44,7 @@ export function ageChart() {
     } };
 }
 
-export function incidentQueue({ rows, filters, refresh, place, status, open, ago, waiting, monitor, offline, preview }) {
+export function incidentQueue({ rows, filters, refresh, place, caller = () => null, came = () => "", status, open, ago, waiting, monitor, offline, preview }) {
   const stats = el("queue-stats"), options = el("queue-options"), list = el("queue-items");
   list.tabIndex = -1;
   const search = h("input", { type:"search", "aria-label":"Search open incidents", placeholder:"Search location, ID or report",
@@ -63,7 +63,7 @@ export function incidentQueue({ rows, filters, refresh, place, status, open, ago
         action({ "aria-pressed":String(filters.scope === scope), "data-k":scope, onclick() {
           filters.scope = scope; list.scrollTop = 0; refresh();
         } }, name, h("b", {}, number(n)))));
-    mount(list, JSON.stringify([offline(),matches.map(i=>[i.id,i.revision,i.outstanding,status(i),i.report.priority,place(i)])]), () => {
+    mount(list, JSON.stringify([offline(),matches.map(i=>[i.id,i.revision,i.outstanding,status(i),i.report.priority,place(i),caller(i),came(i)])]), () => {
       if (!matches.length) {
         if (all.length) return el("queue-empty", h("strong", {}, "No matching incidents"),
           action({onclick() {filters.scope="open"; filters.query=search.value=""; refresh(); search.focus();}}, "Clear filters"));
@@ -77,8 +77,9 @@ export function incidentQueue({ rows, filters, refresh, place, status, open, ago
         return action({class:"incident-line", "data-k":i.id, "data-id":i.id, "data-level":priority, onclick:()=>open(i.id),
           onpointerenter:()=>preview(i.id), onpointerleave:()=>preview(), onfocus:()=>preview(i.id), onblur:()=>preview()},
           el("incident-meta", h("b", {}, clay(priority,18), priorities[priority].label),
-            h("span", {}, glyph(({flood:"jal",earthquake:"bhu"})[hazard] ?? (signs[hazard] ? hazard : "other"),18),hazard), ago(i.receivedAt)),
-          el("incident-place", h("strong", {}, place(i)), glyph("arrow",16)),
+            h("span", {}, glyph(({flood:"jal",earthquake:"bhu"})[hazard] ?? (signs[hazard] ? hazard : "other"),18),hazard), came(i) && h("span", {class:"incident-came"}, came(i)), ago(i.receivedAt)),
+          el("incident-place", h("strong", {}, caller(i) ?? place(i)), glyph("arrow",16)),
+          caller(i) && h("small", {class:"incident-where"}, place(i)),
           el("incident-status", glyph("fleet",16), h("span", {}, waiting(i)), h("span", {}, status(i))));
       });
     });

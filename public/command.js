@@ -64,7 +64,7 @@ const tabs = { dashboard: ["Queue"], emergencies: ["Reports"], fleet: ["Crews"],
 const filters = { scope:"open", query:"" };
 function rankedQueue() {
   const all = cases().filter(open).sort(byNeed);
-  return { all, matches: all.filter(i => queueMatches(i,filters.scope,filters.query,place(i))) };
+  return { all, matches: all.filter(i => queueMatches(i,filters.scope,filters.query,title(i))) };
 }
 
 let switching = false, modeEpoch = 0;
@@ -225,6 +225,11 @@ async function sync() {
 }
 
 // ---------- What is on the desk ----------
+const needs = { walk: "Cannot walk", medicine: "Needs medicine", pregnant: "Pregnant", child: "With a small child", senses: "Cannot see or hear well" };
+/** Who calls, as far as they told the app. Null for reports without a name. */
+const caller = (i) => { const w = i.sos?.who; return !w || !w.name && !w.age ? null : [w.name ?? "Name not given", w.age].filter(Boolean).join(", "); };
+/** Name and place in one line, for lists that have only one. */
+const title = (i) => caller(i) ? caller(i) + " · " + place(i) : place(i);
 const place = (i) => i.report.landmark || (i.verifiedPoint ? "Place set on the map" : "Location not given");
 const point = (i) => i.verifiedPoint || i.report.point || i.resident?.addedPoint;
 const linked = (id) => data.links.some((l) => l.witness === id);
@@ -274,7 +279,7 @@ function twins(i) {
 function queue() {
   const words = term.trim().toLowerCase();
   return cases().filter(scopes[scope][1]).filter((i) => !ring || rings[ring][3](i)).filter((i) => !level || i.report.priority === level).filter((i) => !via || cameBy(i).includes(via))
-    .filter((i) => !words || [place(i), i.report.details, ...cameBy(i).map((k) => sources[k].label), priorities[i.report.priority].label, ...allRuns(i).map((job) => data.units.find((u) => u.id === job.unitId)?.name)].join(" ").toLowerCase().includes(words)).sort(byNeed);
+    .filter((i) => !words || [title(i), i.report.details, ...cameBy(i).map((k) => sources[k].label), priorities[i.report.priority].label, ...allRuns(i).map((job) => data.units.find((u) => u.id === job.unitId)?.name)].join(" ").toLowerCase().includes(words)).sort(byNeed);
 }
 
 // ---------- Pieces that several pages share ----------
@@ -304,7 +309,7 @@ function card(i, tall) {
   const grade = known4(i).grade;
   const illustration = !grade && !point(i) ? missingLocation() : gauge(keyOf(i), grade);
   return h("button", { type: "button", class: "card" + (tall ? " tall" : ""), "data-id": i.id, onclick: () => inspect(i.id) }, illustration,
-    h("span", { class: "about" }, h("span", { class: "line" }, tag(i), !tall && origin(i), ago(since(i))), h("strong", {}, place(i)), h("span", { class: "line quiet" }, shield === "all" && kindTag(i), crowd, !tall && now, isMadeUp(i) && h("span", { class: "made" }, "Test"))),
+    h("span", { class: "about" }, h("span", { class: "line" }, tag(i), !tall && origin(i), ago(since(i))), h("strong", {}, caller(i) ?? place(i)), caller(i) && h("span", { class: "line quiet" }, icon("pin", 15), place(i)), h("span", { class: "line quiet" }, shield === "all" && kindTag(i), crowd, !tall && now, isMadeUp(i) && h("span", { class: "made" }, "Test"))),
     tall && h("span", { class: "strip" }, origin(i), now));
 }
 /** How reports came in. Pressing one shows only those. */
@@ -407,7 +412,7 @@ const waited = (m) => m < 1 ? "under a minute" : m < 60 ? m + " min" : m < 1440 
 // ---------- Pages ----------
 const pages = {
   dashboard() {
-    return incidentQueue({ rows:rankedQueue, filters, refresh:render, place, status:i=>state(i)[1], open:inspect,
+    return incidentQueue({ rows:rankedQueue, filters, refresh:render, place, caller, came: (i) => sources[cameBy(i)[0]].label, status:i=>state(i)[1], open:inspect,
       ago, waiting, preview:highlightRow, offline:()=>offline, monitor:()=>navigate("monitoring") });
   },
   monitoring() {
@@ -508,6 +513,7 @@ const sign = () => JSON.stringify([city.id, shield, cases().map((i) => [i.status
 const arrivals = () => inView().filter((k) => testing(k) && sceneOf(k).reports.some((r) => !inCity.some((i) => i.report.clientReportId === r.report.clientReportId)));
 function happened(i, e, n) {
   if (i.sos?.voice?.at === e.at) return ["Voice message received", "microphone"];
+  if (i.sos?.who?.at === e.at) return ["Name received: " + (caller(i) ?? "about the caller"), "people"];
   if (e.actor === "resident" && n > 0) return [e.at === i.resident?.remindedAt ? "Resident still needs help" : "Resident updated the report", "update"];
   if (!n && i.resident?.recording) return ["Voice recording received", "microphone"];
   if (!n && i.resident?.spoken) return ["Voice report received", "microphone"];
@@ -525,7 +531,7 @@ function happened(i, e, n) {
 const steps = [["Received", null], ["Reviewed", "eye"], ["Crew", null], ["Safe", "house"]];
 const reached = { delivered: 1, acknowledged: 2, assigned: 2, accepted: 3, in_progress: 3, rescued: 4 };
 function heading(i, back, text) {
-  return [button("back", "prev", text, back), h("div", { class: "lead" }, priorityIcon(open(i) ? i.report.priority : "safe", 40), h("div", {}, h("h1", { tabindex: "-1" }, place(i)),
+  return [button("back", "prev", text, back), h("div", { class: "lead" }, priorityIcon(open(i) ? i.report.priority : "safe", 40), h("div", {}, h("h1", { tabindex: "-1" }, caller(i) ?? place(i)), caller(i) && h("p", { class: "caller-place" }, icon("pin", 16), place(i)),
     h("div", { class: "tags" }, tag(i), shield === "all" && kindTag(i), origin(i), isMadeUp(i) && h("span", { class: "mini" }, "Test"), i.verifiedPoint ? h("span", { class: "mini sure" }, icon("pin", 15), "Place confirmed") : point(i) ? h("span", { class: "mini" }, icon("pin", 15), "Place not confirmed") : i.report.landmark && h("span", { class: "mini" }, icon("nopin", 15), "No location"))))];
 }
 function crowd(i) {
@@ -601,6 +607,7 @@ function casePage(id) {
       point(i) && map && shell.ruler(point(i)),
       h("ol", { class: "track" }, steps.map(([name, sign], n) => h("li", { class: n < reached[i.status] ? "done" : n === reached[i.status] ? "now" : "" }, h("i", {}, icon(n < reached[i.status] ? "check" : n ? sign ?? kit[kindOf(i).crew].icon : sources[i.report.channel].icon, 16)), name))),
       jobs.map(({ job, u }) => h("div", { class: "row still" }, picture(kit[u.equipment].model), h("span", { class: "about" }, h("strong", {}, short(u)), h("small", {}, i.runs ? "Takes " + people(job.report.people) : job.status === "assigned" ? "Waiting for their answer" : !open(job) ? "Back at base" : there(job) ? "Bringing people out" : job.lastPosition ? "Position updated live" : "Getting ready")), moving(job) ? button("soft follow", "follow", "Follow", () => rideWith(u, job)) : h("span", { class: "tag " + (open(job) ? "busy" : "safe") }, open(job) ? state({ ...job, runs: undefined })[1] : job.rescued + " safe"))),
+      i.sos?.who?.needs.length > 0 && h("div", { class: "caller" }, h("i", {}, icon("care", 22)), h("span", {}, h("strong", {}, i.sos.who.needs.map((n) => needs[n]).join(", ")), h("small", {}, (i.sos.who.name ?? "The caller") + " wrote this in the app"))),
       i.sos?.safe && open(i) && h("strong", {}, "They say they are safe now. Check before you close it."),
       i.sos?.again && open(i) && h("div", { class: "alarm-note" }, icon("alarm", 20), h("span", {}, h("strong", {}, "Still there after the rescue"), h("small", {}, "This phone's people were marked as safe. Somebody may have been left behind.")), button("link", null, "Earlier case", () => inspect(i.sos.again))),
       i.sos && !open(i) && h("div", { class: "alarm-note " + (i.sos.safe ? "fine" : "wait") }, icon(i.sos.safe ? "check" : "ask", 20), h("span", {}, h("strong", {}, i.sos.safe ? "They confirmed that they are safe" : "Not confirmed by them yet"), !i.sos.safe && h("small", {}, "Their phone asks: are all of you safe?"))),
@@ -970,7 +977,7 @@ const popups = reportPopups({
     const i = inCity.find((x) => x.id === id);
     if (!i || (!open(i) && !linked(id))) return null;
     const { label } = priorities[i.report.priority], added = i.events.some((e) => e.action === "update"), from = i.post?.private ? "Direct message" : i.resident?.spoken || i.resident?.recording ? "Voice report" : sources[i.report.channel].label;
-    return { priority: i.report.priority, sign: i.report.priority, label, kind: (linked(id) ? "New message" : added ? "Report updated" : "New report") + " · " + from, title: point(i) || i.report.landmark ? place(i) : "Location needed", held: !isMadeUp(i) && i.report.priority === "critical",
+    return { priority: i.report.priority, sign: i.report.priority, label, kind: (linked(id) ? "New message" : added ? "Report updated" : "New report") + " · " + from, title: caller(i) ? caller(i) + " · " + place(i) : point(i) || i.report.landmark ? place(i) : "Location needed", held: !isMadeUp(i) && i.report.priority === "critical",
       meta: [signs[keyOf(i)].name, i.report.people === null ? "Number not known" : people(i.report.people), i.report.depth && i.report.depth !== "unknown" && "Water: " + i.report.depth, isMadeUp(i) && "Test", "#" + id.slice(0, 6).toUpperCase()], detail: added ? i.report.details.split("\n").at(-1) : i.report.details };
   },
   open(id) { const i = inCity.find((x) => x.id === id); if (i) void openReport(data.links.find((l) => l.witness === id)?.parent ?? id, keyOf(i)); },
@@ -1561,13 +1568,13 @@ const available = ()=>!!city && !busy && !switching && !sending?.picking && !rid
 const shell = operatorShell({
   navigate, execute, map:()=>map, available, shortcuts,
   goal:()=>selected && !sending && !riding && chosen() ? point(chosen()) : null,
-  reports:()=>inCity.filter(i=>!linked(i.id)).sort(byNeed).map(i=>({id:i.id,place:place(i),key:keyOf(i)})),
+  reports:()=>inCity.filter(i=>!linked(i.id)).sort(byNeed).map(i=>({id:i.id,place:title(i),key:keyOf(i)})),
   openReport,
 });
-const entrance = doors({ go: navigate, place, waiting, status: (i) => state(i)[1] }), future = outlookSection();
+const entrance = doors({ go: navigate, place: title, waiting, status: (i) => state(i)[1] }), future = outlookSection();
 $("desk").append(entrance.operations, entrance.monitoring, foldButton);
 fold(false, false);
-const inbox = arrivalsPanel({open:openReport, place, waiting, keyOf, simulated:isMadeUp, ago, available, popup:false});
+const inbox = arrivalsPanel({open:openReport, place: title, waiting, keyOf, simulated:isMadeUp, ago, available, popup:false});
 const watches = watchPanel({ after: future.node,
   request, say, meters, setMeter, localMaps, acknowledged:render, endTests: goLive, moving(value, key) {
     showMode(value > 0);

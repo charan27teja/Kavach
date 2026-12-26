@@ -26,7 +26,7 @@ const mobileScripts = new Set(`
 `.trim().split(/\s+/).map(name => "/" + name + ".js"));
 const styles = /^\/(?:city|command|flood-desk|voice|resident|resident-outlook|danger-view|coordination|vendor\/maplibre\/maplibre-gl)\.css$/;
 const media = /^\/(?:(?:river|hyderabad|rescue|icons|cities)\.svg|resident\.webmanifest|(?:atlas|fonts|geo|pehara)(?:\/[\w.-]+)+\.(?:woff2|json|svg|png|webp|jpg|bin|pmtiles|glb))$/;
-const residentPost = /^\/api\/v1\/resident\/(?:reports|call|sos|sos\/voice|[a-f0-9-]{36}\/changes)$/;
+const residentPost = /^\/api\/v1\/resident\/(?:reports|call|sos|sos\/voice|sos\/phone|[a-f0-9-]{36}\/changes)$/;
 const mapModule = /^\/vendor\/maplibre\/maplibre-gl(?:-worker|-shared)?\.mjs$/;
 /** Public readings and warnings. They hold no report and no person, so everybody may read them. */
 const openly = /^\/api\/v1\/(?:alerts|sky|sky\/wind|sky\/clouds\/\d{13}|(?:environment|tests)\/[a-z-]{2,40})$/;
