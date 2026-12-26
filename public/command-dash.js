@@ -3,7 +3,8 @@
 import { h, mount } from "./dom.js";
 import { calm, icon, picture } from "./command-art.js";
 import { kit } from "./hazards.js";
-import { length, metres } from "./command-route.js";
+import { metres } from "./roads.js";
+import { minutes } from "./ride.js";
 
 /** Counts a number up or down to its new value. */
 function roll(node, value) {
@@ -53,13 +54,13 @@ export const distance = (m) => (m > 950 ? (m / 1000).toFixed(1) + " km" : Math.r
 export function toGo(u, job, trip, there) {
   if (!job || job.status === "assigned" || there(job)) return null;
   const t = trip(job.id);
-  return t ? length(t.path) - t.was : metres(u.point, job.verifiedPoint);
+  return t ? t.track.left().metres : metres(u.point, job.verifiedPoint);
 }
 /** Crews on their way, how bad the reports are, and room for people. */
 export function live() {
   const node = h("div", { class: "row-of three" }), rows = new Map();
   let shown = "", box = {};
-  return { node, update({ shield, kavach, crews, cases, grade, places, trip, there, lost, place, inspect, visit }) {
+  return { node, update({ shield, kavach, crews, cases, grade, places, trip, there, lost, place, inspect, visit, ride }) {
     if (shown !== shield + crews.map((c) => c.u.id)) {
       shown = shield + crews.map((c) => c.u.id);
       rows.clear();
@@ -78,13 +79,13 @@ export function live() {
     }
     box.free.textContent = crews.filter((c) => !c.job && !c.u.paused).length + " of " + crews.length + " ready";
     for (const { u, name, job } of crews) {
-      const r = rows.get(u.id), t = job && trip(job.id), arrived = job && there(job), ahead = toGo(u, job, trip, there), whole = t ? length(t.path) : 0;
-      r.node.style.setProperty("--p", (arrived ? 1 : ahead !== null && whole ? Math.min(0.94, t.was / whole) : 0).toFixed(3));
+      const r = rows.get(u.id), t = job && trip(job.id), arrived = job && there(job), ahead = toGo(u, job, trip, there), whole = t ? t.track.trip.total : 0;
+      r.node.style.setProperty("--p", (arrived ? 1 : ahead !== null && whole ? Math.min(0.94, 1 - ahead / whole) : 0).toFixed(3));
       r.node.className = "lane" + (job ? " out" : "") + (arrived ? " there" : "") + (job && lost(job) ? " lost" : "");
       r.goal.textContent = job ? place(job) : u.capacity + " places";
-      r.state.textContent = !job ? (u.paused ? "Paused" : "Ready") : lost(job) ? "Lost contact" : arrived ? job.rescued + (job.report.people ? " of " + job.report.people : "") + " safe" : states[job.status] ?? distance(ahead);
+      r.state.textContent = !job ? (u.paused ? "Paused" : "Ready") : lost(job) ? "Lost contact" : arrived ? job.rescued + (job.report.people ? " of " + job.report.people : "") + " safe" : t ? minutes(t.track.left().seconds) + " min" : states[job.status] ?? distance(ahead);
       r.node.setAttribute("aria-label", name + ", " + (job ? "to " + place(job) + ", " : "") + r.state.textContent);
-      r.node.onclick = () => (job ? inspect(job.id) : visit({ point: u.point }));
+      r.node.onclick = () => (job && t && !arrived ? ride(u, job) : job ? inspect(job.id) : visit({ point: u.point }));
     }
     const sums = kavach.map.steps.map((_, n) => { const l = cases.filter((i) => grade(i) === n + 1); return [l.reduce((x, i) => x + (i.outstanding ?? 0), 0), l.length]; }), most = Math.max(1, ...sums.map(([n]) => n));
     [...box.steps.children].forEach((step, n) => {

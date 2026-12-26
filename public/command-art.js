@@ -5,7 +5,7 @@ export const calm = matchMedia("(prefers-reduced-motion: reduce)");
 export const ease = "cubic-bezier(.22,1,.36,1)";
 
 // Icons come from the JalKavach set. The rescue vehicles, fires and earthquakes are our own additions.
-const added = new Set(["boat", "engine", "truck", "ambulance", "digger", "station", "ground", "stairs", "wall", "grid", "cities", "cone", "later", "again", "cube", "signal", "apartment", "crack", "help", "hazard", "hourglass", "alarm", "mobile", "plane", "radio"]);
+const added = new Set(["boat", "engine", "truck", "ambulance", "digger", "station", "ground", "stairs", "wall", "grid", "cities", "cone", "later", "again", "cube", "signal", "apartment", "crack", "help", "hazard", "hourglass", "alarm", "mobile", "plane", "radio", "follow", "wheel", "staff"]);
 export function icon(name, size = 20) {
   return s("svg", { class: "i", width: size, height: size, viewBox: "0 0 256 256", fill: "currentColor", "aria-hidden": "true" },
     s("use", { href: (added.has(name) ? "/kavach/glyphs.svg#" : "/icons.svg#") + name }));
