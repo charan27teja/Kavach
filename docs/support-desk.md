@@ -1,6 +1,6 @@
 # City, state and national support desks
 
-Part of the control room. `npm run kavach`, then **Support desks** or http://127.0.0.1:3215/support. Practice only: fictional incidents and units, no outbound alerts or dispatch.
+Part of the control room. `npm run pehara`, then **Support desks** or http://127.0.0.1:3215/support. Practice only: fictional incidents and units, no outbound alerts or dispatch.
 
 | Address | Purpose |
 | --- | --- |
@@ -9,7 +9,7 @@ Part of the control room. `npm run kavach`, then **Support desks** or http://127
 | http://127.0.0.1:3215/coordination.html | Duty desk: warning escalation, crew suggestions, device pairing ([guide](sriram-practice.md)) |
 | http://127.0.0.1:3217/resident | Residents only. Officer pages and their API do not exist on this port |
 
-Everything shares one exercise database, `var/kavach-exercise.sqlite`: a report, a warning receipt, a booking or a joined report is the same on every desk. A shortfall that the duty desk sends to the reserves arrives at the state desk with the same request ID.
+Everything shares one exercise database, `var/pehara-exercise.sqlite`: a report, a warning receipt, a booking or a joined report is the same on every desk. A shortfall that the duty desk sends to the reserves arrives at the state desk with the same request ID.
 
 Anybody at this computer can switch roles, so the desks answer only to browsers on it. A real deployment needs its own sign-in per officer. Never forward port 3215. For phones use the residents' port with HTTPS, see [phone preview](sriram-practice.md#phone-preview-and-https).
 
@@ -27,6 +27,6 @@ Anybody at this computer can switch roles, so the desks answer only to browsers 
 
 The flood replay uses `src/forecast.ts` (synthetic depths, not a forecast), warnings come from the drill in `src/watch.ts`. Earthquake, cyclone and slope overlays are illustrative. Live provider readings never become a drill alert.
 
-Before a backup stop Kavach, then copy `var/kavach-exercise.sqlite` with its side files and `var/kavach-exercise.key` together.
+Before a backup stop Pehara, then copy `var/pehara-exercise.sqlite` with its side files and `var/pehara-exercise.key` together.
 
 Checks: `npm run check`, `node --test tests/support-desk.test.ts`.

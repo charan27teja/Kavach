@@ -1,4 +1,4 @@
-// Telegram, SMS and ring-back calls on the Kavach desk. A message is saved before anything reads it. Our own model reads
+// Telegram, SMS and ring-back calls on the Pehara desk. A message is saved before anything reads it. Our own model reads
 // the words, code decides what happens next. A call for help is on the desk after the first message, and the sender is
 // asked only for what is missing. Every automatic reply is a fixed sentence from src/replies.ts. An officer sends every crew.
 import { createHash, randomUUID } from "node:crypto";
@@ -29,7 +29,7 @@ export type MessageOptions = {
   readers?: PracticeReaders;
   /** Writes down a voice note or says what a photo shows. Without it an officer has to listen. */
   hear?: ((media: Media) => Promise<Heard>) | null;
-  /** An SOS that the Kavach app sent as a text message, and its news in words the app understands. */
+  /** An SOS that the Pehara app sent as a text message, and its news in words the app understands. */
   sos?: { bySms(text: string, from: string): { incident: string; answer: string; about: string } | null; newsBySms(incident: string): string | null };
   /** Reads a report again after the sender added something. */
   again?(incident: string, revision: number): unknown;
@@ -123,7 +123,7 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
     for (const [name, value] of Object.entries(change)) db.prepare(`UPDATE message_cases SET ${name}=? WHERE incident=?`).run(value as string | number | null, incident);
   };
   /** False when this delivery was here before. */
-  const log = (row: { id: string; thread: string; via: Via; incident?: string | null; at: number; who: "resident" | "kavach" | "officer"; kind: string; text: string }) =>
+  const log = (row: { id: string; thread: string; via: Via; incident?: string | null; at: number; who: "resident" | "pehara" | "officer"; kind: string; text: string }) =>
     !!db.prepare("INSERT OR IGNORE INTO message_log(id,thread,via,incident,at,who,kind,text) VALUES (?,?,?,?,?,?,?,?)")
       .run(row.id, row.thread, row.via, row.incident ?? null, row.at, row.who, row.kind, row.text.slice(0, 2000)).changes;
   /** The report this sender is still talking about. A finished or old one is not continued. */
@@ -233,15 +233,15 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
   }
 
   // ---------- Answers ----------
-  async function send(t: Thread, text: string, ask: Ask, who: "kavach" | "officer" = "kavach", later = false, incident = thread(t.key)?.incident): Promise<boolean> {
+  async function send(t: Thread, text: string, ask: Ask, who: "pehara" | "officer" = "pehara", later = false, incident = thread(t.key)?.incident): Promise<boolean> {
     const out = senders.get(t.via);
-    if (!out || (who === "kavach" && ++counted(t.key).out > MAX_OUT)) return false;
+    if (!out || (who === "pehara" && ++counted(t.key).out > MAX_OUT)) return false;
     log({ id: randomUUID(), thread: t.key, via: t.via, incident, at: now(), who, kind: "text", text });
-    return out(t.chat, text, ask, !!t.aloud && who === "kavach", later).then(() => true, (error) => { console.error("A " + VIAS[t.via] + " answer was not sent: " + (error as Error).message.slice(0, 160)); return false; });
+    return out(t.chat, text, ask, !!t.aloud && who === "pehara", later).then(() => true, (error) => { console.error("A " + VIAS[t.via] + " answer was not sent: " + (error as Error).message.slice(0, 160)); return false; });
   }
   const tell = (key: string, line: Line, facts: { place?: string; crew?: string; then?: Line; bare?: boolean } = {}, ask: Ask = false, later = false, incident?: string) => {
     const t = thread(key)!, text = say(line, t.lang, { ...facts, demo: true });
-    return text ? send(t, text, ask, "kavach", later, incident ?? t.incident) : Promise.resolve(false);
+    return text ? send(t, text, ask, "pehara", later, incident ?? t.incident) : Promise.resolve(false);
   };
   const counting = [["1", "2", "3", "4"], ["5", "6", "8", "10"]];
   const kinds: Record<Lang, string[][]> = { en: [["Flood", "Fire"], ["Earthquake", "Landslide", "Cyclone"]], hi: [["बाढ़", "आग"], ["भूकंप", "भूस्खलन", "चक्रवात"]], te: [["వరద", "మంటలు"], ["భూకంపం", "కొండచరియలు", "తుఫాను"]] };
@@ -371,7 +371,7 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
       if (!stage || (c.told && order.indexOf(stage) <= order.indexOf(c.told as "sent"))) continue;
       mark(c.incident, { told: stage }); // before sending, so that a slow service never gets it twice
       const line = i.sos && t.via === "sms" ? stage !== "arrived" && o.sos?.newsBySms(c.incident) : null;
-      if (i.sos) { if (line) await send(t, line, false, "kavach", false, c.incident); continue; }
+      if (i.sos) { if (line) await send(t, line, false, "pehara", false, c.incident); continue; }
       const crew = i.unitId && (store.crew(i.unitId) as { name?: string } | undefined)?.name;
       await tell(t.key, stage, { crew: crew || "A crew" }, false, false, c.incident);
     }
@@ -392,7 +392,7 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
   router.post("/", async (req, res) => {
     const { to, text } = answer.parse(req.body), row = db.prepare("SELECT thread FROM message_cases WHERE incident=? UNION SELECT thread FROM message_log WHERE id=? AND waits=1").get(to, to), t = row && thread(String(row.thread));
     if (!t || !senders.has(t.via)) return res.status(409).json({ error: "This person cannot be answered from here." });
-    if (!await send(t, "Kavach practice desk: " + text, false, "officer", false, known(to) ? to : null)) return res.status(502).json({ error: VIAS[t.via] + " did not take the message." });
+    if (!await send(t, "Pehara practice desk: " + text, false, "officer", false, known(to) ? to : null)) return res.status(502).json({ error: VIAS[t.via] + " did not take the message." });
     db.prepare("UPDATE message_log SET waits=0 WHERE id=?").run(to);
     res.json({ ok: true });
   });

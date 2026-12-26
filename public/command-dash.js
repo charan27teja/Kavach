@@ -59,23 +59,23 @@ export function toGo(u, job, trip, there) {
 export function live() {
   const node = h("div", { class: "row-of three" }), rows = new Map();
   let shown = "", box = {};
-  return { node, update({ shield, kavach, crews, cases, grade, places, trip, there, lost, place, inspect, visit, ride }) {
+  return { node, update({ shield, pehara, crews, cases, grade, places, trip, there, lost, place, inspect, visit, ride }) {
     if (shown !== shield + crews.map((c) => c.u.id)) {
       shown = shield + crews.map((c) => c.u.id);
       rows.clear();
       box = { free: h("small"), lanes: h("div", { class: "lanes" }), steps: h("div", { class: "steps" }), rooms: h("div", { class: "rooms" }) };
       node.replaceChildren(
-        h("section", { class: "crews" }, h("h2", {}, kavach.fleet, box.free), box.lanes),
-        h("section", { class: "grades" }, h("h2", {}, kavach.map.layer, h("small", {}, "people waiting")), box.steps),
+        h("section", { class: "crews" }, h("h2", {}, pehara.fleet, box.free), box.lanes),
+        h("section", { class: "grades" }, h("h2", {}, pehara.map.layer, h("small", {}, "people waiting")), box.steps),
         h("section", { class: "space" }, h("h2", {}, "Room for people"), box.rooms));
       for (const { u, name } of crews) {
         const r = { goal: h("small"), state: h("em"), hint: h("span", { class: "crew-action", "aria-hidden": true }) };
         r.node = h("button", { type: "button", class: "lane" },
-          h("span", { class: "crew-name" }, picture(kavach.ride, true), h("strong", {}, name)), r.goal, r.state, r.hint);
+          h("span", { class: "crew-name" }, picture(pehara.ride, true), h("strong", {}, name)), r.goal, r.state, r.hint);
         rows.set(u.id, r);
         box.lanes.append(r.node);
       }
-      box.steps.append(...kavach.map.steps.map((step, n) => h("div", { class: "step" }, h("b"), h("i", { class: "g" + (n + 1) }), h("span", {}, step))));
+      box.steps.append(...pehara.map.steps.map((step, n) => h("div", { class: "step" }, h("b"), h("i", { class: "g" + (n + 1) }), h("span", {}, step))));
     }
     box.free.textContent = crews.filter((c) => !c.job && !c.u.paused).length + " of " + crews.length + " ready";
     for (const { u, name, job } of crews) {
@@ -103,12 +103,12 @@ export function live() {
         document.getElementById("desk").scrollTop = 0;
       };
     }
-    const sums = kavach.map.steps.map((_, n) => { const l = cases.filter((i) => grade(i) === n + 1); return [l.reduce((x, i) => x + (i.outstanding ?? 0), 0), l.length]; }), most = Math.max(1, ...sums.map(([n]) => n));
+    const sums = pehara.map.steps.map((_, n) => { const l = cases.filter((i) => grade(i) === n + 1); return [l.reduce((x, i) => x + (i.outstanding ?? 0), 0), l.length]; }), most = Math.max(1, ...sums.map(([n]) => n));
     [...box.steps.children].forEach((step, n) => {
       const [waiting, reports] = sums[n];
       roll(step.firstChild, waiting);
       step.style.setProperty("--h", (waiting / most).toFixed(3));
-      step.title = kavach.map.steps[n] + ": " + waiting + " people in " + reports + (reports === 1 ? " report" : " reports");
+      step.title = pehara.map.steps[n] + ": " + waiting + " people in " + reports + (reports === 1 ? " report" : " reports");
     });
     const room = places.filter((p) => p.capacity).sort((a, b) => b.capacity - b.taken - a.capacity + a.taken).slice(0, 4);
     node.classList.toggle("noroom", !room.length);

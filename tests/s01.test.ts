@@ -26,7 +26,7 @@ function local(item: Pick<Incident, "id" | "revision" | "report">): Reading {
 }
 
 async function desk(t: TestContext, practiceReaders?: PracticeReaders) {
-  const dir = mkdtempSync(join(tmpdir(), "kavach-intake-"));
+  const dir = mkdtempSync(join(tmpdir(), "pehara-intake-"));
   const file = join(dir, "practice.sqlite");
   const password = randomUUID(), session = "1".repeat(32);
   let close: () => void, url: string, token = "";
@@ -77,7 +77,7 @@ test("S01: the optional local chat reader uses saved text only and routes ambigu
   await once(server,"listening");
   const addr = server.address();
   assert.ok(addr && typeof addr === "object");
-  const readers = practiceReaders({ KAVACH_LOCAL_CHAT_URL:"http://127.0.0.1:"+addr.port+"/v1/chat/completions", KAVACH_LOCAL_MODEL:"fictional" });
+  const readers = practiceReaders({ PEHARA_LOCAL_CHAT_URL:"http://127.0.0.1:"+addr.port+"/v1/chat/completions", PEHARA_LOCAL_MODEL:"fictional" });
   const { call, wait } = await desk(t,readers);
   const data = { ...report(), point:{lat:17.38,lng:78.48} };
   const item = await call("v1/reports",data,201,false);
@@ -94,9 +94,9 @@ test("S01: the optional local chat reader uses saved text only and routes ambigu
 test("S01: provider configuration denies remote text endpoints and limits hosted approvals to the exact evidence", () => {
   assert.deepEqual(practiceReaders({GEMINI_API_KEY:"unused"}),{});
   for (const host of ["example.org","127.0.0.1@example.org","0.0.0.0"])
-    assert.throws(() => practiceReaders({KAVACH_LOCAL_CHAT_URL:"http://"+host+":5000/v1/chat/completions",KAVACH_LOCAL_MODEL:"fake"}));
+    assert.throws(() => practiceReaders({PEHARA_LOCAL_CHAT_URL:"http://"+host+":5000/v1/chat/completions",PEHARA_LOCAL_MODEL:"fake"}));
   const incident = randomUUID();
-  const {canShare} = practiceReaders({KAVACH_GEMINI_APPROVALS:JSON.stringify([{incident,revision:1,audio:false}])});
+  const {canShare} = practiceReaders({PEHARA_GEMINI_APPROVALS:JSON.stringify([{incident,revision:1,audio:false}])});
   assert.ok(canShare);
   assert.equal(canShare(incident,1,false,"gemini"),true);
   assert.equal(canShare(incident,2,false,"gemini"),false);

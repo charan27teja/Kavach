@@ -174,7 +174,7 @@ function patch(material, shared, key, { vertexHead = "", vertex = "", head = "",
 
 /** Landmark masonry. Each vertex carries a tint, baked occlusion, scan layer, roughness and metalness. */
 export function masonry(shared) {
-  return patch(new T.MeshStandardMaterial({ side: T.DoubleSide, envMapIntensity: 1 }), shared, "kavach-masonry", {
+  return patch(new T.MeshStandardMaterial({ side: T.DoubleSide, envMapIntensity: 1 }), shared, "pehara-masonry", {
     vertexHead: "attribute vec4 tint; attribute vec4 look; varying vec4 vTint; flat varying vec4 vLook;",
     vertex: "vTint=tint; vLook=look;",
     head: "varying vec4 vTint; flat varying vec4 vLook;",
@@ -209,7 +209,7 @@ export function ground(shared, region) {
     // Opaque pass with blending, so it tests against the walls' depth yet fades into the map at the rim.
     blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 40,
   });
-  return patch(m, { ...shared, ...region }, "kavach-ground", {
+  return patch(m, { ...shared, ...region }, "pehara-ground", {
     head: `uniform sampler2D streets; uniform sampler2D land; uniform sampler2D aerial; uniform sampler2D yard; uniform vec4 yardBox; uniform float yardTurn; uniform float reach; uniform vec2 origin;`,
     body: `
   vec2 uv=(vLocal.xz+reach)/(2.*reach);
@@ -312,7 +312,7 @@ export function ground(shared, region) {
 
 /** Buildings. Each bay of each storey shows one of 64 baked wall pictures, with depth, true glass and the sun's shade. */
 export function facade(shared, region) {
-  return patch(new T.MeshStandardMaterial({ side: T.FrontSide }), { ...shared, ...region }, "kavach-facade", {
+  return patch(new T.MeshStandardMaterial({ side: T.FrontSide }), { ...shared, ...region }, "pehara-facade", {
     vertexHead: "attribute vec4 tint; attribute vec4 look; attribute vec4 bay; varying vec4 vTint; flat varying vec4 vLook; varying vec4 vBay; varying vec3 vToEye;",
     vertex: "vTint=tint; vLook=look; vBay=bay; vToEye=(inverse(modelViewMatrix)*vec4(0.,0.,0.,1.)).xyz-position;",
     scan: 0.8,
@@ -492,7 +492,7 @@ float reliefAt(vec2 p,float cell,vec2 dx,vec2 dy){ return (shapeAt(p,cell,dx,dy)
 
 /** Instanced street furniture, balconies and roof equipment, tinted per instance. */
 export function fitting(shared, layer, rough = 0) {
-  return patch(new T.MeshStandardMaterial({ side: T.FrontSide }), shared, "kavach-fitting-" + layer + "-" + rough, {
+  return patch(new T.MeshStandardMaterial({ side: T.FrontSide }), shared, "pehara-fitting-" + layer + "-" + rough, {
     vertexHead: "varying vec3 vWear;",
     vertex: `#ifdef USE_INSTANCING
   vWear=(instanceMatrix*vec4(position,1.)).xyz; vec3 grow=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz)); vLocal=position*grow;
@@ -518,7 +518,7 @@ export function flood(shared, region, level) {
   const m = new T.MeshStandardMaterial({
     blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor, envMapIntensity: 1.15,
   });
-  return patch(m, { ...shared, ...region, level }, "kavach-flood", {
+  return patch(m, { ...shared, ...region, level }, "pehara-flood", {
     vertexHead: "attribute float rise; uniform float level; varying float vDepth;",
     vertex: "vDepth=level-rise; transformed.y+=rise>12.?-40.:vDepth;",
     head: "varying float vDepth; uniform float reach; uniform vec2 origin;",
@@ -542,7 +542,7 @@ export function lake(shared, region) {
   const m = new T.MeshStandardMaterial({
     side: T.DoubleSide, blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 10, envMapIntensity: 1.25,
   });
-  return patch(m, { ...shared, ...region }, "kavach-lake", {
+  return patch(m, { ...shared, ...region }, "pehara-lake", {
     head: "uniform float reach; uniform vec2 origin;",
     body: `
   float edge=length(vLocal.xz)/reach; if(edge>.995) discard;

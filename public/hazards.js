@@ -1,6 +1,6 @@
-// One place for everything that differs between the three Kavachs. Any city can wear any of them.
+// One place for everything that differs between the three Peharas. Any city can wear any of them.
 // Layout, words for actions and priority colours are the same for all of them.
-export const kavachs = {
+export const peharas = {
   jal: {
     prefix: "Jal", hazard: "flood", danger: "Floods", room: "Flood control room",
     crew: "boat", fleet: "Boats", tale: ["boat", "shelter"], ride: "boat", follows: "agni",
@@ -32,9 +32,9 @@ export const kavachs = {
     layers: ["crews", "grounds", "hospitals", "closures", "quakes"],
   },
 };
-export const shields = Object.keys(kavachs);
-/** The Kavach that looks after a kind of report. Landslides and industrial accidents have no desk here yet. */
-export const shieldFor = (hazard) => shields.find((k) => kavachs[k].hazard === hazard);
+export const shields = Object.keys(peharas);
+/** The Pehara that looks after a kind of report. Landslides and industrial accidents have no desk here yet. */
+export const shieldFor = (hazard) => shields.find((k) => peharas[k].hazard === hazard);
 
 export const layers = {
   shelters: { label: "Relief points", icon: "map-shelter", kind: "shelter" },

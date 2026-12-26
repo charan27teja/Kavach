@@ -10,4 +10,4 @@ if (!key) throw Error("Set GEMINI_API_KEY or pass the path to your local Gemini 
 if (config.GEMINI_LIVE_MODEL) process.env.GEMINI_LIVE_MODEL = config.GEMINI_LIVE_MODEL;
 const app = operations({ file: ":memory:", showcase: { phoneOrigin: null }, voice: { key } });
 const port = Number(process.env.PORT || 3101);
-app.listen(port, "127.0.0.1", () => console.log("Kavach voice exercise · http://127.0.0.1:" + port + "/resident"));
+app.listen(port, "127.0.0.1", () => console.log("Pehara voice exercise · http://127.0.0.1:" + port + "/resident"));

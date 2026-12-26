@@ -1,7 +1,7 @@
 import { h } from "./dom.js";
 import { brand, face, icon, picture, wear } from "./command-art.js";
 import { cityOf, cities } from "./command-cities.js";
-import { kavachs, shields as allShields, shieldFor } from "./hazards.js";
+import { peharas, shields as allShields, shieldFor } from "./hazards.js";
 import { vessel } from "./vessel.js";
 import { metres } from "./roads.js";
 import { residentMap } from "./resident-map.js";
@@ -23,7 +23,7 @@ const urgency = [["critical", "Critical · immediate danger"], ["urgent", "High 
 const state = { delivered: "Received by the desk", acknowledged: "Reviewed by the desk", assigned: "Crew assigned",
   accepted: "Crew accepted", in_progress: "Rescue in progress", rescued: "Rescue complete" };
 const query = new URLSearchParams(location.search);
-let key = [query.get("kavach"), localStorage.residentShield].find(k => shields.includes(k)) || "jal";
+let key = [query.get("pehara"), localStorage.residentShield].find(k => shields.includes(k)) || "jal";
 let city = cityOf(query.get("city")) || cityOf(localStorage.residentCity) || cityOf("hyderabad");
 let point = null, accuracy, nearbyText = "", page, clip, controller, sending = false, locating = false, locationTicket = 0;
 let reports = [], outbox = [], disconnected = false, messageTimer, retrying = false;
@@ -43,12 +43,12 @@ const logo = brand(key);
 document.querySelector(".emergency")?.prepend(icon("call", 18));
 document.querySelector(".end .plain")?.prepend(icon("shield", 19));
 function header() {
-  document.body.dataset.kavach = key;
-  document.title = kavachs[key].prefix + "Kavach · " + words[key][0];
+  document.body.dataset.pehara = key;
+  document.title = peharas[key].prefix + "Pehara · " + words[key][0];
   document.querySelector("link[rel=icon]").href = face(key);
   wear(logo, key);
-  $("switch").replaceChildren(h("summary", { "aria-label": kavachs[key].prefix + "Kavach, change disaster" }, logo, icon("down", 17)),
-    h("div", { class: "drop shields" }, shields.map(k => h("button", { type: "button", "data-kavach": k,
+  $("switch").replaceChildren(h("summary", { "aria-label": peharas[key].prefix + "Pehara, change disaster" }, logo, icon("down", 17)),
+    h("div", { class: "drop shields" }, shields.map(k => h("button", { type: "button", "data-pehara": k,
       "aria-current": String(k === key), onclick: () => {
         $("switch").open = false;
         if (k === key || !canLeave()) return;
@@ -56,8 +56,8 @@ function header() {
         localStorage.residentShield = key;
         header();
         home();
-      } }, h("img", { src: face(k), alt: "" }), h("span", {}, h("strong", {}, kavachs[k].prefix + "Kavach"),
-        h("small", {}, kavachs[k].danger)), k === key && icon("check")))));
+      } }, h("img", { src: face(k), alt: "" }), h("span", {}, h("strong", {}, peharas[k].prefix + "Pehara"),
+        h("small", {}, peharas[k].danger)), k === key && icon("check")))));
   atlas.configure(city, key, point);
 }
 function canLeave() {
@@ -141,15 +141,15 @@ function home() {
   controller?.abort();
   clip?.reset();
   clip = null;
-  const model = key === "jal" ? vessel(64, 218) : picture(kavachs[key].ride, true);
+  const model = key === "jal" ? vessel(64, 218) : picture(peharas[key].ride, true);
   render("home",
-    h("div", { class: "scene", "aria-hidden": "true" }, h("div", { class: "sky on", "data-kavach": key }), model),
+    h("div", { class: "scene", "aria-hidden": "true" }, h("div", { class: "sky on", "data-pehara": key }), model),
     heading(words[key][0]), locationBox(),
     h("button", { class: "speak", type: "button", onclick: () => reportForm(false, true) },
       h("i", {}, icon("microphone", 27)), h("span", {}, "Speak to report", h("small", {}, "తెలుగు, हिन्दी, English"))),
     h("div", { class: "resident-actions" },
       btn("Request rescue", "rescue", () => reportForm(true), "rescue-button"),
-      btn(words[key][1], kavachs[key].map.icon, () => reportForm(false), "report-button")),
+      btn(words[key][1], peharas[key].map.icon, () => reportForm(false), "report-button")),
     h("div", { id: "mineLink" }), disclaimer());
   showLocation();
   refreshLink();
@@ -161,7 +161,7 @@ function refreshLink() {
 }
 
 function reportForm(rescue, voice = false) {
-  const reportKey = key, info = kavachs[key].map;
+  const reportKey = key, info = peharas[key].map;
   const title = heading(voice ? "Speak to report" : rescue ? "Request rescue" : words[key][1]);
   const person = h("input", { type: "number", name: "people", min: 1, max: 999, inputmode: "numeric", value: 1 });
   const count = h("label", {}, "People needing rescue", person);
@@ -200,7 +200,7 @@ function reportForm(rescue, voice = false) {
     if (point && metres(city.center, point) > 45000 && !confirm("This pin is outside " + city.name + ". Send it to this practice desk anyway?")) return;
     const grade = Number(fields.grade);
     const report = {
-      clientReportId: crypto.randomUUID(), region: city.id, hazard: kavachs[reportKey].hazard,
+      clientReportId: crypto.randomUUID(), region: city.id, hazard: peharas[reportKey].hazard,
       channel: clip.audio ? "voice" : "app", priority: fields.priority,
       people: rescue ? Number(fields.people) : null,
       details: [rescue ? "Rescue requested." : "Resident observed " + words[reportKey][3] + ".",
@@ -353,7 +353,7 @@ async function change(item, action, pin) {
 }
 function receipt(item) {
   const { report, resident, status } = item;
-  const k = shieldFor(report.hazard), info = kavachs[k], where = cityOf(report.region);
+  const k = shieldFor(report.hazard), info = peharas[k], where = cityOf(report.region);
   const pin = item.verifiedPoint ?? report.point ?? resident?.addedPoint;
   const closed = resident?.withdrawnAt || status === "rescued";
   const focus = () => {

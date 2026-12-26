@@ -53,7 +53,7 @@ export function encodeSos(s: Omit<Sos, "priority">): Uint8Array {
   v.setUint16(18, sum(b, 18, true));
   return b;
 }
-/** Null for anything that is not a complete Kavach SOS. Other apps may use the same test number. */
+/** Null for anything that is not a complete Pehara SOS. Other apps may use the same test number. */
 export function decodeSos(b: Uint8Array, now = Date.now()): Sos | null {
   if (b.length !== 20 || b[0] !== MARK || b[1] !== SOS) return null;
   const v = new DataView(b.buffer, b.byteOffset, 20);
@@ -87,7 +87,7 @@ export function decodeAnswers(b: Uint8Array): { id: number; answer: Answer }[] |
 export const toHex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 export const fromHex = (hex: string) => /^(?:[0-9a-f]{2}){1,64}$/i.test(hex) ? new Uint8Array(Buffer.from(hex, "hex")) : new Uint8Array();
 /** The desk's answer by text message. The app reads the code, a person reads the rest. */
-export const answerSms = (id: number, a: Answer) => "KAVACH OK " + id.toString(16).padStart(8, "0").toUpperCase() + " " + answersOf.indexOf(a) + ". " +
+export const answerSms = (id: number, a: Answer) => "PEHARA OK " + id.toString(16).padStart(8, "0").toUpperCase() + " " + answersOf.indexOf(a) + ". " +
   (a === "sent" ? "A crew is on the way." : a === "safe" ? "The desk has noted that you are safe." : "The desk has your SOS.");
 /** Four signs that the caller sees on the phone and the officer on the desk. */
 export const codeOf = (id: number) => id.toString(16).padStart(8, "0").slice(-4).toUpperCase();
@@ -95,9 +95,9 @@ export const codeOf = (id: number) => id.toString(16).padStart(8, "0").slice(-4)
 /** The text message for a phone with signal but no internet. A person can read it, and the desk reads the code in it. */
 export function smsOf(s: Omit<Sos, "priority">) {
   const facts = [s.people && s.people + (s.people === 1 ? " person" : " people"), s.where !== "unknown" && s.where, s.depth !== "unknown" && "water " + s.depth, s.point && s.point.lat + "," + s.point.lng].filter(Boolean).join(", ");
-  return "KAVACH SOS " + Buffer.from(encodeSos(s)).toString("base64url") + " " + facts;
+  return "PEHARA SOS " + Buffer.from(encodeSos(s)).toString("base64url") + " " + facts;
 }
-export const sosInSms = /KAVACH SOS ([\w-]{27})(?![\w-])/;
+export const sosInSms = /PEHARA SOS ([\w-]{27})(?![\w-])/;
 export function sosOfSms(text: string, now = Date.now()) {
   const code = sosInSms.exec(text)?.[1];
   return code ? decodeSos(new Uint8Array(Buffer.from(code, "base64url")), now) : null;

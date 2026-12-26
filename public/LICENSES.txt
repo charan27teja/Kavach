@@ -1,4 +1,4 @@
-JalKavach uses these open works.
+JalPehara uses these open works.
 
 Map data     © OpenStreetMap contributors, Open Database License (openstreetmap.org/copyright)
 Map engine   MapLibre GL JS, BSD-3-Clause
@@ -24,13 +24,13 @@ Continental-scale building detection from high resolution satellite imagery. arX
 https://sites.research.google/gr/open-buildings/
 Building outlines from Global ML Building Footprints, Microsoft (Bing Maps), CDLA Permissive 2.0, text below.
 https://github.com/microsoft/GlobalMLBuildingFootprints
-Modified for JalKavach: both sets are shifted onto the street map, merged with the outlines of OpenStreetMap,
+Modified for JalPehara: both sets are shifted onto the street map, merged with the outlines of OpenStreetMap,
 trimmed where they reach into a street or a neighbour, and left out where a second source speaks against them.
 Tree positions and heights in /geo/scenery.pmtiles are sampled, displaced and masked from the canopy height
 maps credited below (CHMv2, Meta and World Resources Institute, CC BY 4.0) and checked against Copernicus Sentinel-2 data (2026).
 Runways, taxiways and aprons there are derived from OpenStreetMap, © OpenStreetMap contributors, ODbL 1.0.
 Terrain (/geo/relief.pmtiles) produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
-Modified for JalKavach: raised surfaces such as roofs and trees are filtered toward bare ground, and landmark sites are levelled.
+Modified for JalPehara: raised surfaces such as roofs and trees are filtered toward bare ground, and landmark sites are levelled.
 https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM
 Terrain also uses GEDTM30 v1.2 by Yu-Feng Ho and Tomislav Hengl (OpenGeoHub), CC BY 4.0, cropped and blended:
 https://doi.org/10.5281/zenodo.18887460
@@ -43,7 +43,7 @@ The roof colours in /geo/hyderabad.pmtiles contain modified Copernicus Sentinel-
 The corrected lakes in /geo/base.pmtiles were traced from modified Copernicus Sentinel-2 data (2026), scenes of 9 October and 13 and 18 December 2026.
 Towers built since 2023 were located, and partly measured by their shadows, in modified Copernicus Sentinel-2 data (2022 and 2026), scenes of 24 December 2022 and 13 December 2026.
 https://sentinels.copernicus.eu/web/sentinel/terms-conditions
-Landmark models (/atlas/models/) were modelled for JalKavach. Plans of the mapped buildings and the
+Landmark models (/atlas/models/) were modelled for JalPehara. Plans of the mapped buildings and the
 Golconda rampart lines are derived from OpenStreetMap, © OpenStreetMap contributors, ODbL 1.0.
 Surface textures (/atlas/tex/) are resized and recompressed from Poly Haven, CC0 1.0 (polyhaven.com/license):
 asphalt_02, brown_mud_dry, leafy_grass, concrete_pavement, concrete_wall_008, plastered_wall,
@@ -229,8 +229,8 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
-Kavach control room artwork (public/kavach)
-The 3D markers (models), the AgniKavach, BhuKavach and Kavach logos (marks), the street and ground scenes and
+Pehara control room artwork (public/pehara)
+The 3D markers (models), the AgniPehara, BhuPehara and Pehara logos (marks), the street and ground scenes and
 22 of the city landmarks (cities) were made for this project on 23 December 2026 with OpenAI Codex. The 3D markers
 are AI-generated images. The other city landmarks were drawn for this project. No photographs, stock art or
 third-party logos were used. The shield outline and the JalKavach logo come from the project's own earlier work.

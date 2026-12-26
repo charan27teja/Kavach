@@ -9,7 +9,7 @@ import { listener } from "../src/ai/listener.ts";
 import { Calls } from "../src/calls.ts";
 import { review, type Facts } from "../src/ai/text-model.ts";
 import type { Ask, Incoming, Via } from "../src/intake.ts";
-import { kavach } from "../src/kavach.ts";
+import { pehara } from "../src/pehara.ts";
 import { openLines } from "../src/message-lines.ts";
 import { depthOf, hazardOf, headcount, type Heard, type Messages } from "../src/messages.ts";
 import type { PracticeReaders } from "../src/report-queue.ts";
@@ -22,13 +22,13 @@ const blank: Facts = { about: "rescue", people: null, place: null, priority: "ur
 type Script = [RegExp, Partial<Facts>][];
 /** A desk with a scripted model. The last rule that fits the text answers. `null` means no model at all. */
 async function desk(t: TestContext, script: Script | null, more: { hear?: (m: Media) => Promise<Heard>; everywhere?: boolean } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "kavach-messages-")), read: string[] = [], state = { down: false };
+  const dir = mkdtempSync(join(tmpdir(), "pehara-messages-")), read: string[] = [], state = { down: false };
   const practiceReaders: PracticeReaders | undefined = script ? { local: { location: "device", model: "Test model", async read(saved) {
     read.push(saved.report.details);
     if (state.down) throw Error("down");
     return review(saved, { ...blank, ...script.findLast(([has]) => has.test(saved.report.details))?.[1] }, "Test model", 0.1);
   } } } : undefined;
-  const app = kavach({ file: join(dir, "desk.sqlite"), key: join(dir, "key"), practiceReaders, ...more });
+  const app = pehara({ file: join(dir, "desk.sqlite"), key: join(dir, "key"), practiceReaders, ...more });
   const inbox = app.locals.messages as Messages, store = app.locals.incidents as SqliteIncidents, url = await listen(app);
   t.after(() => { inbox.close(); app.locals.close(); rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); });
   const sent: { via: Via; to: string; text: string; ask: Ask }[] = [];
@@ -136,7 +136,7 @@ test("a report without a kind of danger asks for it, and buttons answer it", asy
 test("greetings and questions never become reports, but a question waits for a person", async (t) => {
   const d = await desk(t, [[/metro/i, { about: "question", english: "They ask if the metro runs." }], [/joke/i, { about: "other", english: "A joke." }]]);
   await d.say("h", "/start");
-  assert.match(last(d.sent).text, /Kavach disaster desk/);
+  assert.match(last(d.sent).text, /Pehara disaster desk/);
   await d.say("h", "tell me a joke");
   await d.say("h", "is the metro running?");
   assert.equal(d.all().length, 0);
@@ -144,7 +144,7 @@ test("greetings and questions never become reports, but a question waits for a p
   const { body } = await d.call("command/messages");
   assert.deepEqual(body.waiting.map((w: any) => w.text), ["is the metro running?"]);
   assert.equal((await d.call("command/messages", { to: body.waiting[0].id, text: "Yes, but not between Uppal and Nagole." })).status, 200);
-  assert.match(last(d.sent).text, /^Kavach practice desk: Yes/);
+  assert.match(last(d.sent).text, /^Pehara practice desk: Yes/);
   assert.equal((await d.call("command/messages")).body.waiting.length, 0);
 });
 
@@ -177,7 +177,7 @@ test("the location can come first, and with every city open each has its own des
   await d.say("j", "6 people stuck in water, Dharavi, Mumbai");
   assert.equal(d.all()[1].report.region, "mumbai");
   await d.say("k", "", { point: { lat: 51.5, lng: -0.1 } });
-  assert.match(last(d.sent).text, /No Kavach desk covers/);
+  assert.match(last(d.sent).text, /No Pehara desk covers/);
 });
 
 test("a voice note is written down, read like a text and kept for the officer", async (t) => {
@@ -197,7 +197,7 @@ test("the sender hears when a crew is coming and when everybody is safe, once ea
   const d = await desk(t, [[/uppal/i, { place: "Uppal", people: 2, english: "Two people in flood water in Uppal." }]]);
   await d.say("n", "2 people in flood water, Uppal");
   await d.officer();
-  await d.call("practice/fill", { city: "hyderabad", kavach: "jal" });
+  await d.call("practice/fill", { city: "hyderabad", pehara: "jal" });
   const state = (await d.call("command")).body, unit = state.units.find((u: any) => u.region === "hyderabad" && u.kind === "boat"), id = d.all()[0].id;
   const update = async (command: object, as?: string) => { const i = d.store.get(id)!.incident; const r = await d.call("v1/incidents/" + id + "/events", { revision: i.revision, command }); assert.equal(r.status, 200, as + JSON.stringify(r.body)); };
   await update({ action: "acknowledge" }, "acknowledge ");
@@ -222,18 +222,18 @@ test("only the officer sees the talk, and nobody sees the address of the sender"
   assert.equal((await d.call("command/messages")).status, 401);
   await d.officer();
   const { body } = await d.call("command/messages"), id = d.all()[0].id;
-  assert.deepEqual(body.talks[id].map((m: any) => m.who), ["resident", "kavach"]);
+  assert.deepEqual(body.talks[id].map((m: any) => m.who), ["resident", "pehara"]);
   // Telegram gives whole seconds, so an answer can look older than the question. The talk keeps the order of arrival.
   await d.inbox.receive({ via: "sms", id: "2", from: "+919811122233", to: "+919811122233", text: "one of us is hurt", at: Date.now() - 5000 });
-  assert.deepEqual((await d.call("command/messages")).body.talks[id].map((m: any) => m.who), ["resident", "kavach", "resident", "kavach"]);
+  assert.deepEqual((await d.call("command/messages")).body.talks[id].map((m: any) => m.who), ["resident", "pehara", "resident", "pehara"]);
   assert.doesNotMatch(JSON.stringify(body) + JSON.stringify((await d.call("command")).body), /9811122233/);
   assert.equal((await d.call("command/messages", { to: id, text: "Stay on the roof." })).status, 200);
-  assert.deepEqual([last(d.sent).to, last(d.sent).text], ["+919811122233", "Kavach practice desk: Stay on the roof."]);
+  assert.deepEqual([last(d.sent).to, last(d.sent).text], ["+919811122233", "Pehara practice desk: Stay on the roof."]);
 });
 
 test("a call that rings back asks only for what is missing and ends as one report", async (t) => {
   const d = await desk(t, [[/attapur/i, { place: "Attapur", language: "English", english: "Water in the house in Attapur." }], [/attapur[^]*4 people/i, { place: "Attapur", people: 4, english: "Four people, water in the house in Attapur." }]]);
-  const calls = new Calls(d.inbox, true), sid = "CA" + "a".repeat(32), step = (b: object = {}) => calls.step({ CallSid: sid, Direction: "outbound-api", To: "+919811122233", ...b }, "https://kavach.example/next");
+  const calls = new Calls(d.inbox, true), sid = "CA" + "a".repeat(32), step = (b: object = {}) => calls.step({ CallSid: sid, Direction: "outbound-api", To: "+919811122233", ...b }, "https://pehara.example/next");
   await step();
   await step({ Digits: "1" });
   assert.match(await step({ SpeechResult: "Water is in our house in Attapur" }), /How many people/);
@@ -245,7 +245,7 @@ test("a call that rings back asks only for what is missing and ends as one repor
   assert.deepEqual([d.all().length, i.report.channel, i.report.people, i.report.depth, i.report.hazard], [1, "voice", 4, "knee", "flood"]);
   assert.equal(d.sent.length, 0, "a caller hears the answers and gets no texts");
   const quiet = "CA" + "b".repeat(32);
-  for (const b of [{}, { Digits: "1" }, {}, {}, {}]) await calls.step({ CallSid: quiet, To: "+919811122233", ...b }, "https://kavach.example/next");
+  for (const b of [{}, { Digits: "1" }, {}, {}, {}]) await calls.step({ CallSid: quiet, To: "+919811122233", ...b }, "https://pehara.example/next");
   await d.officer();
   assert.match((await d.call("command/messages")).body.waiting[0].text, /nothing was heard/);
 });
@@ -269,8 +269,8 @@ test("words tell the kind of danger, the depth and a plain number", () => {
 test("voice and photos leave this computer only after a written yes", async () => {
   const gateway = { generateJson: async (r: any) => r.schema.parse({ words: r.input[1].mime_type, language: "Telugu" }) };
   assert.equal(listener({ GEMINI_API_KEY: "k" }, gateway), null);
-  assert.equal(listener({ KAVACH_VOICE_SHARE: "yes" }, gateway), null);
-  const hear = listener({ GEMINI_API_KEY: "k", KAVACH_VOICE_SHARE: "yes" }, gateway)!;
+  assert.equal(listener({ PEHARA_VOICE_SHARE: "yes" }, gateway), null);
+  const hear = listener({ GEMINI_API_KEY: "k", PEHARA_VOICE_SHARE: "yes" }, gateway)!;
   assert.equal((await hear({ kind: "audio", mime_type: "audio/ogg; codecs=opus", data_base64: "" })).words, "audio/ogg");
 });
 
@@ -281,20 +281,20 @@ test("SMS, the phone line and the desk share one link, and private texts are dro
     return Response.json(String(url).endsWith("/webhooks") && init?.method === "GET" ? [] : { id: "hook-1", state: "Sent" });
   }) as typeof fetch;
   const port = 39000 + Math.floor(Math.random() * 2000);
-  const lines = openLines(d.inbox, { SMS_GATE_USER: "u", SMS_GATE_PASSWORD: "p", SMS_NUMBER: "+919800000077", SMS_GATE_SIGNING_KEY: "sign", PUBLIC_HOOK_URL: "https://kavach.example", HOOK_PORT: String(port) },
+  const lines = openLines(d.inbox, { SMS_GATE_USER: "u", SMS_GATE_PASSWORD: "p", SMS_NUMBER: "+919800000077", SMS_GATE_SIGNING_KEY: "sign", PUBLIC_HOOK_URL: "https://pehara.example", HOOK_PORT: String(port) },
     { upgrade: (_q, socket) => void socket.end("HTTP/1.1 418 Phone\r\n\r\n"), ready: (link) => void links.push(link), down: () => {} }, get);
   t.after(() => lines.stop());
   for (let i = 0; i < 50 && !asked.some((a) => a.body?.event); i++) await delay(20);
   const hook = asked.find((a) => a.body?.event)!.body;
   assert.equal(hook.event, "sms:received");
-  assert.deepEqual(links, ["https://kavach.example"]);
+  assert.deepEqual(links, ["https://pehara.example"]);
   const text = async (id: string, message: string) => {
     const raw = JSON.stringify({ event: "sms:received", payload: { messageId: id, message, sender: "+919811122233", receivedAt: new Date().toISOString() } }), at = String(Math.floor(Date.now() / 1000));
-    return (await fetch(hook.url.replace("https://kavach.example", "http://127.0.0.1:" + port), { method: "POST", body: raw, headers: { "content-type": "application/json", "x-timestamp": at, "x-signature": createHmac("sha256", "sign").update(raw + at).digest("hex") } })).status;
+    return (await fetch(hook.url.replace("https://pehara.example", "http://127.0.0.1:" + port), { method: "POST", body: raw, headers: { "content-type": "application/json", "x-timestamp": at, "x-signature": createHmac("sha256", "sign").update(raw + at).digest("hex") } })).status;
   };
   assert.equal(await text("1", "Mum, the flood in Uppal was bad, call me"), 204);
-  assert.equal(await text("2", "KAVACH 2 people in flood water, Uppal"), 204);
-  assert.equal(await text("2", "KAVACH 2 people in flood water, Uppal"), 204);
+  assert.equal(await text("2", "PEHARA 2 people in flood water, Uppal"), 204);
+  assert.equal(await text("2", "PEHARA 2 people in flood water, Uppal"), 204);
   for (let i = 0; i < 50 && !asked.some((a) => a.body?.textMessage); i++) await delay(20);
   assert.equal(d.all().length, 1, "one report, although the phone delivered it twice");
   assert.equal(d.all()[0].report.details, "2 people in flood water, Uppal");
@@ -303,7 +303,7 @@ test("SMS, the phone line and the desk share one link, and private texts are dro
   const list = lines.list() as any[];
   assert.deepEqual(list.map((l) => [l.id, l.state]), [["telegram", "off"], ["sms", "on"], ["call", "off"], ["phone", "on"]]);
   assert.match(list[1].qr, /^data:image\/gif/);
-  assert.doesNotMatch(JSON.stringify(list), /hooks|kavach\.example/, "the address that takes messages is never shown");
+  assert.doesNotMatch(JSON.stringify(list), /hooks|pehara\.example/, "the address that takes messages is never shown");
   assert.equal((await fetch("http://127.0.0.1:" + port + "/api/command")).status, 404, "the desk is not behind the link");
 });
 
@@ -316,7 +316,7 @@ test("the app's SOS by text joins the Bluetooth case, is not questioned, and hea
   const own = d.store.list().filter((e) => e.incident.sos);
   assert.equal(own.length, 1);
   assert.deepEqual(own[0].incident.sos!.ways, ["bluetooth", "sms"]);
-  assert.deepEqual(d.sent.map((m) => m.text), ["KAVACH OK C0FFEE12 1. The desk has your SOS."]);
+  assert.deepEqual(d.sent.map((m) => m.text), ["PEHARA OK C0FFEE12 1. The desk has your SOS."]);
   await d.officer();
   const talk = (await d.call("command/messages")).body as unknown as { talks: Record<string, { text: string }[]> };
   assert.match(talk.talks[own[0].incident.id][0].text, /4 people on a roof/);

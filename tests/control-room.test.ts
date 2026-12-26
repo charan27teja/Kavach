@@ -5,10 +5,10 @@ import { request as plain } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { kavach } from "../src/kavach.ts";
+import { pehara } from "../src/pehara.ts";
 import { reportInput } from "../src/shared/contracts.ts";
 // @ts-expect-error Browser code has no type file.
-import { feet, kavachs, kit, layers, placeModel, priorities, shieldFor, shields, sources, unfit } from "../public/hazards.js";
+import { feet, peharas, kit, layers, placeModel, priorities, shieldFor, shields, sources, unfit } from "../public/hazards.js";
 // @ts-expect-error Browser code has no type file.
 import { cities, cityOf } from "../public/command-cities.js";
 // @ts-expect-error Browser code has no type file.
@@ -18,19 +18,19 @@ import { metres } from "../public/roads.js";
 
 const read = (path: string) => readFileSync(new URL("../public/" + path, import.meta.url), "utf8");
 const there = (path: string) => assert.ok(existsSync(new URL("../public/" + path, import.meta.url)), path + " is missing");
-const practice = JSON.parse(read("kavach/practice.json")), places = JSON.parse(read("kavach/places.json"));
+const practice = JSON.parse(read("pehara/practice.json")), places = JSON.parse(read("pehara/places.json"));
 const scenes = cities.flatMap((city: any) => shields.map((key: string) => ({ city, key, ...scene(city, key, places, practice.cities) })));
 
-test("every large city opens with one Kavach and can wear all three", () => {
+test("every large city opens with one Pehara and can wear all three", () => {
   assert.ok(cities.length >= 50);
   assert.equal(new Set(cities.map((c: any) => c.id)).size, cities.length);
-  assert.equal(cityOf("hyderabad").kavach, "jal");
-  assert.equal(cityOf("delhi").kavach, "agni");
-  assert.equal(cityOf("bhuj").kavach, "bhu");
+  assert.equal(cityOf("hyderabad").pehara, "jal");
+  assert.equal(cityOf("delhi").pehara, "agni");
+  assert.equal(cityOf("bhuj").pehara, "bhu");
   assert.equal(cityOf("atlantis"), undefined);
-  const drawn = read("kavach/cities/portraits.svg") + read("cities.svg");
+  const drawn = read("pehara/cities/portraits.svg") + read("cities.svg");
   for (const c of cities) {
-    assert.ok(shields.includes(c.kavach), c.id);
+    assert.ok(shields.includes(c.pehara), c.id);
     assert.ok(c.center.lat > 8 && c.center.lat < 35 && c.center.lng > 68 && c.center.lng < 97, c.id + " is not in India");
     assert.ok(c.why && c.why.length < 80, c.id + " needs one short reason");
     assert.ok(drawn.includes(`id="${c.id}"`), c.id + " has no landmark");
@@ -38,15 +38,15 @@ test("every large city opens with one Kavach and can wear all three", () => {
   assert.deepEqual(["flood", "fire", "earthquake", "landslide"].map(shieldFor), ["jal", "agni", "bhu", undefined]);
 });
 
-test("every Kavach has its logo, 3D models and icons", () => {
-  for (const key of ["kavach", ...Object.keys(kavachs)]) there(`kavach/marks/${key}.svg`);
-  for (const k of Object.values(kavachs) as any[]) for (const name of [...k.tale, k.ride]) there(`kavach/models/large/${name}.webp`);
+test("every Pehara has its logo, 3D models and icons", () => {
+  for (const key of ["pehara", ...Object.keys(peharas)]) there(`pehara/marks/${key}.svg`);
+  for (const k of Object.values(peharas) as any[]) for (const name of [...k.tale, k.ride]) there(`pehara/models/large/${name}.webp`);
   const models = [...Object.values(kit).map((k: any) => k.model), ...["shelter", "station", "ground", "hospital"].map(placeModel), "closure", "epicentre"];
-  for (const name of models) { there(`kavach/models/${name}.webp`); assert.ok(feet[name], name + " has no foot, so its marker would drift"); }
+  for (const name of models) { there(`pehara/models/${name}.webp`); assert.ok(feet[name], name + " has no foot, so its marker would drift"); }
   assert.equal(new Set(Object.values(priorities).map((p: any) => p.icon)).size, 3, "every level needs its own icon");
-  const sprites = read("kavach/glyphs.svg") + read("icons.svg"), code = ["command", "command-map", "command-directory", "command-dash", "command-reader", "command-talk"].map((n) => read(n + ".js")).join("");
+  const sprites = read("pehara/glyphs.svg") + read("icons.svg"), code = ["command", "command-map", "command-directory", "command-dash", "command-reader", "command-talk"].map((n) => read(n + ".js")).join("");
   const used = [...code.matchAll(/icon\("(\w+)"/g)].map((m) => m[1]);
-  const named = [...Object.values(layers), ...Object.values(priorities), ...Object.values(sources), ...Object.values(kit), ...Object.values(kavachs).map((k: any) => k.map)].map((x: any) => x.icon);
+  const named = [...Object.values(layers), ...Object.values(priorities), ...Object.values(sources), ...Object.values(kit), ...Object.values(peharas).map((k: any) => k.map)].map((x: any) => x.icon);
   for (const id of new Set([...used, ...named])) assert.ok(sprites.includes(`id="${id}"`), `icon ${id} is missing`);
 });
 
@@ -54,7 +54,7 @@ test("each map names a distinct hazard and gives every legend level its own SVG"
   const icons = read("icons.svg");
   const used = new Set<string>();
   for (const key of shields) {
-    const { map } = kavachs[key];
+    const { map } = peharas[key];
     assert.equal(map.stepIcons.length, map.steps.length, map.name);
     for (const symbol of [map.icon, ...map.stepIcons]) {
       assert.ok(icons.includes(`<symbol id="${symbol}"`), `missing ${symbol}`);
@@ -80,11 +80,11 @@ test("a crew that cannot do the job is never offered", () => {
   assert.equal(unfit({ hazard: "fire" }, null, engine, true), "Already out");
 });
 
-test("every city has a made-up scene for every Kavach", () => {
+test("every city has a made-up scene for every Pehara", () => {
   assert.match(practice.note, /Fictional/);
   const names: string[] = [], ids: string[] = [];
   for (const { city, key, reports, crews, places: spots, closures, quakes } of scenes) {
-    const at = city.id + " " + key, k = kavachs[key];
+    const at = city.id + " " + key, k = peharas[key];
     for (const { report, grade } of reports) {
       assert.equal(report.hazard, k.hazard, at);
       assert.equal(report.region, city.id);
@@ -111,10 +111,10 @@ test("the server and the page make the same scene", async () => {
 });
 
 // ---------- The practice server ----------
-const dir = mkdtempSync(join(tmpdir(), "kavach-")), session = "a".repeat(32);
+const dir = mkdtempSync(join(tmpdir(), "pehara-")), session = "a".repeat(32);
 let server: import("node:http").Server, base = "";
 before(async () => {
-  server = await new Promise((ready) => { const s = kavach({ file: join(dir, "x.sqlite"), key: join(dir, "x.key") }).listen(0, "127.0.0.1", () => ready(s)); });
+  server = await new Promise((ready) => { const s = pehara({ file: join(dir, "x.sqlite"), key: join(dir, "x.key") }).listen(0, "127.0.0.1", () => ready(s)); });
   base = "http://127.0.0.1:" + (server.address() as AddressInfo).port;
 });
 after(() => { server.closeAllConnections(); server.close(); try { rmSync(dir, { recursive: true, force: true }); } catch { /* Windows may still hold the file. */ } });
@@ -129,29 +129,29 @@ test("the desk opens without a passphrase, only for this computer and this page"
   assert.equal((await api("practice/open", {}, { "x-session-id": "short" })).status, 400);
   assert.equal((await api("practice/open")).status, 405);
   assert.equal((await api("practice/open", { crew: "Nobody" })).status, 404);
-  const foreign = await new Promise((done) => plain(base + "/api/practice/open", { method: "POST", headers: { host: "kavach.example", "content-type": "application/json", "x-session-id": session } }, (r) => { r.resume(); done(r.statusCode); }).end("{}"));
+  const foreign = await new Promise((done) => plain(base + "/api/practice/open", { method: "POST", headers: { host: "pehara.example", "content-type": "application/json", "x-session-id": session } }, (r) => { r.resume(); done(r.statusCode); }).end("{}"));
   assert.equal(foreign, 403, "another host name must not open it");
   assert.equal((await api("command")).status, 401, "the desk itself still wants a sign-in");
   assert.equal((await api("practice/open", {})).status, 200);
 });
 
-test("a desk is filled once for each city and Kavach, and never before somebody opens it", async () => {
+test("a desk is filled once for each city and Pehara, and never before somebody opens it", async () => {
   const token = (await api("practice/open", {})).data.token, auth = { authorization: "Bearer " + token }, desk = async () => (await api("command", undefined, auth)).data;
   const of = (id: string, key: string) => scenes.find((s: any) => s.city.id === id && s.key === key), first = (s: any) => s.reports.filter((r: any) => !r.later).length;
   assert.equal((await desk()).incidents.length, 0);
-  assert.equal((await api("practice/fill", { city: "atlantis", kavach: "jal" })).status, 400);
-  assert.equal((await api("practice/fill", { city: "surat", kavach: "vayu" })).status, 400);
-  const both = await Promise.all([api("practice/fill", { city: "surat", kavach: "jal" }), api("practice/fill", { city: "surat", kavach: "jal" })]);
+  assert.equal((await api("practice/fill", { city: "atlantis", pehara: "jal" })).status, 400);
+  assert.equal((await api("practice/fill", { city: "surat", pehara: "vayu" })).status, 400);
+  const both = await Promise.all([api("practice/fill", { city: "surat", pehara: "jal" }), api("practice/fill", { city: "surat", pehara: "jal" })]);
   assert.deepEqual(both.map((r) => r.status), [200, 200]);
   const flood = of("surat", "jal"), fire = of("surat", "agni");
   let now = await desk();
   assert.equal(now.incidents.length, first(flood));
   assert.deepEqual(now.units.map((u: any) => u.name).sort(), flood.crews.map((c: any) => c.name).sort());
-  assert.equal((await api("practice/fill", { city: "surat", kavach: "agni" })).status, 200);
+  assert.equal((await api("practice/fill", { city: "surat", pehara: "agni" })).status, 200);
   now = await desk();
-  assert.equal(now.incidents.filter((i: any) => i.report.hazard === "flood").length, first(flood), "another Kavach leaves the first one alone");
+  assert.equal(now.incidents.filter((i: any) => i.report.hazard === "flood").length, first(flood), "another Pehara leaves the first one alone");
   assert.equal(now.incidents.filter((i: any) => i.report.hazard === "fire").length, first(fire));
-  assert.equal((await api("practice/fill", { city: "surat", kavach: "jal", next: true })).data.left, flood.reports.length - first(flood) - 1);
+  assert.equal((await api("practice/fill", { city: "surat", pehara: "jal", next: true })).data.left, flood.reports.length - first(flood) - 1);
   assert.equal((await desk()).incidents.length, first(flood) + first(fire) + 1);
 });
 
@@ -219,8 +219,8 @@ test("monitoring is officer-only and all four cards open hazard-specific reports
   const {data}=await api("command/watch/hyderabad",undefined,auth);
   assert.equal(data.history,4);
   assert.deepEqual(data.tracks.map((t:any)=>t.key),["jal","bhu","cyclone","landslide"]);
-  for(const kavach of ["jal","bhu","cyclone","landslide"]) {
-    const response=await api("practice/fill",{city:"hyderabad",kavach},auth);
+  for(const pehara of ["jal","bhu","cyclone","landslide"]) {
+    const response=await api("practice/fill",{city:"hyderabad",pehara},auth);
     assert.equal(response.status,200,JSON.stringify(response.data));
   }
   const desk=(await api("command",undefined,auth)).data;

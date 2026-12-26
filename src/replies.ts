@@ -5,9 +5,9 @@ export type Line = "hello" | "where" | "closer" | "got" | "many" | "pin" | "exac
 
 const lines: Record<Line, Record<Lang, string>> = {
   hello: {
-    en: "Kavach disaster desk. Tell us what happened, where and how many need help. Send text, voice, a photo or a location.",
-    hi: "कवच सहायता केंद्र। क्या हुआ, कहाँ और कितने लोगों को मदद चाहिए? आप संदेश, आवाज़, तस्वीर या लोकेशन भेज सकते हैं।",
-    te: "కవచ్ సహాయ కేంద్రం. ఏం జరిగింది, ఎక్కడ, ఎంత మందికి సహాయం కావాలి? సందేశం, వాయిస్, ఫోటో లేదా లొకేషన్ పంపవచ్చు.",
+    en: "Pehara disaster desk. Tell us what happened, where and how many need help. Send text, voice, a photo or a location.",
+    hi: "पहरा सहायता केंद्र। क्या हुआ, कहाँ और कितने लोगों को मदद चाहिए? आप संदेश, आवाज़, तस्वीर या लोकेशन भेज सकते हैं।",
+    te: "పెహరా సహాయ కేంద్రం. ఏం జరిగింది, ఎక్కడ, ఎంత మందికి సహాయం కావాలి? సందేశం, వాయిస్, ఫోటో లేదా లొకేషన్ పంపవచ్చు.",
   },
   where: {
     en: "We read your message, but not where you are. Please send your location, or the nearest landmark.",
@@ -51,7 +51,7 @@ const lines: Record<Line, Record<Lang, string>> = {
   },
   nocall: { en: "We could not call you. Text us what happened, where you are and how many people need help.", hi: "हम आपको कॉल नहीं कर पाए। लिखकर बताइए क्या हुआ, आप कहाँ हैं और कितने लोगों को मदद चाहिए।", te: "మీకు కాల్ చేయలేకపోయాము. ఏం జరిగిందో, మీరు ఎక్కడ ఉన్నారో, ఎంత మందికి సహాయం కావాలో మెసేజ్ చేయండి." },
   kind: { en: "What happened? Flood, fire, earthquake, landslide or cyclone?", hi: "क्या हुआ? बाढ़, आग, भूकंप, भूस्खलन या चक्रवात?", te: "ఏం జరిగింది? వరద, మంటలు, భూకంపం, కొండచరియలు విరిగిపడటం లేదా తుఫాను?" },
-  far: { en: "No Kavach desk covers that place, so we cannot help there.", hi: "उस जगह के लिए कवच का कोई डेस्क नहीं है, इसलिए हम वहाँ मदद नहीं कर सकते।", te: "ఆ ప్రదేశానికి కవచ్ డెస్క్ లేదు, కాబట్టి అక్కడ సహాయం చేయలేము." },
+  far: { en: "No Pehara desk covers that place, so we cannot help there.", hi: "उस जगह के लिए पहरा का कोई डेस्क नहीं है, इसलिए हम वहाँ मदद नहीं कर सकते।", te: "ఆ ప్రదేశానికి పెహరా డెస్క్ లేదు, కాబట్టి అక్కడ సహాయం చేయలేము." },
   closed: { en: "The desk closed your report. If you still need help, write to us again.", hi: "कंट्रोल रूम ने आपकी रिपोर्ट बंद कर दी है। अगर अब भी मदद चाहिए तो फिर लिखें।", te: "కంట్రోల్ రూమ్ మీ రిపోర్ట్‌ను ముగించింది. ఇంకా సహాయం కావాలంటే మళ్లీ రాయండి." },
 };
 const real = { en: "If life is in danger, call 112.", hi: "जान को खतरा हो तो 112 पर कॉल करें।", te: "ప్రాణాపాయం ఉంటే 112 కు కాల్ చేయండి." };
