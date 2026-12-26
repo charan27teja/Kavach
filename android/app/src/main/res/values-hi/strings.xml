@@ -121,6 +121,8 @@
     <string name="get_ready">तैयार हो जाएँ</string>
     <string name="settings">सेटिंग</string>
     <string name="language">भाषा</string>
+    <string name="dark">गहरी स्क्रीन</string>
+    <string name="dark_why">रात में आँखों के लिए आसान।</string>
     <string name="help_others">दूसरों की पुकार आगे भेजें</string>
     <string name="help_others_why">बैटरी कम लगती है। इससे किसी की जान बच सकती है।</string>
     <string name="keep_awake">बैकग्राउंड में चलता रहे</string>

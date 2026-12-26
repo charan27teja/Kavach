@@ -55,7 +55,7 @@ class MainActivity : Activity() {
 
     override fun attachBaseContext(c: Context) = super.attachBaseContext(c.spoken())
     override fun onCreate(saved: Bundle?) {
-        super.onCreate(saved)
+        super.onCreate(saved); shade()
         hub = Hub.of(this); look = Look(this)
         stage = FrameLayout(this); dock = Dock(this, look) { t -> go(when (t) { Dock.Tab.HOME -> Page.DESK; Dock.Tab.REPORTS -> Page.REPORTS; else -> Page.SOS }, if (t.ordinal < (tab()?.ordinal ?: 1)) -1 else 1) }
         root = FrameLayout(this).apply { fitsSystemWindows = true; addView(look.column { addView(stage, LinearLayout.LayoutParams(MATCH, 0, 1f)); addView(dock, look.fill()) }, FrameLayout.LayoutParams(MATCH, MATCH)) }
@@ -450,6 +450,7 @@ class MainActivity : Activity() {
             val w = Switch(context).apply { isChecked = hub.prefs.getBoolean(key, usual); contentDescription = getString(name); setOnCheckedChangeListener { _, on -> hub.prefs.edit().putBoolean(key, on).apply(); set(on) } }
             addView(column(2) { addView(words(name, 17, 700)); why?.let { addView(words(it, 15, 500, R.color.grey)) } }, fill(1f)); addView(w); setOnClickListener { w.toggle() } })
         title(R.string.language); addView(languages())
+        switch("dark", R.string.dark, R.string.dark_why, false) { hub.prefs.edit().putBoolean("dark", it).commit(); shade(); recreate() }
         switch("helps", R.string.help_others, R.string.help_others_why, true) { hub.relay.helps = it; hub.changed(true) }
         if (!getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)) addView(press(row(12) { minimumHeight = dp(64); setPadding(dp(14), dp(10), dp(14), dp(10)); addView(column(2) { addView(words(R.string.keep_awake, 17, 700, R.color.brand)); addView(words(R.string.keep_awake_why, 15, 500, R.color.grey)) }, fill(1f)) }, R.color.ground, 16, R.color.line) { @SuppressLint("BatteryLife") val i = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")); runCatching { startActivity(i) } })
         title(R.string.for_desk)

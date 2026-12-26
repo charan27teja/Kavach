@@ -121,6 +121,8 @@
     <string name="get_ready">సిద్ధం అవ్వండి</string>
     <string name="settings">సెట్టింగ్‌లు</string>
     <string name="language">భాష</string>
+    <string name="dark">ముదురు స్క్రీన్</string>
+    <string name="dark_why">రాత్రి కళ్ళకు సులభం.</string>
     <string name="help_others">ఇతరుల పిలుపులను అందించు</string>
     <string name="help_others_why">తక్కువ బ్యాటరీ వాడుతుంది. ఒకరి ప్రాణం కాపాడవచ్చు.</string>
     <string name="keep_awake">నేపథ్యంలో నడుస్తూ ఉండాలి</string>

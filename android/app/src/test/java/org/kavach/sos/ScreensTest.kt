@@ -80,7 +80,10 @@ class ScreensTest {
         assertEquals(Priority.CRITICAL, hub.relay.mine!!.sos.priority)
     }
     @Test fun `day, English`() = walk("en")
-    @Test @Config(qualifiers = "w360dp-h780dp-night-xhdpi") fun `night, English`() = walk("night")
+    @Test @Config(qualifiers = "w360dp-h780dp-night-xhdpi") fun `night, English`() { app.getSharedPreferences("kavach", Context.MODE_PRIVATE).edit().putBoolean("dark", true).commit(); walk("night") }
+    @Test @Config(qualifiers = "w360dp-h780dp-night-xhdpi") fun `a dark phone still shows the light app until dark is chosen`() {
+        val a = open(); assertEquals(0xFFF6FCFA.toInt(), a.getColor(R.color.ground)); app.getSharedPreferences("kavach", Context.MODE_PRIVATE).edit().putBoolean("dark", true).commit(); assertEquals(0xFF08191F.toInt(), open().getColor(R.color.ground))
+    }
     @Test @Config(qualifiers = "te-w360dp-h780dp-xhdpi") fun `day, Telugu`() = walk("te")
     @Test @Config(qualifiers = "hi-w320dp-h640dp-xhdpi") fun `small phone, Hindi`() = walk("hi-small")
     @Test fun `very large letters`() { RuntimeEnvironment.setFontScale(1.3f); walk("large") }
