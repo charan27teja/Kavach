@@ -904,7 +904,8 @@ function render() {
     const meter = meters.get(city.id,key);
     return meter.active && !meter.acknowledged;
   });
-  shell.update(display, shield, hazards, team, staged().length > 0, pending);
+  const waitingHere = inCity.filter((i) => open(i) && !linked(i.id));
+  shell.update(display, shield, hazards, team, staged().length > 0, pending, (h) => h === "all" ? waitingHere.length : waitingHere.filter((i) => keyOf(i) === h).length);
   const announcement = $("queueCount");
   if (announcement) {
     const active = cases().filter(open), summary = totals(active);

@@ -35,10 +35,6 @@ body:not([data-view=desk]) :is(#top .workspaces,#top .hazard-select,#top #region
 #top #region summary .i {color:#b8d0de}
 #top #region .drop {position:absolute;top:calc(100% + 8px);right:0;background:white;border-radius:6px;box-shadow:var(--shadow);max-height:calc(100dvh - 80px);overflow:auto}
 .hazard-select {position:relative;padding:0!important}
-.hazard-select>span,.hazard-select>svg {position:absolute;pointer-events:none;display:flex;left:8px}
-.hazard-select>svg {left:auto;right:8px}
-.hazard-select select {font:inherit;appearance:none;color:inherit;background:none;cursor:pointer;border:0;height:36px;padding:0 28px 0 34px;border-radius:5px}
-.hazard-select option {background:white;color:var(--ink)}
 #top :is(.console-open,#teamLinks summary,.end>a,#region>summary,.workspaces button,.hazard-select):hover {background:#263f56;color:white}
 #top #teamLinks nav {width:219px;border-radius:6px;color:var(--ink)}
 #top #teamLinks a {font-size:14px;min-height:40px}
@@ -374,16 +370,11 @@ body[data-tab=monitoring][data-one=true].wide #stage #watch {display:none}
   #top #region>summary {font-size:0;gap:0}
   #top #region>summary svg:last-child {display:none}
   #top .hazard-select {margin-right:auto}
-  #top .hazard-select select {font-size:13px;padding:0 21px 0 26px}
-  #top .hazard-select>span {left:2px}
-  #top .hazard-select>svg {right:1px}
   body[data-view=desk] #top .end {gap:0}
   body #top .word {font-size:19px}
   .desk-status:has(#link:not([hidden])) time {display:none}
 }
 @media (max-width:370px) {
-  #top .hazard-select>span {display:none}
-  #top .hazard-select select {padding-left:0}
   #top .brand .word {font-size:17px}
   #top #teamLinks summary {padding:0 3px}
   .queue-options {gap:12px}
@@ -541,7 +532,6 @@ body #top :is(.console-open,#teamLinks summary,.end>a,#region>summary,.hazard-se
 body #top #region>summary {background:transparent;box-shadow:none}
 body #top :is(#teamLinks summary,#region>summary,.hazard-select,.arrival-bell,.end>a):hover {color:#005b5a;background:#fff;box-shadow:var(--raise)}
 body #top #region summary .i {color:#366373}
-body #top .hazard-select select {height:40px;padding-left:37px;border-radius:14px}
 body #top .end #consoleButton,#arrivals .arrival-actions button:first-child {
   color:white;background:linear-gradient(150deg,#184c66,#0b304c);box-shadow:inset 0 2px 2px #97bac35c,inset 0 -3px 4px #0b1f3d77,0 3px 6px #143c5540
 }
@@ -782,7 +772,6 @@ dialog.desk-console {width:min(660px,95vw);padding:16px 18px 12px;margin:8dvh au
   #top .brand img {width:95px}
   body #top :is(.console-open,.arrival-bell,#teamLinks summary,#region>summary,.hazard-select) {border-radius:13px;min-height:36px}
   #top .arrival-bell {width:35px}
-  body #top .hazard-select select {height:36px}
   body[data-view=desk] #stage #desk,body[data-view=desk] #stage #watch {inset:0 7px calc(var(--bar) + 4px);gap:7px}
   body[data-view=desk] #stage :is(#panel,#watch,#atlas) {border-radius:17px}
   body[data-tab=monitoring][data-one=true]:not(.wide) #stage {gap:6px 0;padding:0 7px}
@@ -820,9 +809,6 @@ dialog.desk-console {width:min(660px,95vw);padding:16px 18px 12px;margin:8dvh au
   #top #region>summary {font-size:0;gap:0;padding-inline:3px}
   #top #region>summary svg:last-child {display:none}
   #top .brand img {width:76px}
-  body #top .hazard-select select {padding:0 19px 0 6px;font-size:12px;width:97px}
-  body #top .hazard-select>span {display:none}
-  #top .hazard-select>svg {right:3px}
   #top #teamLinks summary {font-size:12px;padding:0 6px}
   body[data-view=desk] #top .end {gap:5px}
   #top .console-open {padding:6px}
@@ -833,7 +819,6 @@ dialog.desk-console {width:min(660px,95vw);padding:16px 18px 12px;margin:8dvh au
   body[data-role=admin] #top {gap:3px;padding-inline:5px}
   #top .brand img {width:62px}
   #top #region {margin:0}
-  body #top .hazard-select select {width:87px}
   body[data-view=desk] #top .end {gap:3px}
   body #top #region>summary {padding-inline:1px}
   .queue-stats p {width:100%}
@@ -846,3 +831,50 @@ dialog.desk-console {width:min(660px,95vw);padding:16px 18px 12px;margin:8dvh au
 }
 /* A new report shows below the map layers, so both stay in reach. */
 @media(min-width:521px) {body[data-view=desk] .report-alerts {top:142px;right:32px}}
+
+/* ---------- The choice of a hazard ---------- */
+body[data-view=desk] #top .hazard-select {display:block;flex:none}
+.hazard-select>summary {display:flex;align-items:center;gap:9px;min-height:40px;padding:0 12px 0 11px;border-radius:15px;cursor:pointer;list-style:none;white-space:nowrap}
+.hazard-select>summary::-webkit-details-marker {display:none}
+.hazard-select>summary[aria-disabled=true] {opacity:.6;cursor:default}
+.hazard-select>summary>span {display:flex;color:var(--action)}
+.hazard-select>summary>b {font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.hazard-select>summary>svg {flex:none;transition:transform .3s cubic-bezier(.22,1,.36,1)}
+.hazard-select[open]>summary>svg {transform:rotate(180deg)}
+body #top .hazard-select[open] {color:#00524f;background:#dcf2ec;box-shadow:var(--pressed)}
+.hazard-menu {
+  position:absolute;z-index:30;top:calc(100% + 10px);right:0;display:grid;gap:4px;width:276px;padding:9px;border-radius:25px;cursor:default;
+  max-height:calc(100dvh - 90px);overflow-y:auto;scrollbar-width:thin;
+  background:var(--paper);box-shadow:inset 2px 3px 4px #fff,inset -3px -5px 9px #7fb3a640,0 18px 42px #0d3b4738,0 3px 8px #0d3b4724;
+}
+#top .hazard-menu button {
+  display:grid;grid-template-columns:42px minmax(0,1fr) 24px;align-items:center;gap:12px;width:100%;min-height:58px;padding:7px 11px 7px 8px;
+  border-radius:18px;text-align:left;color:var(--navy);background:none;transition:background .18s,box-shadow .18s;
+}
+#top .hazard-menu button>i {
+  display:grid;place-items:center;width:42px;height:42px;border-radius:15px;color:var(--sign);background:color-mix(in srgb,var(--sign) 13%,#fff);
+  box-shadow:inset 1px 2px 3px #fff,inset -2px -3px 5px color-mix(in srgb,var(--sign) 24%,transparent),0 2px 5px color-mix(in srgb,var(--sign) 20%,transparent);
+  transition:transform .3s cubic-bezier(.22,1,.36,1);
+}
+#top .hazard-menu button>span {display:grid;gap:1px;font-size:15.5px;font-weight:660;line-height:1.25;letter-spacing:-.015em}
+#top .hazard-menu small {font-size:13px;font-weight:520;letter-spacing:0;color:#4a6675}
+#top .hazard-menu button:hover {background:#e5f3ef}
+#top .hazard-menu button:hover>i {transform:scale(1.07)}
+#top .hazard-menu button:active>i {transform:scale(.96)}
+#top .hazard-menu button[aria-checked=true] {background:#d5eee7;box-shadow:var(--pressed)}
+#top .hazard-menu .tick {box-sizing:border-box;width:24px;height:24px;padding:5px;border-radius:50%;color:#fff;background:var(--ocean);opacity:0;transform:scale(.6)}
+#top .hazard-menu button[aria-checked=true] .tick {opacity:1;transform:none}
+body[data-role=admin] #top .hazard-menu button:focus-visible {outline-offset:-2px}
+@media (prefers-reduced-motion:no-preference) {
+  .hazard-select[open]>.hazard-menu {transform-origin:calc(100% - 60px) 0;animation:hazard-open .26s cubic-bezier(.22,1,.36,1)}
+  @keyframes hazard-open {from {opacity:0;transform:translateY(-8px) scale(.96)}}
+}
+@media (max-width:760px) {
+  .hazard-select>summary {min-height:36px;gap:6px;padding:0 9px;border-radius:13px;font-size:13px}
+  .hazard-menu {position:fixed;top:66px;left:9px;right:9px;width:auto;max-width:340px;margin-left:auto}
+}
+@media (max-width:590px) {
+  .hazard-select>summary>span {display:none}
+  .hazard-select>summary {padding:0 6px;gap:3px;font-size:12px}
+  .hazard-select>summary>b {max-width:74px}
+}

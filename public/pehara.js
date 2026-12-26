@@ -164,6 +164,43 @@ function consoleDialog(context) {
     glyph("console"),h("span", {}, "Console"),h("kbd", {}, "Ctrl K"));
 }
 
+/** The choice of a hazard: a button that opens a list with sign, name and open reports. Arrow keys, Home, End and Escape work. */
+function hazardMenu(choose) {
+  const sign = h("span"), name = h("b"), list = h("div",{class:"hazard-menu",role:"menu","aria-label":"Disaster"});
+  const face = h("summary",{"aria-haspopup":"menu"},sign,name,glyph("down",15));
+  const node = h("details",{class:"hazard-select"},face,list), rows = () => [...list.children];
+  const close = back => { node.open = false; if (back) face.focus(); };
+  let free = true;
+  face.addEventListener("click",e=>{ if (!free) e.preventDefault(); });
+  node.addEventListener("toggle",()=>face.setAttribute("aria-expanded",String(node.open)));
+  node.addEventListener("focusout",e=>{ if (e.relatedTarget && !node.contains(e.relatedTarget)) close(); });
+  document.addEventListener("pointerdown",e=>{ if (!node.contains(e.target)) close(); });
+  node.addEventListener("keydown",e=>{
+    if (e.key === "Escape" && node.open) { e.preventDefault(); return close(true); }
+    if (!free || !["ArrowDown","ArrowUp","Home","End"].includes(e.key)) return;
+    e.preventDefault();
+    const all = rows(), at = all.indexOf(document.activeElement);
+    if (!node.open || at < 0) { node.open = true; return (all.find(b=>b.getAttribute("aria-checked") === "true") ?? all[0])?.focus(); }
+    all[e.key === "Home" ? 0 : e.key === "End" ? all.length-1 : (at + (e.key === "ArrowDown" ? 1 : -1) + all.length) % all.length].focus();
+  });
+  return {node, update(choices, chosen, count, available) {
+    free = available;
+    face.setAttribute("aria-disabled",String(!available));
+    if (!available) close();
+    const title = key => key === "all" ? "All hazards" : signs[key].name;
+    mount(list,choices.join(),()=>choices.map(key=>action({"data-choice":key,role:"menuitemradio",style:{"--sign":signs[key].hue},onclick:()=>{ close(true); choose(key); }},
+      h("i",{},glyph(key,21)),h("span",{},title(key),h("small")),s("svg",{class:"tick",width:15,height:15,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor","stroke-width":3.2,"stroke-linecap":"round","stroke-linejoin":"round","aria-hidden":"true"},s("path",{d:"m5 12.500 4.500 4.500L19 7.500"})))));
+    for (const b of rows()) {
+      const n = count(b.dataset.choice), text = n ? n.toLocaleString("en-IN") + (n === 1 ? " open report" : " open reports") : "No open reports", small = b.querySelector("small");
+      if (small.textContent !== text) small.textContent = text;
+      b.setAttribute("aria-checked",String(b.dataset.choice === chosen));
+    }
+    mount(sign,chosen,()=>glyph(chosen,20));
+    name.textContent = title(chosen);
+    face.setAttribute("aria-label","Disaster: " + title(chosen));
+  }};
+}
+
 export function operatorShell(context) {
   const { navigate, execute, map } = context;
   const nav = h("nav",{class:"workspaces","aria-label":"Workspace"},
@@ -172,9 +209,7 @@ export function operatorShell(context) {
   const toolbar = h("div", { class:"map-switch", role:"group", "aria-label":"Map view", hidden:true },
     Object.entries(modes).map(([mode,name]) => action({ "data-view-mode":mode, "aria-label":name,
       onclick:()=>execute({type:"map", value:mode}) }, clay("map-"+mode,19),h("span",{},name))));
-  const hazard = h("select", {"aria-label":"Disaster", onchange:e=>execute({type:"hazard",value:e.target.value})});
-  const sign = h("span");
-  const scope = h("label",{class:"hazard-select"},sign,hazard,glyph("down",15));
+  const hazard = hazardMenu(value=>execute({type:"hazard",value}));
   const consoleButton = consoleDialog(context);
   get("top").querySelector(".brand").after(nav);
   get("top").querySelector(".end").prepend(consoleButton);
@@ -212,7 +247,7 @@ export function operatorShell(context) {
       (delta.bearing === null ? "" : " · " + String(delta.bearing).padStart(3,"0") + "° true");
     bearing.textContent = "Centre to pin · Straight line only";
   }
-  get("top").querySelector(".end").before(get("region"),scope);
+  get("top").querySelector(".end").before(get("region"),hazard.node);
   function mapChanged() {
     const current = map();
     toolbar.hidden = !current;
@@ -247,22 +282,20 @@ export function operatorShell(context) {
         } }, glyph("target",16), label),
         h("small", {}, "Pan to measure from the map centre. Road access is unverified."));
     },
-    update(tab, shield, choices, practice, drill, pending) {
+    update(tab, shield, choices, practice, drill, pending, count) {
     if (measuring && !context.goal()) measure(false);
     for (const b of nav.children) {
       if (b.dataset.page === (["monitoring","analysis"].includes(tab) ? tab : "dashboard")) b.setAttribute("aria-current","page");
       else b.removeAttribute("aria-current");
     }
-    mount(hazard,choices.join(),()=>choices.map(key=>h("option",{value:key},key === "all" ? "All hazards" : signs[key].name)));
-    hazard.value = shield;
-    mount(sign,shield,()=>glyph(shield,20));
+    hazard.update(choices,shield,count,context.available());
     mode.textContent = pending.length ? "Test alert" : drill ? "Test running" : "Desk open";
     alerts.hidden = !pending.length;
     if (pending.length) {
       alerts.textContent = pending.length === 1 ? pending[0].name + " test alert" : pending.length + " test alerts";
       alerts.onclick = () => execute({type:"alert",value:pending.length === 1 ? pending[0].key : "all"});
     }
-    consoleButton.disabled = hazard.disabled = !context.available();
+    consoleButton.disabled = !context.available();
     mapChanged();
   }};
 }
