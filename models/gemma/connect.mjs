@@ -1,6 +1,7 @@
 // Connects Pehara to Gemma on Kaggle. See docs/gemma.md.
-//   node models/gemma/connect.mjs cell             writes var/gemma-cell.txt, the cell to paste into the notebook
-//   node models/gemma/connect.mjs https://…  [yes] saves the address the cell printed. "yes" allows sending practice text there
+//   npm run gemma                    says what is missing and whether Gemma answers
+//   npm run gemma https://…  [yes]   saves the address the notebook printed. "yes" allows sending the text of reports there
+//   npm run gemma cell               only for whoever runs the notebook: writes var/gemma-cell.txt, the cell to paste into it
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -22,13 +23,21 @@ if (what === "cell") {
   mkdirSync(at("var"), { recursive: true });
   writeFileSync(at("var/gemma-cell.txt"), readFileSync(at("models/gemma/serve.py"), "utf8").replace("@HASH@", hash));
   console.log("Paste var/gemma-cell.txt into a cell of the notebook and run it. It holds a fingerprint, not the key.");
-} else if (/^https:\/\/[a-z0-9.-]+\/?$/.test(what ?? "")) {
-  set("PEHARA_MODEL_URL", what.replace(/\/$/, ""));
-  if (share === "yes") set("PEHARA_MODEL_SHARE", "yes");
-  const ok = await fetch(value("PEHARA_MODEL_URL") + "/v1/models", { headers: { authorization: "Bearer " + value("PEHARA_MODEL_KEY") }, signal: AbortSignal.timeout(10000) }).then((r) => r.ok, () => false);
-  console.log(ok ? "Gemma answers." : "Saved, but Gemma does not answer there yet.");
-  console.log(value("PEHARA_MODEL_SHARE") === "yes" ? "Restart Pehara with npm run pehara." : 'Practice text is not sent yet. Run this again with "yes" at the end to allow it.');
+} else if (!what || /^https:\/\/[a-z0-9.-]+\/?$/.test(what)) {
+  if (what) set("PEHARA_MODEL_URL", what.replace(/\/$/, ""));
+  if (what && share === "yes") set("PEHARA_MODEL_SHARE", "yes");
+  const url = value("PEHARA_MODEL_URL"), key = value("PEHARA_MODEL_KEY"), open = value("PEHARA_MODEL_SHARE").toLowerCase() === "yes";
+  const status = url && key ? await fetch(url + "/v1/models", { headers: { authorization: "Bearer " + key }, signal: AbortSignal.timeout(10000) }).then((r) => r.status, () => 0) : 0;
+  const missing = [
+    !key && "The key is missing. Ask whoever runs the notebook for it in a private chat and put PEHARA_MODEL_KEY=... into .env.",
+    !url && "The address is missing. Run: npm run gemma <address> yes",
+    url && key && status === 404 && "Something answers there, but not with this key. Compare PEHARA_MODEL_KEY in .env with whoever runs the notebook.",
+    url && key && status !== 200 && status !== 404 && "Gemma does not answer. The notebook is off, still starting, or has a newer address.",
+    !open && 'Nothing is sent yet. Run: npm run gemma <address> yes   ("yes" allows sending the text of reports there)',
+  ].filter(Boolean);
+  console.log(missing.length ? missing.join("\n") : "Gemma answers. A running desk uses it within a few seconds, no restart needed.");
+  if (missing.length) process.exitCode = 1;
 } else {
-  console.log("Use: node models/gemma/connect.mjs cell | <address> [yes]");
+  console.log("Use: npm run gemma | npm run gemma <address> [yes] | npm run gemma cell");
   process.exitCode = 1;
 }

@@ -18,6 +18,7 @@ import { seismograph } from "./seismograph.ts";
 import { haversineKm } from "./geo.ts";
 import { startMobile } from "./mobile-access.ts";
 import { practiceReaders } from "./ai/practice-readers.ts";
+import { followModel } from "./ai/text-model.ts";
 import { familiesDesk } from "./families-desk.ts";
 import { messages, type Place } from "./messages.ts";
 import { openLines } from "./message-lines.ts";
@@ -280,7 +281,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const storms = cycloneMonitor();
   const ground = seismograph();
   let readers: PracticeReaders | undefined;
-  try { readers = practiceReaders(process.env); } catch (error) { console.warn("Reports wait for an officer, no model reads them. " + (error as Error).message); }
+  try { readers = practiceReaders(process.env, followModel(process.env)); } catch (error) { console.warn("Reports wait for an officer, no model reads them. " + (error as Error).message); }
   const app = pehara({ environment, storms, ground, practiceReaders: readers, hear: listener(process.env), backup: backupReader(process.env), everywhere: process.env.PEHARA_CITIES?.trim() === "all", file: "var/pehara-exercise.sqlite", key });
   app.listen(port, "127.0.0.1", (error?: Error) => { // Express also calls this when the port cannot be opened
       if (error) {

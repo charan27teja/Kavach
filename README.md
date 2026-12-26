@@ -36,6 +36,19 @@ Read the [API guide](docs/shared-api.md), [shared types](src/shared/contracts.ts
 
 Run `npm run pehara` and open [the control room](http://127.0.0.1:3215/admin). One server runs everything: the control room, the [city, state and national support desks](docs/support-desk.md), the [duty desk](docs/sriram-practice.md) and a separate port for residents. Text reports are read by [Gemma 4 26B](docs/gemma.md) once it is connected, and `npm run phone` adds the [phone line](docs/phone-line.md). Telegram, SMS and calls that ring back are connected with `npm run connect` ([guide](docs/messages.md)). Select a city and open Floods, Earthquakes, Cyclones or Landslides for a full map and time series. The [monitoring guide](docs/monitoring.md) explains data coverage and gaps. Use each hazard’s Test meter for a fictional exercise. The combined practice server runs with local data and external feeds disabled by default.
 
+## Pehara as a desktop program
+
+On Windows 11, `npm run desktop` builds `Pehara.exe` and puts it on the desktop. It opens the control room in full screen, without a browser, and starts the desk when none is running on port 3215. Nothing else has to be installed.
+
+- **F11** switches between full screen and a window. In full screen, move the mouse to the upper edge for minimise, window and close.
+- A desk that the program started stops when you close it, and it asks first. A desk that was already running goes on, and the program never replaces it by itself.
+- It follows the branch of the project folder. When it opens, it takes the newest version from GitHub first. While it is open it looks once a minute and shows **New version** with an **Update** button. Nothing changes until somebody presses it. The desk restarts only when its own code changed, and only then do messages and calls wait a few seconds.
+- If a new version does not start, **Version before** goes back to the last one that did. Changes that somebody has not committed in the folder are never overwritten.
+- When a running desk needs a restart, **Update** ends it, also one that was started in a terminal, and the program runs the desk from then on. Its output is in `desk.log`.
+- Changes in `desktop` build the program again by themselves. They are used from the next start on.
+- `npm run desktop -- --folder <path>` runs the desk of another copy of the project.
+- It lives in `%LOCALAPPDATA%\Pehara`, together with `desk.log`. To remove it, delete that folder and the icon.
+
 ## Call for help without a network
 
 The Android app in `android` sends an SOS through the internet, by SMS or from phone to phone by Bluetooth, and the control room counts it once. See the [offline SOS guide](docs/offline-sos.md).

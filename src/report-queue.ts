@@ -104,23 +104,24 @@ export function reportQueue(store: SqliteIncidents, readers: PracticeReaders = {
     const saved: Saved = { id: item.id, revision: item.revision, report: structuredClone(item.report) };
     const controller = active = new AbortController();
     let timer: NodeJS.Timeout | undefined;
+    const own = readers.local; // the settings may change while it reads
     try {
       let work: Promise<Result | "complex">;
       if (job.model === "local") {
-        if (readers.local) {
-          if (readers.local.location !== "device" && readers.canShare?.(item.id, item.revision, false, "local") !== true)
+        if (own) {
+          if (own.location !== "device" && readers.canShare?.(item.id, item.revision, false, "local") !== true)
             return finish(job, "manual", "permission-required");
-          if (readers.local.location !== "device") {
+          if (own.location !== "device") {
             delete saved.report.point;
             delete saved.report.landmark;
           }
-          work = readers.local.read(saved, controller.signal);
+          work = own.read(saved, controller.signal);
         } else if (readers.qwen) work = readers.qwen(saved, controller.signal);
         else if (readers.gemini) return finish(job, "pending", null, undefined, "gemini");
         else return finish(job, "manual", "reader-disabled", await readForReview(saved, null));
       } else {
         // A transcript is text. Without Gemini our own model reads it, but nobody guesses at a recording.
-        if (!readers.gemini && readers.local && item.report.channel === "voice" && !item.resident?.recording) return finish(job, "pending", null, undefined, "local");
+        if (!readers.gemini && own && item.report.channel === "voice" && !item.resident?.recording) return finish(job, "pending", null, undefined, "local");
         if (!readers.gemini) return finish(job, "manual", "reader-disabled", await readForReview(saved, null));
         const audio = !!item.resident?.recording;
         if (readers.canShare?.(item.id, item.revision, audio, "gemini") !== true)
@@ -142,13 +143,13 @@ export function reportQueue(store: SqliteIncidents, readers: PracticeReaders = {
           : finish(job, "pending", null, undefined, "gemini");
       const result = validate(output);
       // The place never left this computer, so it is put back here and not asked for again.
-      if (job.model === "local" && readers.local?.location === "hosted") {
+      if (job.model === "local" && own?.location === "hosted") {
         result.place = item.report.landmark ?? result.place ?? (item.report.point ? "Pinned on the map" : null);
         if (result.place) result.doubts = result.doubts.filter(d => d !== askPlace);
       }
       // Teja's reader returns a rules fallback on provider failure. Never treat it as a successful model call.
       if (result.by === "rules") throw Error("Reader unavailable");
-      const provider = job.model === "local" && !readers.local ? "qwen" : job.model;
+      const provider = job.model === "local" && !own ? "qwen" : job.model;
       if (result.by !== provider || result.incident !== item.id || result.revision !== item.revision ||
           result.original !== item.report.details || result.channel !== item.report.channel || result.hazard !== item.report.hazard)
         return finish(job, "manual", "mismatched-reading");
