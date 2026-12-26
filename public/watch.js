@@ -18,7 +18,7 @@ function title(t) {
     "stroke-width":2, "stroke-linecap":"round", "stroke-linejoin":"round", "aria-hidden":"true"}, s("path",{d:paths[t.key]})),
     h("strong",{}, t.name), h("span",{class:"level " + t.level}, t.level));
 }
-export function watchPanel({ request, say, switchTo, locate, reports, meters, setMeter }) {
+export function watchPanel({ request, say, switchTo, locate, reports, meters, setMeter, moving = () => {} }) {
   const root = document.getElementById("watch");
   const toggle = action("", () => {
     const open = root.classList.toggle("unfold");
@@ -94,7 +94,7 @@ export function watchPanel({ request, say, switchTo, locate, reports, meters, se
       if (!await setMeter(key,next)) preview(state.value);
       else if (next >= threshold && !state.active) collapse();
     }
-    slider.oninput = () => preview(Number(slider.value));
+    slider.oninput = () => { preview(Number(slider.value)); moving(Number(slider.value), key); };
     slider.onchange = () => commit(Number(slider.value));
     input.onchange = () => commit(input.value.trim() === "" ? NaN : Number(input.value));
     input.onkeydown = e => { if (e.key === "Enter") input.blur(); };

@@ -111,6 +111,7 @@ export function buildings(map, GL, box, heat, reduced, target) {
   sync();
   return {
     pitch, online,
+    enable3D() { flat = false; },
     select(value) {
       if (picking === value) return;
       picking = value;

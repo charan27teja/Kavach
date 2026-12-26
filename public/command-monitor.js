@@ -75,7 +75,7 @@ export function commandMonitor({ read, render, getMap }) {
     mount($("brief"), "live:" + key + active.value, () => h("span",{},active.label,h("strong",{},active.value)));
     if (map) {
       map.pins(visible ? pins() : []);
-      if (!framed) frame();
+      if (!framed && !(key === "jal" && city.id === "hyderabad" && map.musi)) frame();
     }
   }
   function graph(row) {

@@ -3,6 +3,7 @@ import { exerciseClient } from "./exercise-client.js";
 import { brand, calm, ease, face, gauge, icon, picture, ping, relist, wear } from "./command-art.js";
 import { commandMonitor } from "./command-monitor.js";
 import { testMeters, exerciseDesk } from "./test-meters.js";
+import { riverView } from "./musi-water.js";
 import { watchPanel } from "./watch.js";
 import { kavachs as original, kit, layers, placeModel, priorities, sources, unfit } from "./hazards.js";
 import { cityOf } from "./command-cities.js";
@@ -442,6 +443,7 @@ function render() {
   $("handle").classList.toggle("hot", list.some(scopes.alone[1]));
   $("link").hidden = !offline;
   watches.update(city, shield, rows.map(i => ({name:place(i),point:point(i),priority:i.report.priority,rank:rank(i)})), monitor.feeds);
+  updateRiver();
   if (!inExercise) {
     monitor.draw();
     return;
@@ -465,6 +467,14 @@ function news() {
 const another = () => act(() => request("practice/fill", {city:city.id, kavach:shield, next:true}));
 
 // ---------- Map ----------
+let previewRise = null;
+function updateRiver(focus = false) {
+  if (!map?.musi || !city) return;
+  const visible = city.id === "hyderabad" && shield === "jal";
+  const rise = previewRise ?? meters.get(city.id, "jal").value;
+  map.musi.update(visible, rise, monitor.feeds.jal.feed);
+  if (visible && focus && !sending?.picking) map.musi.focus();
+}
 function draw() {
   if (!data || !city || !inExercise) return;
   if (tab === "dashboard") page?.live?.({ shield, kavach, crews: crews().map((u) => ({ u, name: short(u), job: task(u) })), cases: cases().filter(open), grade: (i) => known4(i).grade, places: scenes().places, trip: trip.get, there, lost: isLost, place, inspect, visit });
@@ -506,6 +516,14 @@ function tidy() {
 }
 function frame() {
   if (!map || !data) return;
+  if (map.musi && city?.id === "hyderabad" && shield === "jal" && tab === "dashboard" && !selected) {
+    map.pad({top:0,bottom:0});
+    return map.musi.focus();
+  }
+  fitReports();
+}
+function fitReports() {
+  if (!map || !data) return;
   if (!inExercise) return monitor.frame();
   map.pad({ top: 62, bottom: 66 }); // markers stand up from their point, names hang below it
   const spots = [...cases().filter(open).map(point), ...crews().map((u) => task(u)?.lastPosition?.point ?? u.point)].filter(Boolean);
@@ -536,7 +554,7 @@ let starting;
 const openMap = () => starting ??= makeMap().catch((error) => { console.error(error); $("map").append(h("p", { class: "nomap" }, "The map did not load. Everything else still works.")); });
 async function makeMap() {
   const { createMap } = await import("./map.js");
-  map = await createMap($("map"), { mode() {}, select() {}, pick(p) { if (sending?.picking) { Object.assign(sending, { point: p, sure: true }); aim(false); render(); } } });
+  map = await createMap($("map"), { riverView, mode() {}, select() {}, pick(p) { if (sending?.picking) { Object.assign(sending, { point: p, sure: true }); aim(false); render(); } } });
   map.settled(tidy);
 }
 
@@ -607,9 +625,15 @@ async function selectDesk(id, key, reading = meters.get(id,key)) {
 }
 
 async function setMeter(key, value) {
-  if (!city || switching || busy) return false;
+  const dragged = previewRise !== null;
+  if (key === "jal") previewRise = null;
+  if (!city || switching || busy) {
+    if (key === "jal") updateRiver();
+    return false;
+  }
   const before = meters.get(city.id,key);
   const reading = meters.set(city.id,key,value);
+  if (key === "jal") updateRiver(!dragged && !before.value && value > 0);
   if (reading.active && !before.active) {
     const opened = await selectDesk(city.id,key,reading);
     if (opened) say("Test threshold reached · " + city.name + " · " + kavach.danger);
@@ -621,6 +645,7 @@ async function setMeter(key, value) {
 }
 /** Puts a city on the desk, wearing one of the Kavachs. */
 function enter(id, key) {
+  previewRise = null;
   const moved = city?.id !== id;
   city = cityOf(id);
   shield = key;
@@ -648,7 +673,8 @@ function enter(id, key) {
   overlays();
   if (moved) { map?.setCity({ center: city.center, radiusKm: 45, name: city.name }); map?.home(true); }
   render();
-  if (inExercise) { frame(); rehearse(); }
+  if (inExercise || (city.id === "hyderabad" && key === "jal")) frame();
+  if (inExercise) rehearse();
   if (moved && !sessionStorage.kavachMenu) { sessionStorage.kavachMenu = "seen"; menu(true); closing = setTimeout(() => menu(false), 1900); } // once, so everybody sees where the menu lives
 }
 async function travel(id, key = shield) {
@@ -674,7 +700,12 @@ function choose() {
 // ---------- Start ----------
 $("top").prepend(brand());
 const watches = watchPanel({
-  request, say, meters, setMeter,
+  request, say, meters, setMeter, moving(value, key) {
+    if (key !== "jal" || !city) return;
+    const focus = !(previewRise ?? meters.get(city.id,key).value) && value > 0;
+    previewRise = value;
+    updateRiver(focus);
+  },
   switchTo: async key => {
     if (switching || busy || !city) return false;
     if (key !== shield) return selectDesk(city.id,key);
@@ -734,7 +765,7 @@ function setWide(wide) {
   fullMap.setAttribute("aria-label", wide ? "Exit full map" : "Full map");
   fullMap.replaceChildren(icon(wide ? "map-collapse" : "map-expand", 22));
 }
-const fitMap = mapTool("map-fit", "Fit monitoring area", frame);
+const fitMap = mapTool("map-fit", "Fit monitoring area", fitReports);
 $("mapTools").append(
   fullMap,
   mapTool("map-plus", "Zoom in", () => map?.zoom(1)),

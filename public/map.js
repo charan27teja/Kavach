@@ -164,7 +164,9 @@ export async function createMap(box, on) {
     return points.slice(best);
   }
   let living;
+  let musi;
   function redraw() {
+    musi?.redraw();
     if (arcs.length) trace();
     const w = box.clientWidth,
       hgt = box.clientHeight;
@@ -254,6 +256,7 @@ export async function createMap(box, on) {
     GL = null;
   }
   box.append(heat);
+  if (on.riverView) musi = on.riverView(map, GL, box, depth, reduced);
   moved();
   sizes();
   new ResizeObserver(() => {
@@ -513,6 +516,7 @@ export async function createMap(box, on) {
     } else map.routes(legs.map((l) => ({ ...l, track: l.kind === "track" })));
   }
   return {
+    musi,
     update,
     pins,
     streets,
