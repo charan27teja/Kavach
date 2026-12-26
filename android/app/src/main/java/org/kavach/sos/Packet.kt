@@ -32,7 +32,7 @@ object Packet {
     private const val FULL = 0xFFFFFF
     private const val MINUTE = 60_000L
 
-    private fun crc(b: ByteArray, end: Int, skipHops: Boolean): Int {
+    internal fun crc(b: ByteArray, end: Int, skipHops: Boolean): Int {
         var crc = 0xFFFF
         for (i in 0 until end) {
             crc = crc xor ((if (skipHops && i == 17) b[i].toInt() and 0x0F else b[i].toInt() and 0xFF) shl 8)
@@ -40,8 +40,8 @@ object Packet {
         }
         return crc
     }
-    private fun ByteArray.put(at: Int, value: Int, bytes: Int) { for (i in 0 until bytes) this[at + i] = (value ushr (8 * (bytes - 1 - i))).toByte() }
-    private fun ByteArray.take(at: Int, bytes: Int): Int { var v = 0; for (i in 0 until bytes) v = (v shl 8) or (this[at + i].toInt() and 0xFF); return v }
+    internal fun ByteArray.put(at: Int, value: Int, bytes: Int) { for (i in 0 until bytes) this[at + i] = (value ushr (8 * (bytes - 1 - i))).toByte() }
+    internal fun ByteArray.take(at: Int, bytes: Int): Int { var v = 0; for (i in 0 until bytes) v = (v shl 8) or (this[at + i].toInt() and 0xFF); return v }
     private fun part(value: Double, low: Double, span: Double) = minOf(FULL - 1, Math.round((value - low) / span * FULL).toInt())
     private fun power(metres: Int?): Int { if (metres == null) return 0; var n = 1; while (n < 15 && (1 shl n) < metres) n++; return n }
 

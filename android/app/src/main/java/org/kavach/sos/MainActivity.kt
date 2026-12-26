@@ -32,8 +32,8 @@ import java.util.Locale
 import kotlin.math.hypot
 
 class MainActivity : Activity() {
-    /** DESK and REPORTS are two parts of the residents' page, all others are drawn by the app. */
-    enum class Page { READY, DESK, REPORTS, SOS, CALL, NEAR, SETTINGS }
+    /** DESK, MAP and REPORTS are parts of the residents' page, all others are drawn by the app. */
+    enum class Page { READY, DESK, MAP, REPORTS, SOS, CALL, NEAR, ALERTS, SETTINGS }
     private lateinit var hub: Hub
     private lateinit var look: Look
     /** The residents' page is always light. The bars around it are too, and have its colour. */
@@ -60,37 +60,39 @@ class MainActivity : Activity() {
         super.onCreate(saved)
         hub = Hub.of(this); look = Look(this)
         day = Look(ContextThemeWrapper(this, R.style.Pehara).apply { applyOverrideConfiguration(android.content.res.Configuration().apply { uiMode = android.content.res.Configuration.UI_MODE_NIGHT_NO }) })
-        stage = FrameLayout(this); dock = Dock(this) { t -> go(when (t) { Dock.Tab.HOME -> Page.DESK; Dock.Tab.REPORTS -> Page.REPORTS; else -> Page.SOS }, if (t.ordinal < (tab()?.ordinal ?: 1)) -1 else 1) }
+        stage = FrameLayout(this); dock = Dock(this) { t -> go(when (t) { Dock.Tab.HOME -> Page.DESK; Dock.Tab.MAP -> Page.MAP; Dock.Tab.ALERTS -> Page.ALERTS; Dock.Tab.REPORTS -> Page.REPORTS; else -> Page.SOS }, if (t.ordinal < (tab()?.ordinal ?: 2)) -1 else 1) }
         root = FrameLayout(this).apply { fitsSystemWindows = true; addView(look.column { addView(stage, LinearLayout.LayoutParams(MATCH, 0, 1f)); addView(dock, look.fill()) }, FrameLayout.LayoutParams(MATCH, MATCH)) }
         setContentView(root); root.viewTreeObserver.addOnGlobalLayoutListener { keyboard() }
-        page = when { hub.relay.mine != null -> Page.CALL; !hub.prefs.getBoolean("welcomed", false) -> Page.READY; else -> first() }
+        page = when { hub.relay.mine != null -> Page.CALL; !hub.prefs.getBoolean("welcomed", false) -> Page.READY; intent.getBooleanExtra("warning", false) -> Page.ALERTS; else -> first() }
         // Not in the way when somebody calls for help or follows a message.
         if (saved == null && hub.relay.mine == null && !still() && !intent.getBooleanExtra("news", false)) opening = Opening(this, day, { if (page.web) day else look }, { stage.findViewWithTag("logo") }, { !page.web || site?.state.let { it == Site.State.SHOWN || it == Site.State.FAILED } }, ::uncover) { opening?.let(root::removeView); opening = null; bars() }.also { root.addView(it, FrameLayout.LayoutParams(MATCH, MATCH)) }
         draw()
     }
+    /** A touch on the message about a warning leads to it, unless an own call for help runs. */
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); if (i.getBooleanExtra("warning", false) && hub.relay.mine == null && page != Page.READY) go(Page.ALERTS) }
     private var opening: Opening? = null
     /** The phone's own bars go along with the wave. */
     private fun uncover(k: Float) { if (k > 0.43f) @Suppress("DEPRECATION") { window.navigationBarColor = ground(); if (k > 0.75f) bars() } }
-    override fun onStart() { super.onStart(); SosService.open = true; hub.listeners += listen; SosService.start(this); compass(true); site?.awake(true); clock.run() }
-    override fun onStop() { super.onStop(); hub.voice.stop(); SosService.open = false; hub.listeners -= listen; main.removeCallbacks(clock); compass(false); site?.awake(false); hub.changed() }
+    override fun onStart() { super.onStart(); SosService.open = true; hub.listeners += listen; SosService.start(this); compass(true); finding(page == Page.ALERTS); site?.awake(true); clock.run() }
+    override fun onStop() { super.onStop(); hub.voice.stop(); SosService.open = false; hub.listeners -= listen; main.removeCallbacks(clock); compass(false); finding(false); site?.awake(false); hub.changed() }
     override fun onDestroy() { beacon.stop(); site?.close(); super.onDestroy() }
-    @Deprecated("One window with a few pages") override fun onBackPressed() { if (page == Page.NEAR || page == Page.SETTINGS) go(before, -1) else if (page.web && site?.back() == true) return else if (page == Page.REPORTS) go(Page.DESK, -1) else moveTaskToBack(true) }
+    @Deprecated("One window with a few pages") override fun onBackPressed() { if (page == Page.NEAR || page == Page.SETTINGS) go(before, -1) else if (page.web && site?.back() == true) return else if (page == Page.REPORTS || page == Page.MAP) go(Page.DESK, -1) else moveTaskToBack(true) }
 
     // ---- Pages ----
-    private val Page.web get() = this == Page.DESK || this == Page.REPORTS
+    private val Page.web get() = this == Page.DESK || this == Page.MAP || this == Page.REPORTS
     /** Where the settings and the list of calls lead back to. */
     private var before = Page.SOS
     private fun first() = if (hub.reach.reachable()) Page.DESK.also { chosen = true } else Page.SOS
-    private fun tab() = when (page) { Page.DESK -> Dock.Tab.HOME; Page.REPORTS -> Dock.Tab.REPORTS; Page.SOS, Page.CALL -> Dock.Tab.SOS; else -> null }
-    private fun go(p: Page, way: Int = 1) { if ((p == Page.NEAR || p == Page.SETTINGS) && page != Page.NEAR && page != Page.SETTINGS) before = page; page = p; chosen = false; shown = null; draw(way) }
+    private fun tab() = when (page) { Page.DESK -> Dock.Tab.HOME; Page.MAP -> Dock.Tab.MAP; Page.ALERTS -> Dock.Tab.ALERTS; Page.REPORTS -> Dock.Tab.REPORTS; Page.SOS, Page.CALL -> Dock.Tab.SOS; else -> null }
+    private fun go(p: Page, way: Int = 1) { if ((p == Page.NEAR || p == Page.SETTINGS) && page != Page.NEAR && page != Page.SETTINGS) before = page; page = p; chosen = false; shown = null; finding(p == Page.ALERTS); draw(way) }
     private fun site() = site ?: Site(this, day, { hub.reach.address }, { part ->
-        val p = if (part == "reports") Page.REPORTS else Page.DESK
+        val p = when (part) { "reports" -> Page.REPORTS; "map" -> Page.MAP; else -> Page.DESK }
         if (page.web && p != page) { page = p; shown = p.name; dock() }
     }, { if (chosen) go(Page.SOS) }, { go(Page.SOS) }).also { site = it }
     /** While somebody types, the keyboard needs the room. */
     private var typing = false
     private fun keyboard() { val now = Build.VERSION.SDK_INT >= 30 && root.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true; if (now != typing) { typing = now; root.post { dock() } } }
-    private fun dock() { dock.visibility = if (page == Page.CALL || page == Page.READY || typing) View.GONE else View.VISIBLE; val h = hub.relay.mine; dock.show(if (page.web) day else look, ground(), page.web, tab(), h?.answer, h?.sos?.safe == true) }
+    private fun dock() { dock.visibility = if (page == Page.CALL || page == Page.READY || typing) View.GONE else View.VISIBLE; val h = hub.relay.mine; dock.show(if (page.web) day else look, ground(), page.web, tab(), h?.answer, h?.sos?.safe == true, hub.relay.warnings.running().firstOrNull()?.it?.level ?: Level.OVER) }
     /** A page is built again only when it would say something else. The call page lives on and changes in place. */
     private fun draw(way: Int = 0) {
         if (bursting) return
@@ -101,6 +103,7 @@ class MainActivity : Activity() {
         val key = when (page) {
             Page.CALL -> "call"
             Page.SOS -> listOf(page, ways(), hub.reach.signal(), hub.air.isOn(), ready(), near().size, talk() != null, hub.wished()).toString()
+            Page.ALERTS -> listOf(page, hub.relay.warnings.running().map { it.it.copy(hops = minOf(1, it.it.hops)) }, spot()?.let { "%.3f %.3f".format(Locale.ROOT, it.first, it.second) }, web()).toString()
             Page.NEAR -> listOf(page, near().map { listOf(it.sos.copy(hops = 0), it.answer) }, System.currentTimeMillis() / 30_000).toString()
             else -> page.name
         }
@@ -109,7 +112,7 @@ class MainActivity : Activity() {
         shown = key; calling = null
         if (page != Page.CALL) beacon.stop()
         val at = (view as? ScrollView)?.scrollY ?: 0
-        val next = when (page) { Page.READY -> welcome(); Page.SOS -> home(); Page.CALL -> CallPage().also { calling = it }.view; Page.NEAR -> nearby(); Page.SETTINGS -> settings(); else -> desk() }
+        val next = when (page) { Page.READY -> welcome(); Page.SOS -> home(); Page.CALL -> CallPage().also { calling = it }.view; Page.NEAR -> nearby(); Page.ALERTS -> alerts(); Page.SETTINGS -> settings(); else -> desk() }
         place(next, if (again) 0 else way)
         bars()
         if (again) (next as? ScrollView)?.let { it.post { it.scrollTo(0, at) } }
@@ -169,7 +172,7 @@ class MainActivity : Activity() {
         val s = site()
         // From one of its two parts to the other it stays where it is.
         val v = (s.parent as? View) ?: day.column { setBackgroundColor(getColor(R.color.sea)); addView(head(null, gear = true).apply { setPadding(dp(20), dp(12), dp(20), dp(6)) }); addView(FrameLayout(context).apply { tag = "callme"; setPadding(dp(20), dp(4), dp(20), dp(8)) }, day.fill()); addView(s, LinearLayout.LayoutParams(MATCH, 0, 1f)) }
-        s.open(if (page == Page.REPORTS) "reports" else "home"); callButton(v.findViewWithTag("callme")); return v
+        s.open(when (page) { Page.REPORTS -> "reports"; Page.MAP -> "map"; else -> "home" }); callButton(v.findViewWithTag("callme")); return v
     }
     /** One touch, and Pehara rings this phone. Nobody dials or types a number. */
     private fun callMe(l: Look, height: Int = 54): View { val on = hub.wished()
@@ -461,6 +464,57 @@ class MainActivity : Activity() {
                 addView(column(6) { gravity = Gravity.END; addView(words(s.code, 15, 700)); addView(words(android.text.format.DateUtils.getRelativeTimeSpanString(s.writtenAt, System.currentTimeMillis(), 60_000, android.text.format.DateUtils.FORMAT_ABBREV_RELATIVE), 14, 500, R.color.grey)) })
             }) }
         push(); addView(note())
+    } }
+
+    // ---- Warnings for everybody ----
+    /** Where this phone is, from the last fix. It is only used here, to say whether the reader stands in the area. */
+    private fun spot(): Pair<Double, Double>? { here()?.takeIf { System.currentTimeMillis() - it.time < 3600_000 }?.let { hub.stood(it.latitude, it.longitude) }; return hub.place() }
+    private val fix = object : android.location.LocationListener {
+        override fun onLocationChanged(l: Location) { hub.stood(l.latitude, l.longitude); if (page == Page.ALERTS) draw() }
+        @Deprecated("Old phones call it") override fun onStatusChanged(p: String?, s: Int, b: Bundle?) {}
+        override fun onProviderEnabled(p: String) {}
+        override fun onProviderDisabled(p: String) {}
+    }
+    /** The place is looked for only while the warnings are on the screen. */
+    @SuppressLint("MissingPermission")
+    private fun finding(on: Boolean) { val m = getSystemService(LocationManager::class.java); m.removeUpdates(fix)
+        if (on && checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PERMISSION_GRANTED) for (w in m.allProviders) if (w != LocationManager.PASSIVE_PROVIDER) runCatching { m.requestLocationUpdates(w, 5000L, 20f, fix, Looper.getMainLooper()) } }
+    private fun sign(z: Hazard) = when (z) { Hazard.EARTHQUAKE -> R.drawable.i_crack; Hazard.CYCLONE -> R.drawable.i_wind; Hazard.LANDSLIDE -> R.drawable.i_slope; else -> R.drawable.i_flood }
+    private fun steps(w: Warning) = if (w.level == Level.READY) listOf(R.string.r1, R.string.r2, R.string.r3) else when (w.hazard) {
+        Hazard.EARTHQUAKE -> listOf(R.string.e1, R.string.e2, R.string.e3); Hazard.CYCLONE -> listOf(R.string.c1, R.string.c2, R.string.c3); Hazard.LANDSLIDE -> listOf(R.string.l1, R.string.l2, R.string.l3); else -> listOf(R.string.f1, R.string.f2, R.string.f3) }
+    private fun strong(w: Warning) = w.value?.let { v -> val n = if (v % 1.0 == 0.0) v.toInt().toString() else v.toString(); getString(when (w.hazard) { Hazard.EARTHQUAKE -> R.string.v_quake; Hazard.CYCLONE -> R.string.v_wind; Hazard.LANDSLIDE -> R.string.v_slope; else -> R.string.v_flood }, n) }
+    private fun alerts() = look.scroll(14) { with(look) {
+        addView(head(getString(R.string.alerts), gear = true))
+        val all = hub.relay.warnings.running(); val at = spot()
+        if (all.isEmpty()) {
+            push()
+            addView(FrameLayout(context).apply { background = shape(R.color.pale, 60); addView(icon(R.drawable.i_check, 56, R.color.teal), FrameLayout.LayoutParams(dp(56), dp(56), Gravity.CENTER)) }, LinearLayout.LayoutParams(dp(120), dp(120)).apply { gravity = Gravity.CENTER_HORIZONTAL })
+            addView(words(R.string.calm_title, 26, 850, R.color.ink, true)); addView(words(R.string.calm_why, 16.5, 500, R.color.grey, true)); push()
+        }
+        // Those that are about this place come first.
+        for ((n, h) in all.sortedBy { if (at == null || it.it.edge(at.first, at.second) <= 0) 0 else 1 }.withIndex()) { val w = h.it; val edge = at?.let { w.edge(it.first, it.second) }; val red = w.level == Level.DANGER; val tint = if (red) R.color.alarm else R.color.amber
+            addView(column(0) {
+                background = shape(R.color.mist, 24); clipToOutline = true
+                addView(column(4) {
+                    background = GradientDrawable().apply { setColor(color(tint)); val r = dp(24).toFloat(); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }; setPadding(dp(18), dp(15), dp(18), dp(16))
+                    addView(row(12) { addView(icon(sign(w.hazard), 34, R.color.on)); addView(words(SosService.name(w.hazard), 27, 850, R.color.on).apply { if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true }, fill(1f))
+                        if (w.test) addView(words(R.string.test_mark, 14, 700, tint).apply { background = shape(R.color.on, 10); setPadding(dp(10), dp(3), dp(10), dp(3)) }) })
+                    addView(words(if (red) R.string.lv_danger else R.string.lv_ready, 19, 700, R.color.on))
+                })
+                addView(column(10) {
+                    setPadding(dp(18), dp(14), dp(18), dp(18))
+                    addView(words(if (edge == null) getString(R.string.no_area) else if (edge <= 0) getString(R.string.in_area) else getString(R.string.out_area, Warning.far(edge)), 20, 850, if (edge != null && edge > 0) R.color.teal else if (red) R.color.red else R.color.ink).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE })
+                    addView(words(listOfNotNull(SosService.where(this@MainActivity, w), strong(w), getString(R.string.until, android.text.format.DateFormat.getTimeFormat(this@MainActivity).format(java.util.Date(w.until)))).joinToString(" · "), 15.5, 500, R.color.grey))
+                    if (n == 0) addView(Zone(look, w, at, color(if (red) R.color.red else R.color.amber), color(R.color.mist)), LinearLayout.LayoutParams(MATCH, dp(190)))
+                    addView(words(R.string.do_now, 17, 850).apply { setPadding(0, dp(2), 0, 0) })
+                    for ((i, s) in steps(w).withIndex()) addView(row(12) { gravity = Gravity.TOP; addView(words("${i + 1}", 15, 850, R.color.brand, true).apply { background = shape(R.color.pale, 14); gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(28), dp(28))); addView(words(s, 17, 500).apply { setPadding(0, dp(2), 0, 0) }, fill(1f)) })
+                    if (w.hops > 0 && w.place.isEmpty()) addView(words(R.string.by_phones, 14, 500, R.color.grey))
+                })
+            }, fill())
+        }
+        if (all.isNotEmpty() && all.any { it.it.level == Level.DANGER }) addView(button(getString(R.string.need_help), R.drawable.i_help, Look.Kind.ALARM) { go(Page.SOS, -1) })
+        if (web()) addView(button(getString(if (all.isEmpty()) R.string.map else R.string.see_map), R.drawable.i_map, Look.Kind.SOFT) { go(Page.MAP, -1) })
+        addView(note())
     } }
 
     // ---- Settings ----

@@ -1,0 +1,389 @@
+Moosa Nagar|17.3792|78.4951
+Abdullapur|17.3210|78.6930
+Abids|17.3895|78.4772
+Ace Olive Garden|17.5648|78.5504
+Adibhatla|17.2336|78.5419
+Adikmet Jn|17.4033|78.5106
+Afzalgunj|17.3735|78.4763
+Al-Jabri Colony|17.2814|78.4746
+Aliabad|17.3456|78.4727
+Almasguda|17.3083|78.5331
+Alwal|17.5022|78.5089
+Amberpet|17.3920|78.5165
+Amdapur|17.2776|78.2897
+Ameenapur|17.5238|78.3242
+Ameerpet|17.4375|78.4483
+Anajpur|17.2711|78.6926
+Ankireddypally|17.5627|78.6847
+Ankushapur|17.4470|78.7274
+Anmagal Hayathnagar|17.3202|78.6051
+Anna Nagar|17.4308|78.6396
+Annoji Guda|17.4340|78.6572
+Antaipalle|17.5570|78.5768
+Appoji Guda|17.3724|78.2762
+Army Family Quarters|17.4786|78.5103
+AS Rao Nagar|17.4799|78.5510
+Attapur|17.3672|78.4307
+Aushapur|17.4598|78.7370
+Azamabad X Roads|17.4040|78.5044
+Babaguda|17.5961|78.6002
+Bacharam|17.3941|78.6900
+Bachupally|17.5410|78.3636
+Bahadurpura|17.3571|78.4545
+Bairagiguda|17.3708|78.3715
+Bairamalguda|17.3422|78.5458
+Bakaram Jagir|17.2891|78.3135
+Balaji Nagar|17.5149|78.5571
+Balanagar|17.4768|78.4220
+Balapur|17.3096|78.4999
+Balijaguda|17.3376|78.6830
+Balkampet|17.4469|78.4505
+Bandaravirala|17.3896|78.7191
+Bandlaguda|17.3715|78.5727
+Bandlaguda Jagir|17.3506|78.3907
+Banjara Hills|17.4178|78.4399
+Bank of Baroda Colony|17.4149|78.4955
+Barkas|17.3117|78.4838
+Barkatpura|17.3926|78.4970
+Barsiguda|17.5006|78.7041
+Basheer Bagh|17.4054|78.4776
+Basheerbagh Jn|17.4011|78.4759
+Batasingaram|17.3017|78.7271
+Begum Bazaar|17.3731|78.4706
+Begumpet|17.4462|78.4630
+Bharath Nagar|17.4654|78.4290
+BHEL Township|17.4911|78.3056
+Boduppal|17.4201|78.5828
+Bogaram|17.5065|78.6877
+Boiguda|17.4286|78.4970
+Bolarum|17.5298|78.5155
+Bollaram|17.5542|78.3530
+Bommalaramaram|17.5635|78.7410
+Bomraspet|17.5994|78.6094
+Bongulur|17.2293|78.5780
+Borabanda|17.4517|78.4154
+Bowenpally|17.4661|78.4745
+Bowrampet|17.5610|78.3982
+Budvel|17.3330|78.4062
+Chaderghat|17.3820|78.4925
+Chaitanyapuri|17.3730|78.5363
+Champapet|17.3446|78.5170
+Chanda Nagar|17.3738|78.2613
+Chandanagar|17.4936|78.3246
+Chandrayangutta|17.3247|78.4814
+Cheeriyal|17.5168|78.6270
+Chengicherla|17.4329|78.6066
+Cherlapally|17.4688|78.6025
+Chikkadpally|17.4009|78.4976
+Children's Park Jn|17.4214|78.4845
+Chilkalguda|17.4315|78.5072
+Chilkur|17.3498|78.2868
+Chinnaravirala|17.3831|78.7262
+Chintal|17.4955|78.4524
+Chintalkunta|17.3441|78.5637
+Chowder Guda|17.4167|78.6479
+Chowderguda|17.2499|78.3341
+Churi Bazaar|17.3732|78.4663
+Dabeerpura|17.3678|78.4872
+Dammaiguda|17.5039|78.5913
+Deshmukhi|17.3337|78.7308
+DhobiGhat Jn|17.3565|78.5055
+Dilsukh Nagar|17.3689|78.5256
+Dilsukhnagar|17.3689|78.5256
+DMRL X Roads|17.3436|78.5070
+Doolapally|17.5464|78.4678
+ECIL|17.4720|78.5720
+Edulabad|17.4190|78.7111
+Erragadda|17.4488|78.4356
+Falaknuma|17.3336|78.4677
+Fateh Nagar|17.4582|78.4513
+Fever Hospital Jn|17.3961|78.5031
+Financial District|17.4130|78.3386
+Gachibowli|17.4436|78.3520
+Gaddiannaram|17.3637|78.5240
+Gagan Pahad|17.2988|78.4175
+Gajularamaram|17.5272|78.4200
+Ganapati Complex|17.4339|78.4336
+Gandhamguda|17.3681|78.3880
+Gandhi Nagar|17.4123|78.4899
+Gandiguda|17.2267|78.3587
+Gandimaisamma|17.5751|78.4236
+Gandipet|17.3873|78.3205
+Gangastan|17.5486|78.4648
+Ghanpur|17.4297|78.6880
+Ghansimiaguda|17.2241|78.3488
+Ghatkesar|17.4511|78.6843
+Godumakunta|17.4765|78.6543
+Golconda|17.3873|78.4057
+Golnaka|17.3893|78.5076
+Gopanpally|17.4459|78.3073
+Gorelli|17.3749|78.6714
+Goshamahal|17.3806|78.4689
+Gowlidoddi|17.4291|78.3262
+Gudimalkapur|17.3879|78.4371
+Gudur|17.2061|78.2759
+Gunrock Enclave|17.4575|78.4964
+Gunthapally|17.2808|78.7039
+Gurramguda|17.2942|78.5675
+Habsiguda|17.4155|78.5427
+Habsiguda x Roads|17.4192|78.5415
+Hafiz Baba Nagar|17.3265|78.4911
+Hayathnagar|17.3281|78.6045
+Himayat Nagar|17.4040|78.4835
+Himayath Nagar|17.3428|78.3081
+Himayath Sagar|17.3418|78.3624
+Himayatnagar|17.4040|78.4882
+HITEC City|17.4508|78.3834
+Hussaini Alam|17.3619|78.4668
+Hyderguda|17.4013|78.4805
+Hydershakote|17.3665|78.3911
+Ibrahim Bagh|17.3820|78.3817
+Idpl|17.4806|78.4518
+Ilapur|17.5428|78.3043
+Inamguda|17.3038|78.7031
+Indira Park Jn|17.4109|78.4846
+Indresham|17.5666|78.2630
+Injapur|17.2994|78.5853
+Iqbal Minar Jn|17.4071|78.4676
+IS Sadan Jn|17.3523|78.5067
+Ismail Khan Guda|17.4624|78.6412
+Jagadgirigutta|17.5020|78.4261
+Jahanuma|17.3434|78.4615
+Jalapally|17.2837|78.4504
+Janakampet|17.5761|78.3015
+Janwada|17.4022|78.2596
+Jawahar Nagar|17.4077|78.4928
+Jeedimetla Village|17.5097|78.4787
+Jillelaguda|17.3316|78.5247
+Jiyaguda|17.3708|78.4420
+Jubilee Hills|17.4308|78.4103
+Jukal|17.2255|78.3043
+Kacharam|17.2446|78.3013
+Kacheguda|17.3904|78.4978
+Kanchan Bagh|17.3402|78.5099
+Kapra|17.4846|78.5610
+Karmanghat|17.3410|78.5330
+Karvan|17.3691|78.4497
+Katedan|17.3027|78.4398
+Kattamaisamma Junction|17.4127|78.4783
+Kavadiguda|17.4227|78.4918
+Kavvaguda|17.2773|78.3391
+Kawadipally|17.3357|78.6975
+Keesara|17.5249|78.6665
+Keesaragutta|17.5297|78.6892
+Kesavapur|17.5884|78.6895
+Khairatabad|17.4118|78.4622
+Khajaguda|17.4172|78.3656
+Khanapur|17.4010|78.3003
+Khilwat|17.3562|78.4684
+King Koti|17.3937|78.4824
+Kishan Bagh|17.3575|78.4449
+Kismatpur|17.3351|78.3927
+Kistapalle|17.5925|78.3576
+Kokapet|17.3949|78.3365
+Kollur|17.4445|78.2516
+Kompally|17.5424|78.4914
+Kondapur|17.4588|78.3731
+Korremula|17.4051|78.6686
+Kothaguda|17.4587|78.3639
+Kothwalguda|17.2889|78.3664
+Koti|17.3847|78.4837
+KPHB Colony|17.4922|78.3974
+Krishtareddipet|17.5500|78.2961
+Kukatpally|17.4931|78.4054
+Kuntloor|17.3411|78.6276
+Kurmalguda|17.2663|78.5186
+Kushaiguda|17.4825|78.5726
+Lakdi-ka-pul|17.4054|78.4600
+Lalanguda|17.5003|78.6642
+Lalapet|17.4388|78.5419
+Langar Hauz|17.3776|78.4216
+Laskerguda|17.2979|78.6915
+LB Nagar|17.3502|78.5511
+Liberty Jn|17.4066|78.4772
+Lingampally|17.4882|78.3161
+Lingapur|17.4290|78.6746
+Local|17.5159|78.2993
+Madhapur|17.4409|78.3916
+Madharam|17.5861|78.3122
+Madinaguda|17.4918|78.3423
+Maidan|17.3646|78.4868
+Mailardevpally|17.3200|78.4461
+Maktha|17.4052|78.6617
+Maktha Anantharam|17.3929|78.7401
+Makthaguda|17.2143|78.2810
+Malakpet|17.3737|78.4997
+Malkajgiri|17.4512|78.5369
+Malkaram|17.2516|78.2773
+Mallampet|17.5574|78.3633
+Mallepally|17.3921|78.4546
+Mamidipally|17.2493|78.4514
+Manchirevula|17.3770|78.3538
+Manda Guda|17.2029|78.7202
+Manikonda|17.4037|78.3766
+Manjira Nagar Colony|17.5119|78.4933
+Mankhal|17.2017|78.4683
+Manne Guda|17.2243|78.7159
+Mansoorabad|17.3542|78.5653
+Marredpally|17.4508|78.5049
+Marrepally Guda|17.4307|78.7063
+Masab Tank|17.4004|78.4489
+Masjid Banda|17.4670|78.3415
+Mazidpur|17.2831|78.7135
+Medpally|17.4076|78.6005
+Mehdipatnam|17.3943|78.4343
+Mettuguda|17.4355|78.5196
+Mirja Guda|17.4078|78.2633
+Miyapur|17.4982|78.3568
+Moghalpura|17.3575|78.4771
+Moinabad|17.3271|78.2737
+Moosapet|17.4685|78.4207
+Moosarambagh|17.3743|78.5161
+Mothukupalle|17.3829|78.2537
+Moula Ali|17.4617|78.5571
+Murthuzaguda|17.3105|78.2826
+Musheerabad|17.4147|78.5068
+Mustafa Hills|17.2951|78.4672
+Nacharam|17.4285|78.5528
+Nacharam Industrial Area|17.4335|78.5664
+Nacharam Jn|17.4336|78.5545
+Nadergul|17.2746|78.5400
+Nadigada Thada|17.5051|78.3731
+Naganpally|17.2177|78.6895
+Nagaram|17.4892|78.6017
+Nagireddyguda|17.3015|78.3315
+Nagole|17.3775|78.5601
+Nallakunta|17.3975|78.5056
+Nalthur|17.5998|78.3252
+Nampally|17.3919|78.4660
+Nanajpur|17.2294|78.2892
+Narayanguda|17.3981|78.4885
+Narepally|17.4180|78.6295
+Narkhuda|17.2587|78.3352
+Narsampally|17.5544|78.6230
+Narsingi|17.3915|78.3599
+Navirman Nagar|17.4121|78.4183
+Nawab Saheb Kunta|17.3398|78.4578
+Naya Pul|17.3717|78.4765
+Neredmet|17.4704|78.5360
+Nerrepally|17.2584|78.7315
+NFC Nagar|17.4500|78.7023
+Nizampet|17.5154|78.3817
+Officer's Colony|17.3548|78.4046
+Osman Nagar|17.4418|78.2782
+Pahadi Sharif|17.2727|78.4739
+Pakirtekiya|17.4266|78.6697
+Panjagutta|17.4254|78.4518
+Patancheru|17.5286|78.2674
+Patelguda|17.5468|78.2892
+Patny|17.4397|78.4948
+Pedda Mangalaram|17.3389|78.2590
+Pedda Shapur Thanda|17.2042|78.3396
+Peddashapur|17.2193|78.3363
+Peerzadiguda|17.3945|78.5925
+Pigilipur|17.3159|78.7439
+Pillai Palle|17.3750|78.7383
+Pilloniguda|17.2106|78.2933
+Pocharam|17.4366|78.6422
+Polkampally|17.2237|78.7078
+Pragathi Nagar|17.5200|78.3969
+PS Colony|17.4222|78.4948
+Purana Pul|17.3675|78.4579
+Purani Haveli|17.3664|78.4805
+Quba Colony|17.2922|78.4719
+Qutubullapur|17.5047|78.4589
+Raghavendra Colony|17.4687|78.3646
+Raipole|17.2049|78.7138
+Rajeev Gruha Kalpa|17.4297|78.6696
+Rajendra Nagar|17.3200|78.4020
+Ram Nagar|17.4114|78.5076
+Ramachandrapuram|17.5119|78.2759
+Ramdev Guda|17.3731|78.3947
+Rameshwar Banda|17.5565|78.2783
+Ramlingampalle|17.5791|78.6978
+Ramnagar X Roads|17.4110|78.5073
+Rampally|17.4698|78.6419
+Rampally Daira|17.5007|78.6595
+Ranigunj|17.4304|78.4880
+Rasoolpura|17.4472|78.4786
+Ravindra Bharathi Jn|17.4027|78.4679
+Raviryal|17.2165|78.5132
+Rayannaguda|17.2461|78.2901
+RTC Cross Roads|17.4070|78.4968
+RTC X Road|17.4070|78.4965
+S.LN Colony|17.4390|78.6605
+Saddupally|17.3634|78.6998
+Safilguda|17.4665|78.5399
+Saidabad|17.3595|78.5148
+Saifabad|17.4048|78.4658
+Sainikpuri|17.4892|78.5425
+Saket|17.4957|78.5759
+Samathapura Colony|17.3757|78.5528
+Sanath Nagar|17.4523|78.4447
+Saroor Nagar|17.3564|78.5319
+Satavahana Nagar|17.5000|78.4003
+Sathamrai|17.2891|78.4180
+SBH Gun Foundry Jn|17.3950|78.4756
+Secunderabad|17.4360|78.5000
+Serilingampally|17.4796|78.3211
+Shah Ali Banda|17.3530|78.4718
+Shaikpet|17.4058|78.4006
+Shamirpet|17.5943|78.5744
+Shamshabad|17.2611|78.3932
+Shanti Nagar|17.5223|78.5804
+Shapur Tanda|17.2151|78.3357
+Sheriguda|17.2091|78.6188
+Shivrampalli|17.3271|78.4279
+Shyamlal Buildings|17.4459|78.4613
+Singapore Township|17.4412|78.6495
+Sitaphalmandi|17.4297|78.5174
+Somajiguda|17.4255|78.4585
+SR Nagar|17.4452|78.4449
+Sri Kalki Heights|17.4903|78.3417
+Sriram Nagar|17.2676|78.2572
+Subprabhat Colony|17.4208|78.6456
+Sultanpalle|17.2679|78.3028
+Sultanpur|17.5554|78.3086
+Sundaram colony|17.5237|78.5122
+Surangal|17.2968|78.2733
+Suraram|17.5398|78.4374
+Surmaiguda|17.2927|78.6903
+Swarnagiri Colony|17.4158|78.6416
+Tarnaka Flyover|17.4255|78.5307
+Thumkunta|17.5922|78.6980
+Thumukunta|17.5650|78.5545
+Tirumala Enclave|17.5242|78.5100
+Tirumalagiri|17.4747|78.5070
+Tolichowki|17.4003|78.4118
+Trimulgherry|17.4747|78.5070
+Tukkuguda|17.2090|78.4768
+Turkha Daira|17.5062|78.6615
+Umerkhanguda|17.2716|78.6695
+Uppal|17.4025|78.5613
+Upparapalle|17.5736|78.5883
+Upperpally|17.3577|78.4200
+Uppuguda|17.3408|78.4842
+Vanasthalipuram|17.3303|78.5683
+Vanneguda|17.5155|78.6864
+Vasanth Nagar Colony|17.4154|78.4957
+Vattinagulapally|17.4188|78.2924
+Vellanki Agros|17.2484|78.2631
+Vengal Rao Nagar|17.4427|78.4355
+Venkatadri Township|17.4210|78.6403
+Venkatapur|17.4146|78.6655
+Venkatapuram|17.4962|78.5043
+Vidya Nagar Junction|17.4011|78.5088
+Vidyanagar|17.4019|78.5096
+Vijay Nagar Colony|17.3982|78.4527
+VST X Roads|17.4049|78.5018
+Wadakpally|17.5621|78.2978
+Yadgarpally|17.5472|78.6324
+Yakutpura|17.3586|78.4858
+Yamnampet|17.4560|78.6661
+Yapral|17.5031|78.5408
+Yengalguda|17.2172|78.7063
+Yenkepalle|17.3239|78.3109
+Yousufguda|17.4387|78.4280
+Zafferguda|17.4969|78.6569
+Zamistanpur|17.4153|78.5015
+ZTC Jn|17.4550|78.5552

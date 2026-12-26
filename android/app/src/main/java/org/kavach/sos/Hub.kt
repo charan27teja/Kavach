@@ -13,7 +13,7 @@ import java.security.SecureRandom
 class Hub private constructor(val ctx: Context) {
     val prefs: SharedPreferences = ctx.getSharedPreferences("kavach", Context.MODE_PRIVATE)
     val relay = Relay({ System.currentTimeMillis() })
-    val air = Air(ctx, relay) { news -> changed(news == Relay.News.CALL || news == Relay.News.UPDATE || news == Relay.News.ANSWER) }
+    val air = Air(ctx, relay) { news -> changed(news == Relay.News.CALL || news == Relay.News.UPDATE || news == Relay.News.ANSWER || news == Relay.News.WARNING) }
     val voice: Voice = Voice(ctx, relay) { changed(true) }
     val reach = Reach(ctx, relay, prefs, voice) { changed(true) }
     /** Numbers that sent an SOS to the desk's phone. Only kept in memory. */
@@ -37,7 +37,7 @@ class Hub private constructor(val ctx: Context) {
     }
 
     /** Asks the desk to ring this phone. */
-    var wishedAt = 0L; private set
+    var wishedAt = 0L; internal set
     fun callMe() { val id = 1 + SecureRandom().nextInt(Int.MAX_VALUE - 1); wishedAt = System.currentTimeMillis(); SosService.start(ctx); air.callMe(id); reach.callMe(id); changed() }
     fun wished() = System.currentTimeMillis() - wishedAt < 20_000
 
@@ -76,7 +76,7 @@ class Hub private constructor(val ctx: Context) {
     }
     private fun save() = runCatching {
         relay.forget()
-        val all = JSONObject().put("held", JSONArray(relay.held.values.map(::put))); relay.mine?.let { all.put("mine", put(it)) }
+        val all = JSONObject().put("held", JSONArray(relay.held.values.map(::put))).put("warnings", JSONArray(relay.warnings.held.values.map { JSONObject().put("p", Packet.hex(Warning.encode(it.it))).put("u", it.it.until).put("n", it.it.place).put("f", it.firstAt).put("a", it.newsAt).put("s", it.seen) })); relay.mine?.let { all.put("mine", put(it)) }
         // Written beside the old file and then put in its place, so that an empty battery never leaves half a file.
         val fresh = File(file.path + ".new")
         java.io.FileOutputStream(fresh).use { it.write(all.toString().toByteArray()); it.fd.sync() }
@@ -89,7 +89,15 @@ class Hub private constructor(val ctx: Context) {
         val list = o.getJSONArray("held")
         for (i in 0 until list.length()) get(list.getJSONObject(i))?.let { relay.held[it.sos.id] = it }
         relay.forget()
+        val known = o.optJSONArray("warnings") ?: return
+        for (i in 0 until known.length()) known.getJSONObject(i).let { x -> Warning.decode(Packet.bytes(x.getString("p")), System.currentTimeMillis())?.let { w -> relay.warnings.held[w.id] = Warnings.Held(w.copy(until = x.getLong("u"), place = x.optString("n")), x.getLong("f")).apply { newsAt = x.getLong("a"); seen = x.getBoolean("s") } } }
+        relay.warnings.forget()
     }
+    // ---- Warnings for everybody ----
+    /** The place this phone was last seen at by the app. It never leaves the phone; it only tells whether a warning is about here. */
+    fun stood(lat: Double, lng: Double) { prefs.edit().putString("stood", "$lat $lng ${System.currentTimeMillis()}").apply() }
+    /** Null when the phone was never located, or too long ago to say anything about now. */
+    fun place(): Pair<Double, Double>? { val p = prefs.getString("stood", null)?.split(" ") ?: return null; return if (System.currentTimeMillis() - p[2].toLong() < 24 * 3600_000L) p[0].toDouble() to p[1].toDouble() else null }
     companion object {
         @Volatile private var one: Hub? = null
         /** For tests: the next one starts from the file, like after a restart. */

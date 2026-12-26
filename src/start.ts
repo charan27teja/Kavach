@@ -19,7 +19,7 @@ const host = demo ? "127.0.0.1" : process.env.HOST || (hosted ? "0.0.0.0" : "127
 const localSetup = host === "127.0.0.1" && process.env.NODE_ENV !== "production";
 if (!localSetup && !process.env.JALKAVACH_ADMIN_KEY)
   throw Error("Configure JALKAVACH_ADMIN_KEY before serving other devices.");
-// Gemini helps inside the administrator page. Without a key the desk runs on rules.
+// Without an assistant key the desk runs on rules.
 const ai = process.env.GEMINI_API_KEY ? createLiveGateway() : null;
 // Incoming messages have their own call budget, so a busy desk never delays reading one.
 const voice = process.env.GEMINI_API_KEY ? { key: process.env.GEMINI_API_KEY.trim() } : null;
@@ -36,7 +36,7 @@ const app = operations(demo ? { file, showcase, ai, reader, voice } : { file, ad
 const channels = (app.locals.channels = new Channels(process.env, app.locals.intake, fetch, voice && speaker(voice.key), { demo }));
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => void channels.stop().finally(() => process.exit(0)));
 app.listen(port, host, () => {
-  console.log("JalPehara listening on", host, port, ai ? "with Gemini" : "without a Gemini key, using rules");
+  console.log("JalPehara listening on", host, port, ai ? "with the assistant enabled" : "using rules");
   channels.start();
   // Phones only allow the microphone and GPS over https. This link shows the resident and crew pages:
   // the control room still opens on this computer only, and every record here is disposable.

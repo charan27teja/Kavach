@@ -37,6 +37,11 @@ class SosService : Service() {
         val n = getSystemService(NotificationManager::class.java)
         n.createNotificationChannel(NotificationChannel(QUIET, getString(R.string.channel_quiet), NotificationManager.IMPORTANCE_LOW))
         n.createNotificationChannel(NotificationChannel(LOUD, getString(R.string.channel_loud), NotificationManager.IMPORTANCE_HIGH).apply { enableVibration(true) })
+        // A danger rings like an alarm clock, also when the phone is quiet.
+        n.createNotificationChannel(NotificationChannel(ALARM, getString(R.string.channel_alarm), NotificationManager.IMPORTANCE_HIGH).apply {
+            setSound(android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_ALARM), android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+            enableVibration(true); vibrationPattern = longArrayOf(0, 700, 300, 700, 300, 700); lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        })
         registerReceiver(radio, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED))
         hub.listeners += watch
         seen += hub.relay.held.keys; told = hub.relay.mine?.answer
@@ -59,10 +64,25 @@ class SosService : Service() {
         if (mine != null && !mine.sos.safe) locate() else stopLocating()
         hub.air.alert = mine != null || open || hub.relay.held.values.any { it.answer == Answer.NONE && System.currentTimeMillis() - it.lastAt < 600_000 }
         val n = getSystemService(NotificationManager::class.java)
-        n.notify(1, note())
+        n.notify(1, note()); warn(n)
         if (mine != null && mine.answer != told) { if (mine.answer != Answer.NONE) n.notify(2, loud(getString(title(mine.answer)), getString(R.string.your_code, mine.sos.code))); told = mine.answer }
         if (mine == null) told = null
         for (h in hub.relay.held.values) if (seen.add(h.sos.id) && !h.own && !h.sos.safe && hub.relay.helps) n.notify(3, loud(getString(R.string.someone_calls), getString(R.string.tap_to_see)))
+    }
+
+    /** Every change of a warning is told once. The id of the notification belongs to the hazard, so "it is over" takes the place of the danger. */
+    private fun warn(n: NotificationManager) {
+        for (h in hub.relay.warnings.held.values.filter { !it.seen && it.it.until > System.currentTimeMillis() }) {
+            h.seen = true; val w = h.it; val at = hub.place()?.let { w.edge(it.first, it.second) }
+            val name = getString(name(w.hazard)); val title = (if (w.test) getString(R.string.test_mark) + ": " else "") + name + ". " + getString(when (w.level) { Level.DANGER -> R.string.lv_danger; Level.READY -> R.string.lv_ready; else -> R.string.lv_over })
+            val where = if (w.level == Level.OVER) where(this, w) else if (at == null) where(this, w) else if (at <= 0) getString(R.string.in_area) else getString(R.string.out_area, Warning.far(at))
+            val text = if (w.level == Level.OVER) where else where + ". " + getString(R.string.tap_steps)
+            // Only a danger at this place is an alarm. What happens far away comes as a normal message.
+            val near = w.level == Level.DANGER && (at == null || at <= 5)
+            val open = PendingIntent.getActivity(this, 1, Intent(this, MainActivity::class.java).putExtra("news", true).putExtra("warning", true), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            n.notify(10 + w.hazard.ordinal, Notification.Builder(this, if (near) ALARM else LOUD).setSmallIcon(R.drawable.i_alert).setColor(getColor(if (w.level == Level.OVER) R.color.calm else if (w.level == Level.DANGER) R.color.red else R.color.amber))
+                .setContentIntent(open).setAutoCancel(true).setCategory(Notification.CATEGORY_ALARM).setVisibility(Notification.VISIBILITY_PUBLIC).setContentTitle(title).setContentText(text).setStyle(Notification.BigTextStyle().bigText(text)).build())
+        }
     }
 
     // ---- Location ----
@@ -83,6 +103,7 @@ class SosService : Service() {
     }
     private fun stopLocating() { if (located) { located = false; getSystemService(LocationManager::class.java).removeUpdates(gps) } }
     private fun place(l: Location) {
+        hub.stood(l.latitude, l.longitude)
         val s = hub.relay.mine?.sos ?: return
         val acc = l.accuracy.toInt().coerceAtLeast(2)
         val moved = s.lat?.let { val d = FloatArray(1); Location.distanceBetween(it, s.lng!!, l.latitude, l.longitude, d); d[0] }
@@ -104,6 +125,16 @@ class SosService : Service() {
     companion object {
         private const val QUIET = "quiet"
         private const val LOUD = "loud"
+        private const val ALARM = "alarm"
+        fun name(z: Hazard) = when (z) { Hazard.EARTHQUAKE -> R.string.earthquake; Hazard.CYCLONE -> R.string.cyclone; Hazard.LANDSLIDE -> R.string.landslide; else -> R.string.flood }
+        private var towns: List<Triple<String, Double, Double>>? = null
+        /** The name of the area. By Bluetooth only its middle arrives, so the nearest well-known place names it. */
+        fun where(c: Context, w: Warning): String {
+            if (w.place.isNotEmpty()) return w.place
+            if (w.km >= 25) return c.getString(R.string.whole_city)
+            val list = towns ?: runCatching { c.assets.open("places.txt").bufferedReader().readLines().map { it.split("|") }.map { Triple(it[0], it[1].toDouble(), it[2].toDouble()) } }.getOrDefault(emptyList()).also { towns = it }
+            return list.minByOrNull { w.away(it.second, it.third) }?.let { c.getString(R.string.around_place, it.first) } ?: c.getString(R.string.whole_city)
+        }
         /** Whether the screen is showing. */
         var open = false
         fun title(a: Answer) = when (a) { Answer.NONE -> R.string.calling; Answer.RECEIVED -> R.string.desk_has_it; Answer.SENT -> R.string.crew_coming; Answer.SAFE -> R.string.all_safe }

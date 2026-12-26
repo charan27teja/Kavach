@@ -3,6 +3,7 @@ import { exerciseClient, exerciseReport } from "./exercise-client.js";
 import { talk } from "./voice.js";
 import { hazardName } from "./voice-report.js";
 import { h } from "./dom.js";
+import { assistantName, readerName } from "./assistant.js";
 
 const el = id => document.getElementById(id);
 const fields = el("report").elements;
@@ -65,12 +66,12 @@ function show(id, cards, empty) {
 function card(item, target) {
   const review = h("p", {role:"status"});
   const read = h("button", {type:"button",onclick:async()=>{
-    const sharePracticeText = confirm("Send this report text to Gemini if configured? Cancel for local review. Never send personal information.");
+    const sharePracticeText = confirm("Send this report text to Google for review by "+assistantName+" if configured? Cancel for local review. Never send personal information.");
     read.disabled = true;
     review.textContent = "Reviewing…";
     try {
       const result = await desk.request("v1/incidents/"+item.id+"/reading",{revision:item.revision,sharePracticeText});
-      review.textContent = [result.by === "gemini" ? "Gemini" : "Local review",result.language,result.english,
+      review.textContent = [readerName(result,"Local review"),result.language,result.english,
         result.place,result.people && result.people+" reported",result.priority,...result.doubts].filter(Boolean).join(" · ");
     } catch { review.textContent = "Review unavailable. The original report is still saved."; }
     finally { read.disabled = false; }
@@ -160,5 +161,5 @@ try {
   el("login").disabled = false;
   const voice = await resident.request("voice").catch(() => ({ on: false }));
   el("talk").disabled = !voice.on;
-  el("availability").textContent = voice.on ? "English, Hindi or Telugu · Gemini Live" : "Voice offline. Use the written form.";
+  el("availability").textContent = voice.on ? assistantName+" · English, Hindi or Telugu" : "Voice offline. Use the written form.";
 } catch { notify("The desk is not available."); }

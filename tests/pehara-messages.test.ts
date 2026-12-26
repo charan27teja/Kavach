@@ -249,8 +249,7 @@ test("a call that rings back asks only for what is missing and ends as one repor
   assert.match(await step({ SpeechResult: "Water is in our house in Attapur" }), /How many people/);
   assert.match(await step({ Digits: "4" }), /How deep is the water/);
   assert.equal(d.all()[0].report.depth, "unknown", "the levels in our own question are not an answer");
-  assert.match(await step({ Digits: "2" }), /landmark/);
-  assert.match(await step({ SpeechResult: "I do not know" }), /I have noted: 4 people, flood, water to the knees, Attapur\.[\s\S]*with the rescue desk[\s\S]*1 1 2/);
+  assert.match(await step({ Digits: "2" }), /I have noted: 4 people, flood, water to the knees, Attapur\.[\s\S]*with the rescue desk[\s\S]*1 1 2/);
   const [i] = d.all();
   assert.deepEqual([d.all().length, i.report.channel, i.report.people, i.report.depth, i.report.hazard], [1, "voice", 4, "knee", "flood"]);
   assert.equal(d.sent.length, 0, "a caller hears the answers and gets no texts");

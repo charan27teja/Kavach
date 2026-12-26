@@ -5,7 +5,7 @@ import { kit } from "./hazards.js";
 import { listed } from "./crew-plan.js";
 
 const SHOWN = 3;
-/** Where the words come from. A saved answer is never called live. */
+/** Only an active connection gets a live badge. */
 export function origin(a, list) {
   if (a.on && !a.down) return ["Suggested next", a.pending ? "Thinking" : "Live", "AI"];
   if (list.some((s) => s.source !== "rules")) return ["Suggested next", "Saved answers", "AI"];
@@ -17,14 +17,15 @@ export function advicePanel(a, list, { report, unit, place, short, sure, send, s
   return h("details", { class: "advice", open: !folded, ontoggle: (e) => fold(!e.currentTarget.open) },
     h("summary", {}, icon("chip", 20), h("strong", {}, "Dispatch suggestions" + (list.length ? " (" + list.length + ")" : "")), h("small", {}, by), icon("down", 16)),
     h("section", { "aria-label": "Suggested next moves" },
-      h("div", { class: "title" }, h("h2", {}, title), h("small", { class: state === "Live" ? "on" : "" }, state)),
+      h("div", { class: "title" }, h("h2", {}, title), state && h("small", { class: state === "Live" ? "on" : "" }, state)),
       !list.length && h("p", {}, a.pending ? "Reading the reports." : "No crew to suggest right now."),
       (all ? list : list.slice(0, SHOWN)).map((s) => {
         const i = report(s.incident), far = Math.max(...s.crews.map((c) => c.km));
         return h("article", { class: "move", "data-id": "move-" + s.id },
           h("button", { type: "button", class: "about", onclick: () => inspect(i.id) }, h("span", { class: "fleet" }, s.crews.slice(0, 3).map((c) => picture(kit[unit(c.unit).equipment].model))),
             h("span", {}, h("strong", {}, names(s) + " to " + place(i)), h("small", {}, [s.people === null ? "Number not known" : s.people + (s.people === 1 ? " person" : " people"), far.toFixed(1) + " km"].join(", ") + (s.relief ? ", then " + s.relief : "")))),
-          h("p", {}, s.reason),
+          s.unverified && h("span", { class: "mini doubt" }, icon("ask", 15), "Unverified, verify first"),
+          h("p", {}, s.unverified ? s.reason.replace(/^Unverified: verify first\. /, "") : s.reason),
           h("button", { type: "button", class: "go wide", "data-k": "send-" + s.id, onclick: () => send(s) }, icon(sure(i) ? "send" : "pin", 18), sure(i) ? "Send " + names(s) : "Confirm the place and send"));
       }),
       list.length > SHOWN && h("button", { type: "button", class: "link", onclick: showAll }, all ? "Show fewer" : "Show all " + list.length),

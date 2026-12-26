@@ -11,7 +11,7 @@ import { metres } from "./roads.js";
 
 export function residentMap({ notify, changeCity, onPin, nearby }) {
   const $ = id => document.getElementById(id);
-  let testing = false, map, city, key, pin, selecting, examples, files, enabled, previousFocus;
+  let lent = false, waiting = [], testing = false, map, city, key, pin, selecting, examples, files, enabled, previousFocus;
   const button = (label, symbol, onclick) => h("button", { type: "button", "aria-label": label, onclick }, icon(symbol, 22));
   const full = button("Full map", "map-expand", () => expand(!document.body.classList.contains("wide")));
   function expand(wide) {
@@ -63,7 +63,7 @@ export function residentMap({ notify, changeCity, onPin, nearby }) {
     const close = pin && reports.filter(r => metres(pin, r.report.point) <= 2000).length;
     nearby(pin && examples && testing ? close + " test " + (close === 1 ? "report" : "reports") + " within 2 km" : "");
     $("legend").classList.toggle("nokey", !enabled.has("heat"));
-    if (!map) return;
+    if (!map || lent) return;
     const kinds = [...enabled].map(k => layers[k]?.kind).filter(Boolean);
     const { list } = markers({
       reports: [], units: [], draft: pin,
@@ -93,7 +93,7 @@ export function residentMap({ notify, changeCity, onPin, nearby }) {
   }
   function setPin(p) {
     pin = p;
-    if (pin) map?.focus(pin, 15.6);
+    if (pin && !lent) map?.focus(pin, 15.6);
     draw();
   }
   function finish(point) {
@@ -137,8 +137,18 @@ export function residentMap({ notify, changeCity, onPin, nearby }) {
   createMap($("map"), { mode() {}, select() {}, pick: finish, localOnly: true }).then(result => {
     map = result;
     map.setCity({ center: city.center, radiusKm: 45, name: city.name });
-    if (pin) map.focus(pin, 15); else map.home(true);
+    if (pin && !lent) map.focus(pin, 15); else map.home(true);
     draw();
-  }).catch(() => notify("Map unavailable. Use GPS or describe the location."));
-  return { configure, pick, setPin, setTesting(next) { if (next !== testing) { testing = next; draw(); } }, focus: p => map?.focus(p, 16), collapse: () => expand(false) };
+    for (const ready of waiting.splice(0)) ready(map);
+  }).catch(() => { for (const ready of waiting.splice(0)) ready(null); notify("Map unavailable. Use GPS or describe the location."); });
+  /** The page of hazards uses the same map. While it has it, nothing is drawn or moved from here. */
+  function lend() {
+    lent = true;
+    if (!map) return new Promise((ready) => waiting.push(ready));
+    map.pins([]);
+    if (!map.danger?.([], artOf(key), [])) map.heat([], "off", 44);
+    return Promise.resolve(map);
+  }
+  function back() { if (!lent) return; lent = false; if (!map) return; if (pin) map.focus(pin, 15); else map.home(true); draw(); }
+  return { configure, pick, lend, back, setPin, setTesting(next) { if (next !== testing) { testing = next; draw(); } }, focus: p => map?.focus(p, 16), collapse: () => expand(false) };
 }

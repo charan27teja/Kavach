@@ -139,6 +139,47 @@
     <string name="bad_address">Start with https://</string>
     <string name="save">Save</string>
     <string name="back">Back</string>
+    <string name="channel_alarm">Danger where you are</string>
+    <string name="reports">Reports</string>
+    <string name="map">Map</string>
+    <string name="alerts">Warnings</string>
+    <string name="lv_danger">Danger. Act now.</string>
+    <string name="lv_ready">Be ready.</string>
+    <string name="lv_over">It is over</string>
+    <string name="in_area">You are inside the danger area</string>
+    <string name="out_area">You are outside, %s from its edge</string>
+    <string name="no_area">Turn on location to see if you are inside</string>
+    <string name="until">Until %s</string>
+    <string name="test_mark">Test</string>
+    <string name="around_place">Around %s</string>
+    <string name="whole_city">All of Hyderabad</string>
+    <string name="v_flood">River %s m above normal</string>
+    <string name="v_wind">Gusts up to %s km/h</string>
+    <string name="v_quake">Shaking of %s mg</string>
+    <string name="v_slope">Slopes move %s mm/h</string>
+    <string name="calm_title">No warning right now</string>
+    <string name="calm_why">This phone tells you at once when the desk sends one. It listens by internet and by Bluetooth, also through other phones.</string>
+    <string name="see_map">See it on the map</string>
+    <string name="need_help">I need help</string>
+    <string name="do_now">What to do</string>
+    <string name="you">You</string>
+    <string name="by_phones">Came from another phone by Bluetooth</string>
+    <string name="tap_steps">Tap to see what to do.</string>
+    <string name="f1">Go to a higher floor or higher ground now.</string>
+    <string name="f2">Do not walk or drive through the water.</string>
+    <string name="f3">Stay away from drains and fallen wires.</string>
+    <string name="c1">Stay indoors, away from windows.</string>
+    <string name="c2">Go to a strong building if yours is weak.</string>
+    <string name="c3">If the wind stops suddenly, stay inside. It comes back.</string>
+    <string name="e1">Drop, cover and hold on.</string>
+    <string name="e2">Stay away from windows and outer walls.</string>
+    <string name="e3">Use the stairs, never the lift.</string>
+    <string name="l1">Leave the slope and the foot of the hill now.</string>
+    <string name="l2">Stay away from streams and valleys.</string>
+    <string name="l3">Listen for cracking trees or rolling stones.</string>
+    <string name="r1">Charge your phone and a torch.</string>
+    <string name="r2">Put medicine, papers and water in one bag.</string>
+    <string name="r3">Know the way to a safe place.</string>
     <plurals name="heard_by"><item quantity="one">%d phone passes it on</item><item quantity="other">%d phones pass it on</item></plurals>
     <plurals name="people"><item quantity="one">%d person</item><item quantity="other">%d people</item></plurals>
 </resources>

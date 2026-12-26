@@ -12,9 +12,12 @@ import { breakdown, explanation, reconcile, reviewFields } from "./rescue-review
 import { testMeters, exerciseDesk, openByHazard, profiles } from "./test-meters.js";
 import { riverView } from "./musi-water.js";
 import { watchPanel } from "./watch.js";
-import { land, shapes } from "./city-maps.js";
+import { loadCityGround, risk, shapes, underWaterAt } from "./city-maps.js";
+import { liveStrip } from "./live-strip.js";
+import { affectedCard } from "./affected.js";
+import { warnPhones } from "./warn-phones.js";
 import { follow } from "./live-trace.js";
-import { outlookSection } from "./outlook.js";
+import { outlook, outlookSection } from "./outlook.js";
 import { hazardSign, signs } from "./hazard-signs.js";
 import { artOf, carded, commandKey, desks, keyFor } from "./hazard-desks.js";
 import { kit, layers, placeModel, priorities, sources, unfit } from "./hazards.js";
@@ -569,12 +572,30 @@ function match(a, b) {
     h("div", { class: "pair" }, button("go", null, "Yes, join them", async () => { if (await act(() => request("command/link", { parent: parent.id, witness: witness.id, revision: parent.revision, otherRevision: witness.revision }), "Joined. They are counted once.")) inspect(parent.id); }),
       button("soft", null, "No", () => { declined.add([a.id, b.id].sort().join()); sessionStorage.peharaDeclined = JSON.stringify([...declined]); render(); })));
 }
+const supports = { strong: "Strong", moderate: "Moderate", weak: "Weak, verify first" };
+/** How well a report is supported. It stands beside the danger and never changes it. */
+function support(i) {
+  const e = advice?.evidence?.[i.id];
+  if (!e) return null;
+  return h("details", { class: "past support " + e.tier }, h("summary", {}, h("i"), "How well supported", h("strong", {}, supports[e.tier] + " · " + e.score + " of 100"), icon("down", 15)),
+    h("ul", {}, e.factors.map((f) => h("li", { class: f.points ? "" : "none" }, f.label, h("b", {}, f.points + " of " + f.max)))),
+    e.sources > 1 && h("p", {}, e.sources + " separate people reported it."), e.notes.map((n) => h("p", {}, n)),
+    h("small", {}, "Points for evidence, not a probability. The danger is shown separately."));
+}
+/** What makes it urgent, point by point: also how many people, and how close it is to ground that is known to be dangerous. */
+function urgency(i) {
+  const u = advice?.evidence?.[i.id]?.urgency;
+  if (!u) return null;
+  return h("details", { class: "past support " + (u.score >= 70 ? "weak" : u.score >= 45 ? "moderate" : "calm") }, h("summary", {}, h("i"), "How urgent", h("strong", {}, u.score + " of 100"), icon("down", 15)),
+    h("ul", {}, u.factors.map((f) => h("li", { class: f.points ? "" : "none" }, f.label, h("b", {}, f.points + " of " + f.max)))),
+    u.near && h("p", {}, u.near), h("small", {}, "Life in danger always goes first. Within each level the higher score goes first."));
+}
 function casePage(id) {
   const node = h("div", { class: "page case" }), body = h("div", { class: "stack" }), foot = h("div", { class: "foot" });
   node.append(body, foot);
   return { node, update() {
     const i = chosen(), jobs = allRuns(i).map((job) => ({ job, u: data.units.find((x) => x.id === job.unitId) })).filter((x) => x.u), pair = twins(i)[0], { grade, facts: more } = known4(i);
-    const moving = (job) => open(job) && !there(job) && !!trip.get(job.key), key = JSON.stringify([stamp(i), twins(i).map((x) => x.id), kin.late(i) ? 1 : 0, witnesses(i).length, jobs.map(({ job, u }) => [u.name, state(job), moving(job)]), data.processing?.[i.id], reads.key(i.id), [i, ...witnesses(i)].map((x) => talk.key(x.id))]);
+    const moving = (job) => open(job) && !there(job) && !!trip.get(job.key), key = JSON.stringify([stamp(i), twins(i).map((x) => x.id), kin.late(i) ? 1 : 0, witnesses(i).length, jobs.map(({ job, u }) => [u.name, state(job), moving(job)]), data.processing?.[i.id], reads.key(i.id), [i, ...witnesses(i)].map((x) => talk.key(x.id)), advice?.evidence?.[i.id]]);
     mount(body, key, () => [heading(i, back, tabs[tab][0]), crowd(i),
       reach(i),
       point(i) && map && shell.ruler(point(i)),
@@ -588,6 +609,8 @@ function casePage(id) {
       i.resident?.remindedAt && h("strong", {}, "Still unresolved · reminder at " + clock(i.resident.remindedAt)),
       h("div", { class: "scenecard" }, gauge(keyOf(i), grade), h("dl", {}, [[kindOf(i).map.key, grade ? kindOf(i).map.steps[grade - 1] : "Not known"], ...more].map(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]))),
       h("section", { class: "stack" }, h("h2", {}, "How it reached us", witnesses(i).length ? h("small", {}, witnesses(i).length + 1 + " reports, counted once") : null), [i, ...witnesses(i)].map((x) => [quote(x), talk.card(x.id)]), reads.card(i)),
+      urgency(i),
+      support(i),
       h("details", { class: "past" }, h("summary", {}, "History", icon("down", 15)), h("ul", {}, i.events.map((e, n) => [happened(i, e, n), e]).filter(([x]) => x).reverse().map(([[text], e]) => h("li", {}, text, ago(e.at)))))]);
     safeBefore = i.rescued;
     mount(foot, key, () => [i.status === "delivered" ? button("go wide", "check", "Review and choose a crew", async () => { if (await act(() => api.update(i, { action: "acknowledge" }))) plan(); })
@@ -681,7 +704,7 @@ async function advise() {
   if (!got || city?.id !== id) return;
   const changed = plain(got) !== plain(advice ?? {});
   advice = got;
-  if (changed && tab === "emergencies" && !selected) render();
+  if (changed && (selected || tab === "emergencies")) render();
 }
 /** Only what still holds: the people still wait, and the crews are still free. */
 const suggested = () => (advice?.suggestions ?? []).filter((s) => {
@@ -853,7 +876,8 @@ function execute({type,value,run}) {
   if (type === "shortcut") return run();
   if (type === "page") return navigate(value);
   if (type === "alert") {
-    if (shield === value) return navigate("monitoring");
+    if (shield === "all") opened = value;
+    if (["all",value].includes(shield)) return navigate("monitoring");
     void selectDesk(city.id,value).then(ok => { if (ok) navigate("monitoring"); });
     return;
   }
@@ -927,7 +951,7 @@ function render() {
   $("link").hidden = !offline;
   entrance.update({ rows: rankedQueue().all, feeds: monitor.feeds, crews: crews(), free: (u) => !task(u) && !u.paused && !u.onLoan, tests: profiles.filter((p) => testing(p.key)), offline });
   if (tab === "monitoring") future.update(monitor.feeds, city.name);
-  watches.update(city, shield, monitor.feeds,
+  watches.update(city, seen(), monitor.feeds,
     Object.fromEntries(Object.entries(peharas).map(([k, v]) => [k, counts[v.hazard]])));
   draw();
 }
@@ -995,27 +1019,129 @@ function updateRiver(focus = false) {
   const visible = city.id === "hyderabad" && (shield === "jal" || shield === "all");
   const rise = previewRise ?? meters.get(city.id, "jal").value;
   map.musi.update(visible, rise, monitor.feeds.jal.feed);
-  if (visible && focus && !sending?.picking) map.musi.focus();
+  if (visible && focus && !sending?.picking && !watching()) map.musi.focus();
 }
-/** While one hazard is monitored, the large map shows how it reaches this city. The same picture as on its card. */
-let affecting = "", trying = null; // the test value while its slider is still being moved
-const distant = () => tab === "monitoring" && ["bhu", "cyclone", "landslide"].includes(shield) && !selected;
+/** The monitoring page has one large map. It shows the whole region, or how the chosen hazard reaches this city. */
+let affecting = "", grounded = false, trying = null; // the test value while its slider is still being moved
+let opened = "all"; // the hazard opened in the list of readings while the desk shows all of them
+const seen = () => shield === "all" ? opened : shield;
+const watching = () => tab === "monitoring" && !selected;
+/** The camera is down in the city, not over the region. */
+const inside = () => (map?.zoomLevel?.() ?? 0) >= (watching() && seen() === "jal" ? 14 : 12);
+const distant = () => watching() && seen() !== "jal" && !inside();
+const diveButton = h("button", { type: "button", id: "dive", hidden: true, onclick: () => inside() ? surface() : dive() });
+let dived = false, far = null;
+/** The places the watched disaster reaches. Hidden while it reaches none. */
+const reachedBy = affectedCard({
+  go: (p, near) => map?.focus(p, near ? 13.4 : 8.2, 2200),
+  look: () => map?.focus(city.center, 9.4, 2200),
+});
+const epicentre = () => sceneOf("bhu").quakes[0]?.point ?? null;
+const spread = (key, row, value) => shapes(key, row, city, value, { epicentre: key === "bhu" ? epicentre() : null, water: key === "jal" && city.id === "hyderabad" ? underWaterAt(value, showEffect) : null });
+/** One flight from the storm over the sea to the streets of the city. In Hyderabad it ends beside the Musi. */
+function dive() {
+  if (!city || !map?.dive?.(city.id === "hyderabad" ? { lng: 78.49225, lat: 17.3798 } : city.center)) return;
+  dived = true;
+  shell.mapChanged();
+}
+function surface() {
+  dived = false;
+  map.rise(drawing().focus);
+}
+/** From the Arabian Sea to the Bay of Bengal, with the city in between. */
+const REGION = [{ lat: 7.6, lng: 67.4 }, { lat: 26.4, lng: 95 }], SEA = [{ lat: 8.6, lng: 73 }, { lat: 21.5, lng: 92.5 }];
+const lastDay = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+/** What the monitoring map draws over the ground, and what should be in view. */
+function drawing() {
+  const key = seen(), at = (k) => k === key && trying !== null ? trying : meters.get(city.id, k).value;
+  if (key !== "all") {
+    const spec = spread(key, monitor.feeds[key], at(key));
+    if (key === "jal") spec.focus = city.id === "hyderabad" ? [{ lat: 17.338, lng: 78.43 }, { lat: 17.418, lng: 78.55 }] : [{ lat: city.center.lat - 0.07, lng: city.center.lng - 0.1 }, { lat: city.center.lat + 0.07, lng: city.center.lng + 0.1 }];
+    // Without a storm the sea stays in view, and the track of the last one is only a thin line with its name.
+    const calm = key === "cyclone" && !at(key) && !monitor.feeds.cyclone.tracks?.length;
+    if (calm) Object.assign(spec, { quiet: true, focus: SEA, lines: spec.lines.filter((l) => !l.note && l.points.at(-1) !== city.center), dots: spec.dots.map((d, i, all) => ({ ...d, r: 2, color: "#e9f7f4", label: i === all.length - 1 ? monitor.feeds.cyclone.before?.name + ", the last cyclone, " + lastDay.format(monitor.feeds.cyclone.before?.path.at(-1).at) : null })) });
+    if (calm) for (const l of spec.lines) Object.assign(l, { color: "#e9f7f4", width: 1.2 });
+    // On the photo of the ground the distance rings are white, and a city without rain needs no mark.
+    for (const l of spec.lines) if (l.ring) Object.assign(l, { color: "#eefaf7", faint: false, width: 0.8, dash: true });
+    if (key === "landslide" && !at(key)) spec.dots = spec.dots.filter((d) => !/ · 0 mm/.test(d.tip ?? ""));
+    return { ...spec, value: at(key) };
+  }
+  // The overview marks what is there now: storms, earthquakes and whatever a test has set off.
+  const parts = [(monitor.feeds.cyclone.tracks?.length || at("cyclone")) && "cyclone", (monitor.feeds.bhu.events?.length || at("bhu")) && "bhu"].filter(Boolean).map((k) => spread(k, monitor.feeds[k], at(k)));
+  return { areas: parts.flatMap((p) => p.areas), lines: parts.flatMap((p) => p.lines).filter((l) => !l.ring && !l.note), dots: parts.flatMap((p) => p.dots), focus: REGION, reached: null, value: Math.max(at("cyclone"), at("bhu")) };
+}
+/** How much of the sky each hazard needs. The ground stays the same for all of them. */
+const skies = { all: { clouds: 1, wind: 0.9 }, cyclone: { clouds: 0.92, wind: 1 }, landslide: { clouds: 0.8, wind: 0 }, bhu: { clouds: 0, wind: 0 }, jal: { clouds: 0, wind: 0 } };
+let sky = null, skyAsked = false, flooded = 0;
+const strip = liveStrip();
+/** Only the strip. The sky calls this when it has something new, so it must not touch the sky again. */
+function showStrip() {
+  strip.show(watching() && !!sky && !localMaps && !inside() && ["all", "cyclone", "landslide"].includes(seen()), city?.name, monitor.feeds, sky?.clouds() ?? null);
+}
+function showSky() {
+  const on = watching() && !!map?.scenery, key = seen();
+  if (on && !skyAsked) { skyAsked = true; map.scenery()?.then((next) => { sky = next; sky.changed(showStrip); draw(); }).catch((error) => console.warn("The satellite ground did not load. " + error.message)); }
+  sky?.show(on, skies[key], city.id === "hyderabad");
+  showStrip();
+  const level = on && key === "jal" && city.id === "hyderabad" ? trying ?? meters.get(city.id, "jal").value : 0;
+  if (level !== flooded) { flooded = level; map.water(level); }
+}
+function showDive() {
+  diveButton.hidden = !watching() || !map?.dive || map.viewMode() === "network";
+  if (diveButton.hidden) return;
+  const down = inside(), text = down ? "Back to the wide map" : "Zoom into " + city.name + " 3D";
+  if (diveButton.textContent !== text) diveButton.replaceChildren(glyph(down ? "plan" : "3d", 19), text);
+}
 function showEffect() {
   if (!map?.affect) return;
-  const on = tab === "monitoring" && shield !== "all" && !selected, row = on && monitor.feeds[shield], value = on ? trying ?? meters.get(city.id, shield).value : 0, spec = on ? shapes(shield, row, city, value) : null;
-  const next = spec ? city.id + shield + (value > 0) : "", key = JSON.stringify([next, value, spec && [spec.areas.length, spec.lines.length, spec.dots.map((d) => [d.point, d.r])]]);
+  showDive();
+  showSky();
+  const on = watching(), key0 = seen(), spec = on ? drawing() : null, value = spec?.value ?? 0;
+  if (on) void loadCityGround(city).then((fresh) => { if (fresh && !grounded) { grounded = true; affecting = affecting.replace("[", "[ "); showEffect(); } });
+  reachedBy.show(spec?.reached ?? null);
+  const next = spec ? city.id + key0 + (value > 0) : "", key = JSON.stringify([next, value, spec && [spec.areas.length, spec.lines.length, spec.dots.map((d) => [d.point, d.r, d.large])]]);
   if (key === affecting) return;
   const before = affecting && JSON.parse(affecting)[0];
   affecting = key;
-  if (spec && shield === "cyclone") for (const d of spec.dots) if (d.time) d.large = d.label ? d.label + "\n" + d.time : d.time;
-  if (spec) spec.dots.push({ point: city.center, r: 5, color: "#0a3d62", label: city.name });
-  map.affect(spec && { ...spec, land: land() });
-  const focus = spec && shield === "landslide" ? spec.focus.filter((p) => kmBetween(p, city.center) < 700) : spec?.focus;
-  if (next && next !== before && focus.length > 1) setTimeout(() => { if (affecting && JSON.parse(affecting)[0] === next) map.fit(focus); }, 260);
+  if (spec && key0 === "cyclone" && !spec.quiet) for (const d of spec.dots) if (d.time) d.large = d.label ? d.label + "\n" + d.time : d.time;
+  if (spec) spec.dots.push({ point: city.center, r: 5.4, color: "#0a3d62", label: city.name, home: true });
+  map.affect(spec);
+  if (!next && before && dived) { dived = false; map.rise([city.center, ...cases().filter(open).map(point).filter(Boolean)]); }
+  const focus = spec?.focus;
+  if (!next || next === before) return;
+  const again = before && inside() ? 1400 : 260; // a test that starts while the camera is down in the city does not pull it up
+  if (before && dived && inside() && before.replace(/true|false/, "") === next.replace(/true|false/, "")) return;
+  dived = false;
+  map.lay?.();
+  setTimeout(() => { if (affecting && JSON.parse(affecting)[0] === next) { map.pad({ top: 0, bottom: strip.node.hidden ? 0 : 76, left: spec.reached ? 230 : 0, right: 56 }); map.fit(focus, again === 260 && !before ? 0 : 1500); } }, 260);
 }
+// ---------- Warnings for all phones ----------
+/** Where a danger would strike, as one circle: the places it reaches, or the whole city. */
+function areaOf(key, value) {
+  const whole = { center: { ...city.center }, km: 45, place: "All of " + city.name };
+  if (!value || key === "cyclone") return whole;
+  const hit = (spread(key, monitor.feeds[key], value).reached?.groups ?? []).filter((g) => g.inside).flatMap((g) => g.rows).slice(0, 6);
+  if (!hit.length) return whole;
+  const mid = key === "bhu" ? epicentre() ?? city.center : { lat: hit.reduce((a, r) => a + r.point.lat, 0) / hit.length, lng: hit.reduce((a, r) => a + r.point.lng, 0) / hit.length }, names = hit.slice(0, 3).map((r) => r.name);
+  return { center: { lat: mid.lat, lng: mid.lng }, km: Math.min(45, Math.max(1, Math.ceil((Math.max(...hit.map((r) => kmBetween(mid, r.point))) + 0.6) * 10) / 10)), place: names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names.at(-1) : names[0] };
+}
+/** What the readings and the tests show now, the worst first. Nothing is sent from here: an officer decides. */
+function signals() {
+  if (!city) return [];
+  const ahead = outlook(monitor.feeds), list = [];
+  for (const { key } of profiles) {
+    const test = meters.get(city.id, key), real = risk(key, monitor.feeds[key], city, ahead).level ?? 0;
+    if (test.active) list.push({ key, test: true, level: test.level === "Emergency" ? 2 : 1, value: test.value, ...areaOf(key, test.value) });
+    else if (real > 0) list.push({ key, test: false, level: real, value: key === "cyclone" && ahead.wind ? Math.round(ahead.wind.value) : null, ...areaOf(key, 0) });
+  }
+  return list.sort((a, b) => b.level - a.level);
+}
+const phones = warnPhones({ request, say, signals, zones: (list) => map?.zones?.(list), look: (points) => { map?.pad({ top: 0, bottom: 0, left: 340, right: 0 }); map?.fit(points, 900); } });
+setInterval(() => { if (city && !document.hidden) void phones.sync(); }, 4000);
 function draw() {
   if (!data || !city) return;
   showEffect();
+  phones.update();
   if (tab === "analysis") page?.live?.({ ride: (u,i) => navigate('fleet', () => rideWith(u,i)), shield, pehara, crews: crews().map((u) => ({ u, name: short(u), ride: kit[u.equipment].model, job: task(u) })), cases: cases().filter(open), grade: (i) => known4(i).grade, places: allPlaces(), trip: trip.get, there, lost: isLost, place, inspect, visit });
   if (!map || switching) return;
   const map3d = !!$("map").dataset.fleet;
@@ -1024,14 +1150,16 @@ function draw() {
   const staging = staged().map(sceneOf), closures = on.has("closures") ? staging.flatMap((s) => s.closures) : [], quakes = on.has("quakes") ? staging.flatMap((s) => s.quakes) : [];
   const shown = (key) => on.has(key), kinds = Object.entries(layers).filter(([k, l]) => l.kind && shown(k)).map(([, l]) => l.kind);
   const reports = [], units = [], convoy = [], country = distant(); // from this far the city is one point
+  const mine = watching() && seen() !== "all" ? peharas[seen()].hazard : null; // the monitoring map shows the reports of its own hazard
   for (const i of country ? [] : cases()) {
+    if (mine && i.report.hazard !== mine) continue;
     if (!point(i) || !(open(i) || i.id === selected || Date.now() - Date.parse(i.events.at(-1).at) < 90000)) continue;
     const jobs = open(i) ? runsOf(i) : [], job = jobs[0], u = job && data.units.find((x) => x.id === job.unitId);
     for (const { key, lastPosition } of jobs) if (lastPosition && metres(lastPosition.point, i.verifiedPoint) < 25 && !landed.has(key)) landed.set(key, Date.now());
     const arrived = u && atPickup(job);
     reports.push({ item: i, kind: keyOf(i), point: point(i), place: place(i), crew: arrived ? u : null, coming: u && !arrived ? u.equipment : null, via: cameBy(i), grade: known4(i).grade, state: state(i), waiting: waiting(i), ago });
   }
-  for (const u of country ? [] : crews()) {
+  for (const u of country || (watching() && !inside()) ? [] : crews()) {
     const job = task(u), track = job && job.status !== "assigned" ? trip.get(job.key)?.track : null, key = "unit:" + u.id, arrived = job && atPickup(job);
     if (!job && !shown("crews")) continue;
     const point = track ? track.where() : job?.lastPosition?.point ?? u.point;
@@ -1233,7 +1361,7 @@ const openMap = () => starting ??= makeMap().catch((error) => { console.error(er
 async function makeMap() {
   const { createMap } = await import("./map.js");
   map = await createMap($("map"), { plan:true, networkStyle, mapIcon, position:()=>shell.positionChanged(), riverView, localOnly: localMaps, mode() {}, select() {}, zoomed() { draw(); }, pick(p) { if (sending?.picking) { Object.assign(sending, { point: p, sure: !sending.reviewId }); aim(false); render(); } } });
-  map.settled(() => { tidy(); shell.mapChanged(); });
+  map.settled(() => { tidy(); shell.mapChanged(); if (far !== distant()) { far = distant(); draw(); } showDive(); });
   shell.mapChanged();
 }
 
@@ -1390,6 +1518,7 @@ function enter(id, key) {
   $("directory").replaceChildren();
   $("workspace").textContent = localMaps ? "Feeds off" : "";
 
+  opened = "all";
   selected = ""; sending = null; tab = moved ? "analysis" : "dashboard"; scope = "open"; level = ring = via = only = term = ""; page = null; depth = 0; drawn = heat = "";
   networkCase = "";
   filters.scope = "open"; filters.query = "";
@@ -1442,7 +1571,7 @@ const inbox = arrivalsPanel({open:openReport, place, waiting, keyOf, simulated:i
 const watches = watchPanel({ after: future.node,
   request, say, meters, setMeter, localMaps, acknowledged:render, endTests: goLive, moving(value, key) {
     showMode(value > 0);
-    trying = key === shield ? value : null;
+    trying = key === seen() ? value : null;
     showEffect();
     if (key !== "jal" || !city) return;
     const focus = !(previewRise ?? meters.get(city.id,key).value) && value > 0;
@@ -1450,12 +1579,14 @@ const watches = watchPanel({ after: future.node,
     updateRiver(focus);
   },
   switchTo: async key => {
+    for (let n = 0; (busy || switching) && n < 24; n++) await new Promise((done) => setTimeout(done, 150)); // a press during a change waits its turn
     if (switching || busy || !city) return false;
-    if (key !== shield && !await selectDesk(city.id,key)) return false;
+    if (shield === "all") opened = key;
+    else if (key !== shield && !await selectDesk(city.id,key)) return false;
     navigate("monitoring");
     return true;
   },
-  locate: point => { const look = () => map?.focus(point, 15); if (tab === "monitoring" && shield === "all") navigate("dashboard", look); else look(); },
+  locate: point => map?.focus(point, 13),
   reports: async (key) => { if (key !== shield && !(await selectDesk(city.id, key))) return; selected = ""; sending = null; aim(false); setWide(false);
     level = ring = via = term = ""; scope = "open"; tab = "emergencies"; render(); },
 });
@@ -1484,7 +1615,7 @@ $("mapTools").append(
   fitMap,
 );
 $("atlas").querySelector(".credits summary").replaceChildren(mapIcon("map-info", 21));
-$("atlas").append(rideBox, river.button, river.node);
+$("atlas").append(rideBox, river.button, river.node, diveButton, reachedBy.node, strip.node, phones.bar, phones.box);
 $("picking").append("Tap the place on the map", button("soft", null, "Cancel", () => { aim(false); render(); }));
 document.addEventListener("pointerdown", (e) => { for (const d of menus()) if (!d.contains(e.target)) d.open = false; });
 document.addEventListener("keydown", (e) => {

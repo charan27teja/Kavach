@@ -164,7 +164,7 @@ export async function createMap(box, on) {
     }
     return points.slice(best);
   }
-  let living, rising, musi;
+  let living, rising, musi, sky3 = null;
   function redraw() {
     musi?.redraw();
     if (arcs.length) trace();
@@ -302,14 +302,16 @@ export async function createMap(box, on) {
     box.style.setProperty("--near", Math.max(0.66, Math.min(1, 0.66 + (z - 10.8) * 0.13)).toFixed(3));
     box.style.setProperty("--heat", Math.max(0.35, Math.min(1, 1 - (z - 14.6) * 0.3)).toFixed(3)); // up close the streets matter more
   }
-  function focus(p, zoom = 16.9) {
+  /** `flight` is how long a move over a great distance may take. It rises and falls on the way, so the place is never lost. */
+  function focus(p, zoom = 16.9, flight = 0) {
     if (!p) return;
     release();
     collapse();
-    map.easeTo({ center: xy(p), zoom, pitch: depth?.pitch(zoom), duration: reduced.matches ? 0 : 900 });
+    const move = { center: xy(p), zoom, pitch: depth?.pitch(zoom), duration: reduced.matches ? 0 : flight || 900 };
+    if (flight && GL && !reduced.matches) map.flyTo({ ...move, bearing: 0, curve: 1.35 }); else map.easeTo(move);
     if (!GL) moved();
   }
-  function fit(list = items) {
+  function fit(list = items, flight = 0) {
     if (!list.length) return focus(city.center, cityZoom());
     const lng = list.map((p) => p.lng),
       lat = list.map((p) => p.lat),
@@ -320,7 +322,7 @@ export async function createMap(box, on) {
       Math.log2((Math.max(64, across() - 150) * 360) / (512 * (b - a || 0.0001))),
       Math.log2((Math.max(64, down() - edge) * 340) / (512 * (e - d || 0.0001))),
     );
-    focus({ lng: (a + b) / 2, lat: (d + e) / 2 }, Math.max(3, z));
+    focus({ lng: (a + b) / 2, lat: (d + e) / 2 }, Math.max(3, z), flight);
   }
 
   // Markers stay put between updates. Only what changed is rebuilt, so nothing flickers.
@@ -667,27 +669,78 @@ export async function createMap(box, on) {
     },
     /** Marks the blocks nobody calls from. Each is a list of its corners. */
     quiet(rings) { if (GL) map.getSource("quiet")?.setData(collection(rings.map((r) => ({ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [[...r, r[0]].map(xy)] } })))); },
+    /** Flies from anywhere down between the standing buildings of a place. False when this browser cannot show them. */
+    dive(point, bearing = -18) {
+      if (!GL || !depth || depth.mode() === "network") return false;
+      release();
+      collapse();
+      depth.enable3D();
+      map.flyTo({ center: xy(point), zoom: 16.3, pitch: depth.pitch(16.3), bearing, duration: reduced.matches ? 0 : 4600, curve: 1.35 });
+      return true;
+    },
+    /** Up again until all of these places are in view. */
+    rise(points) { depth?.lay(); fit(points, 3000); },
     /** How a storm, an earthquake or rain reaches the city, drawn over the ground. Null takes it away. */
     affect(spec) {
       if (!GL) return;
       const feature = (type, coordinates, properties) => ({ type: "Feature", properties, geometry: { type, coordinates } });
-      const data = collection(!spec ? [] : [...(spec.land ?? []).map((r) => feature("Polygon", [[...r, r[0]]], { kind: "land" })), ...spec.areas.map((a) => feature("Polygon", [[...a.ring, a.ring[0]]], { kind: "area", color: a.color, opacity: a.opacity })),
+      const data = collection(!spec ? [] : [...(spec.land ?? []).map((r) => feature("Polygon", [[...r, r[0]]], { kind: "land" })), ...spec.areas.flatMap((a) => { const rings = (a.rings ?? [a.ring]).map((r) => [...r, r[0]]), near = a.near ? 1 : 0; return [feature("Polygon", rings, { kind: "area", near, color: a.color, opacity: a.opacity }), ...(a.edge ? rings.map((r) => feature("LineString", r, { kind: "edge", near, color: a.color, width: a.thin ? (near ? 1.3 : 0.8) : 2.2, faint: a.thin ? (near ? 0.8 : 0.55) : 0.95, label: a.edge.trim() })) : [])]; }),
         ...spec.lines.map((l) => feature("LineString", l.points.map(xy), { kind: l.dash || l.faint ? "dash" : "line", color: l.color, width: l.width * 1.4, faint: l.faint ? 0.5 : 1, label: l.note ?? l.ring ?? "" })),
-        ...spec.dots.map((d) => feature("Point", xy(d.point), { kind: "dot", color: d.color, r: d.r * 1.5, opacity: d.soft ? 0.65 : 1, label: d.large ?? d.label ?? "" }))]);
+        ...spec.dots.map((d) => feature("Point", xy(d.point), { kind: "dot", home: d.home ? 1 : 0, near: d.near ? 1 : 0, sort: d.home ? -1 : d.place ? 0 : 1, color: d.color, r: d.r * 1.5, opacity: d.soft ? 0.65 : 1, label: d.large ?? d.label ?? "" }))]);
       const source = map.getSource("affect");
-      if (source) return source.setData(data);
+      // The region's bands make way for the city's own ones on the way down. Without those they stay.
+      const near = !!spec?.areas.some((a) => a.near), wide = !!spec?.areas.some((a) => !a.near && a.edge);
+      const ranges = () => { for (const id of ["affect-area", "affect-edge", "affect-value"]) { map.setLayerZoomRange(id, 0, near ? 8.6 : 24); map.setLayerZoomRange(id + "-near", wide ? 8.6 : 0, 24); } for (const id of ["affect-dot-near", "affect-name-near"]) map.setLayerZoomRange(id, wide ? 8.6 : 0, 24); };
+      if (source) { source.setData(data); if (spec) ranges(); return; }
       if (!spec) return;
       map.addSource("affect", { type: "geojson", data });
-      const only = (kind) => ["==", ["get", "kind"], kind], words = { "text-field": ["get", "label"], "text-font": ["Noto Sans Regular"], "text-size": 13 }, ink = { "text-color": "#1c3340", "text-halo-color": "#ffffff", "text-halo-width": 1.6 };
+      const only = (kind) => ["==", ["get", "kind"], kind], of = (kind, near) => ["all", only(kind), ["==", ["get", "near"], near]], words = { "text-field": ["get", "label"], "text-font": ["Noto Sans Bold"], "text-size": 12.5 }, ink = { "text-color": "#1c3340", "text-halo-color": "#ffffff", "text-halo-width": 1.6 };
       // Under every street and name: from far away the bundled city map is only a small part of the picture.
       map.addLayer({ id: "affect-land", type: "fill", source: "affect", maxzoom: 9, filter: only("land"), paint: { "fill-color": "#f1f3e6", "fill-outline-color": "#9fb5ad" } }, map.getStyle().layers.find((l) => l.type !== "background")?.id);
-      map.addLayer({ id: "affect-area", type: "fill", source: "affect", filter: only("area"), paint: { "fill-color": ["get", "color"], "fill-opacity": ["get", "opacity"] } });
-      map.addLayer({ id: "affect-line", type: "line", source: "affect", filter: only("line"), layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": ["get", "color"], "line-width": ["get", "width"] } });
-      map.addLayer({ id: "affect-dash", type: "line", source: "affect", filter: only("dash"), paint: { "line-color": ["get", "color"], "line-width": ["get", "width"], "line-opacity": ["get", "faint"], "line-dasharray": [2.4, 1.8] } });
-      map.addLayer({ id: "affect-dot", type: "circle", source: "affect", filter: only("dot"), paint: { "circle-color": ["get", "color"], "circle-radius": ["get", "r"], "circle-opacity": ["get", "opacity"], "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.5 } });
-      map.addLayer({ id: "affect-note", type: "symbol", source: "affect", filter: ["any", only("dash"), only("line")], layout: { ...words, "symbol-placement": "line-center" }, paint: ink });
-      map.addLayer({ id: "affect-name", type: "symbol", source: "affect", filter: only("dot"), layout: { ...words, "text-anchor": "left", "text-offset": [1, 0], "text-optional": true }, paint: ink });
+      const above = map.getStyle().layers.find((l) => ["fill-extrusion", "custom", "symbol"].includes(l.type))?.id; // below the buildings and every name
+      for (const near of [0, 1]) {
+        const end = near ? "-near" : "", fade = (full) => ["interpolate", ["linear"], ["zoom"], near ? 12.5 : 6.2, full, near ? 15 : 8.6, ["*", near ? 0.25 : 0.4, full]];
+        map.addLayer({ id: "affect-area" + end, type: "fill", source: "affect", filter: of("area", near), paint: { "fill-color": ["get", "color"], "fill-opacity": fade(["get", "opacity"]), "fill-antialias": false } }, above);
+        map.addLayer({ id: "affect-edge" + end, type: "line", source: "affect", filter: of("edge", near), layout: { "line-join": "round" }, paint: { "line-color": ["get", "color"], "line-width": ["get", "width"], "line-opacity": ["get", "faint"] } }, above);
+        map.addLayer({ id: "affect-value" + end, type: "symbol", source: "affect", filter: of("edge", near), layout: { ...words, "text-size": 11.5, "symbol-placement": "line", "symbol-spacing": 420, "text-max-angle": 40 }, paint: { ...ink, "text-halo-width": 2 } });
+      }
+      map.addLayer({ id: "affect-line", type: "line", maxzoom: 11, source: "affect", filter: only("line"), layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": ["get", "color"], "line-width": ["get", "width"] } });
+      map.addLayer({ id: "affect-dash", type: "line", maxzoom: 11, source: "affect", filter: only("dash"), paint: { "line-color": ["get", "color"], "line-width": ["get", "width"], "line-opacity": ["get", "faint"], "line-dasharray": [2.4, 1.8] } });
+      map.addLayer({ id: "affect-dot", type: "circle", maxzoom: 11, source: "affect", filter: of("dot", 0), paint: { "circle-color": ["get", "color"], "circle-radius": ["get", "r"], "circle-opacity": ["get", "opacity"], "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.5 } });
+      map.addLayer({ id: "affect-note", type: "symbol", maxzoom: 11, source: "affect", filter: ["any", only("dash"), only("line")], layout: { ...words, "symbol-placement": "line-center" }, paint: ink });
+      map.addLayer({ id: "affect-name", type: "symbol", maxzoom: 11, source: "affect", filter: of("dot", 0), layout: { ...words, "text-size": ["case", ["==", ["get", "home"], 1], 17, 12.5], "symbol-sort-key": ["get", "sort"], "text-anchor": "left", "text-justify": "left", "text-offset": [1, 0], "text-optional": true }, paint: ink });
+      map.addLayer({ id: "affect-dot-near", type: "circle", source: "affect", filter: of("dot", 1), paint: { "circle-color": ["get", "color"], "circle-radius": 7, "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 } });
+      map.addLayer({ id: "affect-name-near", type: "symbol", source: "affect", filter: of("dot", 1), layout: { ...words, "text-anchor": "left", "text-justify": "left", "text-offset": [0.9, 0], "text-optional": true }, paint: { ...ink, "text-halo-width": 2.2 } });
+      ranges();
     },
+    /** The rivers over the photo of the ground, where they are hard to see. */
+    rivers(on) {
+      if (!GL || !on && !map.getLayer("river-glow")) return;
+      if (!map.getLayer("river-glow")) {
+        const above = map.getStyle().layers.find((l) => ["affect-area", "zone-area"].includes(l.id))?.id ?? map.getStyle().layers.find((l) => l.type === "symbol")?.id, wide = (k) => ["interpolate", ["exponential", 1.5], ["zoom"], 9, 2 * k, 12, 4.5 * k, 15, 12 * k];
+        for (const [id, color, k, blur] of [["river-glow", "#dff6ff", 1.9, 2], ["river-line", "#2f9be6", 1, 0]]) map.addLayer({ id, type: "line", source: "base", filter: ["==", ["get", "kind"], "river"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": color, "line-width": wide(k), "line-blur": blur, "line-opacity": 0.85 } }, above);
+      }
+      for (const id of ["river-glow", "river-line"]) map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
+    },
+    /** The areas of warnings, and where the reader stands. An empty list takes them away. */
+    zones(list, you = null) {
+      if (!GL) return;
+      const data = collection([...list.map((z) => ({ type: "Feature", properties: { level: z.level }, geometry: { type: "Polygon", coordinates: [z.ring.map(xy)] } })), ...(you ? [{ type: "Feature", properties: { you: 1 }, geometry: { type: "Point", coordinates: xy(you) } }] : [])]);
+      const source = map.getSource("zones");
+      if (source) return void source.setData(data);
+      if (!data.features.length) return;
+      map.addSource("zones", { type: "geojson", data });
+      const color = ["match", ["get", "level"], 2, "#d3222a", "#e07b00"], above = map.getStyle().layers.find((l) => l.type === "symbol")?.id;
+      map.addLayer({ id: "zone-area", type: "fill", source: "zones", filter: ["has", "level"], paint: { "fill-color": color, "fill-opacity": 0.13 } }, above);
+      map.addLayer({ id: "zone-glow", type: "line", source: "zones", filter: ["has", "level"], paint: { "line-color": "#ffffff", "line-width": 6, "line-opacity": 0.75, "line-blur": 1.5 } }, above);
+      map.addLayer({ id: "zone-edge", type: "line", source: "zones", filter: ["has", "level"], paint: { "line-color": color, "line-width": 2.8 } }, above);
+      map.addLayer({ id: "zone-you-ring", type: "circle", source: "zones", filter: ["has", "you"], paint: { "circle-radius": 17, "circle-color": "#1467d6", "circle-opacity": 0.22 } });
+      map.addLayer({ id: "zone-you", type: "circle", source: "zones", filter: ["has", "you"], paint: { "circle-radius": 7.5, "circle-color": "#1467d6", "circle-stroke-color": "#ffffff", "circle-stroke-width": 3 } });
+      map.addLayer({ id: "zone-you-name", type: "symbol", source: "zones", filter: ["has", "you"], layout: { "text-field": "You", "text-font": ["Noto Sans Bold"], "text-size": 14, "text-offset": [0, 1.5], "text-allow-overlap": true, "text-ignore-placement": true }, paint: { "text-color": "#0d3f86", "text-halo-color": "#ffffff", "text-halo-width": 2.4 } });
+    },
+    /** The satellite ground and the sky over it, for the monitoring page. It is loaded when somebody first opens that page. */
+    scenery: () => !GL ? null : (sky3 ??= import("./scenery.js").then((m) => m.scenery(map, reduced))),
+    lay: () => depth?.lay(),
     /** Lets the Musi stand some metres above its usual level. Only Hyderabad has the ground for it. */
     water(level) {
       if (!GL) return;

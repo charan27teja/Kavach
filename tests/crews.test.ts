@@ -12,6 +12,7 @@ import type { AiGateway } from "../src/ai/gateway.ts";
 import type { DeskView } from "../src/command-api.ts";
 import { haversineKm } from "../src/geo.ts";
 import { pehara } from "../src/pehara.ts";
+import { proneIn } from "../src/prone.ts";
 import { cacheOnlyGateway } from "../src/runtime.ts";
 import type { Incident } from "../src/shared/contracts.ts";
 import { commandDatabase } from "../src/shared/sqlite-incidents.ts";
@@ -166,6 +167,40 @@ test("every kind of disaster gets its own crews", async () => {
   for (const hazard of ["fire", "earthquake", "cyclone", "landslide", "heatwave", "industrial_accident", "tsunami", "other"]) assert.deepEqual(await goes(hazard), ["Rescue 3"], hazard);
   const big = await advise("hyderabad", { ...view(item("x", 18, { report: { hazard: "earthquake", depth: undefined } })), units: [team("Rescue 3", "ground"), team("Rescue 4", "ground"), team("Engine 1", "ladder")] }, world, cacheOnlyGateway(), null);
   assert.deepEqual(big.suggestions[0].crews.map((c) => c.unit).sort(), ["Rescue 3", "Rescue 4"], "two teams go to a big group, as with boats");
+});
+
+test("reliability follows the design: five factors, weak reports last, one crew at most and a question", async () => {
+  const look = (...items: Incident[]) => advise("hyderabad", view(...items), world, cacheOnlyGateway(), null), here = { app: { channel: "app" } };
+  const seen = item("seen", 4, { report: { ...here.app, priority: "urgent", depth: "waist", details: "We are four people on the roof, water is at the waist" } });
+  const rumour = item("rumour", 20, { report: { channel: "social", priority: "critical", details: "Forwarded as received: twenty people trapped near the bridge, share this fast", landmark: "Koti", point: { lat: 17.385, lng: 78.484 } } });
+  const got = await look(rumour, seen), { evidence, suggestions, checks } = got;
+  assert.deepEqual([evidence.seen.score, evidence.seen.tier], [75, "strong"], "seen, exact place, time and detail");
+  assert.deepEqual(evidence.seen.factors.map((f) => [f.key, f.points, f.max]), [["direct", 25, 25], ["location", 20, 20], ["time", 15, 15], ["detail", 15, 15], ["support", 0, 25]]);
+  assert.equal(evidence.rumour.tier, "weak");
+  assert.deepEqual(suggestions.map((s) => [s.incident, s.crews.length, !!s.unverified]), [["seen", 1, false], ["rumour", 1, true]], "danger alone does not put a rumour first");
+  assert.match(suggestions[1].reason, /^Unverified: verify first\. /);
+  assert.equal(checks[0].incident, "rumour");
+  const empty = await look(item("empty", null, { report: { channel: "social", depth: undefined, details: "We are in danger" } }));
+  assert.equal(empty.evidence.empty.factors.find((f) => f.key === "detail")!.points, 0, "a number nobody gave earns nothing");
+  const named = await look(item("named", 4, { report: { channel: "voice" }, item: { resident: { spoken: true, approx: true } } }));
+  assert.equal(named.evidence.named.factors.find((f) => f.key === "location")!.points, 0, "a place that was only named is not an exact location");
+});
+
+test("urgency counts the people and how close the place is to danger-prone ground, apart from reliability", async () => {
+  const near: World = (region, hazard) => ({ ...world(region, hazard), prone: proneIn("hyderabad", hazard) }), ids = { app: { channel: "app", priority: "urgent", depth: "waist" } };
+  const moosa = { lat: 17.3797, lng: 78.4947 }, dry = { lat: 17.52, lng: 78.35 }, there = (id: string, people: number, point: object, hazard = "flood") => item(id, people, { report: { ...ids.app, hazard, point, landmark: id, details: people + " people are stuck in house " + id } });
+  const { evidence, suggestions } = await advise("hyderabad", view(there("dry", 4, dry), there("river", 4, moosa)), near, cacheOnlyGateway(), null);
+  const part = (id: string, label: RegExp) => evidence[id].urgency!.factors.find((f) => label.test(f.label))!.points;
+  assert.deepEqual([part("river", /danger-prone/), part("dry", /danger-prone/)], [15, 0]);
+  assert.match(evidence.river.urgency!.near!, /^Inside an area that flooded before: Moosa Nagar, Chaderghat \(2025\)$/);
+  assert.equal(evidence.river.urgency!.score - evidence.dry.urgency!.score, 15);
+  assert.equal(evidence.river.score, evidence.dry.score, "a dangerous place does not make a report more believable");
+  assert.deepEqual(suggestions.map((s) => s.incident), ["river", "dry"], "the same danger, so the place decides");
+  const crowd = await advise("hyderabad", view(there("few", 2, dry), there("many", 18, { lat: 17.3, lng: 78.35 })), near, cacheOnlyGateway(), null);
+  assert.deepEqual([crowd.evidence.few, crowd.evidence.many].map((e) => e.urgency!.factors.find((f) => f.label === "Number of people")!.points), [2, 18]);
+  assert.equal(crowd.suggestions[0].incident, "many");
+  assert.ok(proneIn("hyderabad", "landslide")!({ lat: 17.4308, lng: 78.4103 }).points > 0, "Jubilee Hills is steep");
+  assert.deepEqual([proneIn("hyderabad", "cyclone"), proneIn("chennai", "flood")], [undefined, undefined], "nothing is made up where we have no map");
 });
 
 test("only the officer gets suggestions", async () => {

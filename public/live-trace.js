@@ -42,8 +42,8 @@ export function follow(read) {
 const span = { mini: 40000, wide: 90000, large: 120000 }, scale = { mini: 0.4, wide: 0.4, large: 0.4 }; // kept while the cards are redrawn
 /** A canvas with the moving line, and `quiet` in its place while there is no signal. */
 export function groundTrace(size, quiet) {
-  const canvas = h("canvas", { class: "ground-line", role: "img", "aria-label": "Live ground movement measured in Kandy, Sri Lanka" });
-  const station = h("div",{class:"signal-caption"},h("b",{},"Kandy, Sri Lanka"),h("span",{},"Ground velocity · "+span[size]/1000+" s"));
+  const canvas = h("canvas", { class: "ground-line", role: "img", "aria-label": "Live ground movement from the regional sensor" });
+  const station = h("div",{class:"signal-caption"},h("b",{},"Ground movement"),h("span",{},"Regional sensor · "+span[size]/1000+" s"));
   const signal = h("div",{},station,canvas);
   const rest = h("div", {}, quiet), words = h("small", { class: "ground-words" }), node = h("div", { class: "ground " + size },signal,rest,words);
   signal.hidden=true;

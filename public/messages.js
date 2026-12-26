@@ -1,5 +1,6 @@
 // Reports that arrive from outside the app: Telegram, WhatsApp, SMS and Bluesky.
 import { h, icon } from "./dom.js";
+import { assistantName } from "./assistant.js";
 
 export const VIA = { telegram: ["Telegram", "telegram"], whatsapp: ["WhatsApp", "whatsapp"], sms: ["SMS", "sms"], bluesky: ["Bluesky", "bluesky"], voice: ["Spoken", "microphone"], call: ["Phone call", "call"] };
 const KIND = { voice: ["microphone", "Voice note"], photo: ["image", "Photo"], pin: ["pin", "Location"] };

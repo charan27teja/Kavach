@@ -6,7 +6,7 @@ import type { AiGateway } from "./ai/gateway.ts";
 import { haversineKm } from "./geo.ts";
 import type { Via } from "./intake.ts";
 import { CONFIG } from "./config.ts";
-import { bandOf, deriveIncident, scoreReport, urgencyOf } from "./pipeline/evidence.ts";
+import { bandOf, deriveIncident, scoreReport, urgencyParts, type Part } from "./pipeline/evidence.ts";
 import { explainPlan } from "./pipeline/explain.ts";
 import { linkReports } from "./pipeline/link.ts";
 import { active, buildPlan, ruleQuestion, verifyCandidates } from "./pipeline/plan.ts";
@@ -22,9 +22,10 @@ type Placed = DeskCase & { point: Spot };
 const placed = (c: DeskCase): c is Placed => !!c.point;
 export type DeskUnit = { id: string; name: string; kind: "boat" | "team"; capacity: number; point: Spot; paused: boolean; stops: { caseId: string; seats: number }[]; aboard: { caseId: string; seats: number }[] };
 export type DeskRelief = { id: string; name: string; point: Spot; capacity?: number; sheltered?: number };
-export type DeskInput = { cases: DeskCase[]; units: DeskUnit[]; relief: DeskRelief[]; localities: { id: string; name: string; lat: number; lng: number; aliases: string[] }[]; now: number };
+export type DeskInput = { cases: DeskCase[]; units: DeskUnit[]; relief: DeskRelief[]; localities: { id: string; name: string; lat: number; lng: number; aliases: string[] }[]; now: number; prone?: (p: Spot) => { points: number; near: string } };
 
 export type Reading = {
+  parts: Part[]; near?: string; // what the urgency is made of, and the danger-prone area beside it
   source: AiSource; language: string; summary: string; band: Incident["band"] | null; urgency: number; proof: number; reliability?: number; tier: Incident["evidence_tier"] | null;
   factors: EvidenceFactor[]; need: NeedType; vulnerable: boolean; forwarded: boolean; reports: number; sources: number; same: string | null; maybe: string[]; flags: string[];
   ask?: string; // what to ask someone who did not say where they are
@@ -46,13 +47,14 @@ const MEDICAL = /\b(dialysis|insulin|oxygen|bleeding|heart|injured|unconscious|p
 const SAFE = /\b(everyone is safe|all safe|safe now|no need of|water has gone down|paani utar gaya|sab theek)\b|सब ठीक|అందరూ క్షేమం/i;
 const script = (t: string) => (/[\u0C00-\u0C7F]/.test(t) ? "Telugu" : /[\u0900-\u097F]/.test(t) ? "Hindi" : /[\u0600-\u06FF]/.test(t) ? "Urdu" : "Not read");
 
+// A number nobody gave, or a depth nobody knows, is not a checkable detail.
 function byRule(c: DeskCase, r: RawReport, place: string): ParsedReport {
   const t = r.text, forwarded = has(t, FORWARDED), safe = !c.people && has(t, SAFE);
   return {
     report_id: c.id, status: "parsed", ai_source: "rule", language: script(t), english_summary: t.slice(0, 220) || c.place,
     need_type: safe ? "all_clear" : !c.people ? "info" : has(t, MEDICAL) ? "medical" : "rescue",
     people_count: c.people || null, vulnerable: has(t, FRAGILE), water_level: (c.depth && c.depth !== "unknown" ? c.depth : null) as WaterLevel | null,
-    firsthand: !forwarded, forwarded, checkable_detail: !forwarded && (c.people > 0 || !!c.depth), observed_at: forwarded ? null : r.sent_at, all_clear_scope: safe ? "unclear" : null,
+    firsthand: !forwarded, forwarded, checkable_detail: !forwarded && ((c.people > 0 && !c.atLeast) || (!!c.depth && c.depth !== "unknown") || has(t, FRAGILE)), observed_at: forwarded ? null : r.sent_at, all_clear_scope: safe ? "unclear" : null,
     place_id: place, location_text: null, location_source: c.approx ? "text" : "gps", linked_report_id: null, location_confidence: c.approx ? "area" : "exact", location_flags: [], suggested_place_id: null, ask_back: null,
   };
 }
@@ -64,9 +66,13 @@ function reminderPoints(c: DeskCase) {
   return minutes >= 60 ? 10 : minutes >= 30 ? 5 : 0;
 }
 
-function withReminder(score: number, group: DeskCase[]) {
-  const best = group.reduce((max, c) => Math.max(max, reminderPoints(c)), 0);
-  return Math.min(100, score + (best ? best + 5 : 0));
+/** Adds what the desk knows beyond the report itself: a reminder, and how close the place is to danger-prone ground. */
+function urgent(parts: Part[], group: DeskCase[], prone?: DeskInput["prone"]) {
+  const best = group.reduce((max, c) => Math.max(max, reminderPoints(c)), 0), all = [...parts];
+  const zone = prone && group.filter(placed).map((c) => prone(c.point)).sort((a, b) => b.points - a.points)[0];
+  if (zone) all.push({ label: "Close to a danger-prone area", points: zone.points, max: CONFIG.PRONE_POINTS[0] });
+  if (best) all.push({ label: "Asked again", points: best + 5, max: 15 });
+  return { parts: all, near: zone?.near, score: Math.min(100, all.reduce((sum, p) => sum + p.points, 0)) };
 }
 
 /** One full pass over the open cases. `ai` may be the cache-only gateway, which keeps every rule working. */
@@ -154,7 +160,8 @@ export async function assess(input: DeskInput, ai: AiGateway, cache: ItemCache |
     const { incident, evidence } = deriveIncident(ref, ref.report_ids.map((id) => byId.get(id)!), linkOf, { place: places.get(ref.place_id)!, dispatched: sent, now, prev: null });
     const done = group.reduce((n, c) => n + c.picked, 0) + sum(sent.map((r) => ({ seats: r.capacity })));
     incident.outstanding = active(incident) ? Math.max(0, (incident.people.supported?.max ?? 4) - done) : 0;
-    incident.urgency = withReminder(incident.urgency, group);
+    const danger = urgent(urgencyParts({ need_type: incident.need_type, water_level: incident.water_level, vulnerable: incident.vulnerable, people_max: incident.people.supported?.max ?? null, waited_min: sent.length ? 0 : now - incident.first_at }), group, input.prone);
+    incident.urgency = danger.score;
     incident.band = bandOf(incident.urgency);
     incidents.set(ref.id, incident);
     // The rescue is booked on one case, so a family reported twice does not take two boats.
@@ -165,11 +172,11 @@ export async function assess(input: DeskInput, ai: AiGateway, cache: ItemCache |
       const { parsed } = byId.get(c.id)!;
       const notes = flags.get(c.id)!;
       if (c.id === lead?.id) for (const d of incident.disputes) notes.push({ resolution: "One report says everyone is safe.", headcount: "Reports disagree on how many: " + [incident.people.supported?.max, ...incident.people.disputed].join(" or ") + ".", water_level: "Reports disagree on the depth." }[d.kind]);
-      readings[c.id] = { source: parsed.ai_source, language: parsed.language, summary: parsed.english_summary, band: active(incident) ? incident.band : null, urgency: incident.urgency, proof: evidence.get(c.id)?.score ?? 0, tier: incident.evidence_tier, factors: evidence.get(c.id)?.factors ?? [], need: parsed.need_type, vulnerable: parsed.vulnerable, forwarded: parsed.forwarded,
+      readings[c.id] = { parts: danger.parts, near: danger.near, source: parsed.ai_source, language: parsed.language, summary: parsed.english_summary, band: active(incident) ? incident.band : null, urgency: incident.urgency, proof: evidence.get(c.id)?.score ?? 0, tier: incident.evidence_tier, factors: evidence.get(c.id)?.factors ?? [], need: parsed.need_type, vulnerable: parsed.vulnerable, forwarded: parsed.forwarded,
         reports: group.length, sources: incident.groups.length, same: lead && lead.id !== c.id ? lead.id : null, maybe: [], flags: notes };
     }
   }
-  for (const p of pairs) readings[p.raw.id] ??= { source: p.parsed.ai_source, language: p.parsed.language, summary: p.parsed.english_summary, band: null, urgency: 0, proof: 0, tier: null, factors: [], need: p.parsed.need_type, vulnerable: false, forwarded: p.parsed.forwarded, reports: 1, sources: 1, same: null, maybe: [], flags: flags.get(p.raw.id)! };
+  for (const p of pairs) readings[p.raw.id] ??= { parts: [], source: p.parsed.ai_source, language: p.parsed.language, summary: p.parsed.english_summary, band: null, urgency: 0, proof: 0, tier: null, factors: [], need: p.parsed.need_type, vulnerable: false, forwarded: p.parsed.forwarded, reports: 1, sources: 1, same: null, maybe: [], flags: flags.get(p.raw.id)! };
   lost.forEach((c, i) => {
     const raw = lostRaws[i], g = read[cases.length + i], rule = byRule(c, raw, "");
     const known = g.status === "parsed" ? g : rule;
@@ -177,9 +184,9 @@ export async function assess(input: DeskInput, ai: AiGateway, cache: ItemCache |
     const parsed: ParsedReport = { ...rule, ...known, need_type: unread ? "rescue" : c.people ? known.need_type : "info", people_count: c.people || null, vulnerable: known.vulnerable || rule.vulnerable,
       water_level: rule.water_level ?? known.water_level, place_id: null, location_source: "none", location_confidence: "unknown" };
     const { score, factors } = scoreReport({ raw, parsed }, [{ raw, parsed }], [[c.id]]);
-    const urgency = c.people ? withReminder(urgencyOf({ need_type: parsed.need_type, water_level: parsed.water_level, people_max: c.people, vulnerable: parsed.vulnerable, waited_min: now - raw.sent_at }), [c]) : 0;
+    const danger = c.people ? urgent(urgencyParts({ need_type: parsed.need_type, water_level: parsed.water_level, people_max: c.people, vulnerable: parsed.vulnerable, waited_min: now - raw.sent_at }), [c]) : null, urgency = danger?.score ?? 0;
     const named = gazetteer.find((p) => p.id === g.place_id);
-    readings[c.id] = { source: parsed.ai_source, language: parsed.language, summary: parsed.english_summary, band: c.people ? bandOf(urgency) : null, urgency, proof: score,
+    readings[c.id] = { parts: danger?.parts ?? [], source: parsed.ai_source, language: parsed.language, summary: parsed.english_summary, band: c.people ? bandOf(urgency) : null, urgency, proof: score,
       tier: score >= CONFIG.TIER_STRONG ? "strong" : score >= CONFIG.TIER_MODERATE ? "moderate" : "weak", factors, need: parsed.need_type, vulnerable: parsed.vulnerable, forwarded: parsed.forwarded,
       reports: 1, sources: 1, same: null, maybe: [], flags: [named && "The message names " + named.name + ". Confirm it before setting the pin.", c.atLeast && "The sender has not said how many people."].filter((x) => !!x) as string[], ask: g.ask_back || CONFIG.ASK_BACK_FALLBACK };
   });

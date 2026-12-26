@@ -1,5 +1,6 @@
 // What our own text model understood from each report, next to the original words. It only reads: the officer decides.
 import { h } from "./dom.js";
+import { readerName } from "./assistant.js";
 import { icon } from "./command-art.js";
 import { priorities } from "./hazards.js";
 

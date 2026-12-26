@@ -1564,9 +1564,9 @@ form > .position {
 #account { display: flex; align-items: center; gap: 8px; }
 .demo-on { background: #5b3fa8; color: #fff; }
 .demo-on:hover { background: #4c3391; }
-.gemini { display: grid; gap: 12px; padding: 18px; border-radius: 20px; background: #eef4fd; }
-.gemini h2, .analysis h2 { display: flex; align-items: center; gap: 8px; font-size: 18px; }
-.gemini h2 .i, .analysis h2 .i { color: var(--blue); }
+.crew-suggestions { display: grid; gap: 12px; padding: 18px; border-radius: 20px; background: #eef4fd; }
+.crew-suggestions h2, .analysis h2 { display: flex; align-items: center; gap: 8px; font-size: 18px; }
+.crew-suggestions h2 .i, .analysis h2 .i { color: var(--blue); }
 .ai-state { font-weight: 650; color: var(--muted); }
 .ai-state.live { color: var(--teal); }
 .move { display: grid; gap: 8px; padding: 14px; border-radius: 16px; background: #fff; animation: rise 0.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
@@ -1625,7 +1625,7 @@ form > .position {
 @keyframes rise { from { transform: translateY(16px); opacity: 0; } }
 @media (max-width: 820px) {
   #account .link { padding-inline: 8px; }
-  .gemini { margin-inline: -6px; padding: 14px; }
+  .crew-suggestions { margin-inline: -6px; padding: 14px; }
   .flood-card { top: 68px; left: 12px; width: calc(100% - 24px); }
   .emergency { white-space: nowrap; }
 }

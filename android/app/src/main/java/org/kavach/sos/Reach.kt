@@ -71,7 +71,7 @@ class Reach(private val ctx: Context, private val relay: Relay, private val pref
 
     /** Brings my own SOS and the ones I carry to the desk. Runs often, and asks again only when something is open. */
     fun tick() {
-        text(); speak()
+        text(); speak(); warnings()
         if (busy || !reachable()) return
         val all = listOfNotNull(relay.mine) + if (relay.helps) relay.held.values else emptyList()
         val fresh = all.filter { it.brought < it.sos.update }
@@ -100,6 +100,24 @@ class Reach(private val ctx: Context, private val relay: Relay, private val pref
     fun callMe(id: Int) { if (!reachable()) return; val where = address
         look.execute { runCatching { (URL("$where/api/v1/resident/call").openConnection() as HttpURLConnection).run { requestMethod = "POST"; connectTimeout = 4000; readTimeout = 4000; doOutput = true; setRequestProperty("content-type", "application/json"); setRequestProperty("x-session-id", session)
             try { outputStream.use { it.write("{\"wish\":${id.toLong() and 0xFFFFFFFFL}}".toByteArray()) }; responseCode } finally { disconnect() } } } } }
+    private var warnedAt = 0L
+    /** Asks the desk for warnings. Quick while the app is open, slower in a pocket. */
+    private fun warnings() {
+        val now = System.currentTimeMillis()
+        if (!reachable() || now - warnedAt < (if (SosService.open) 4000 else 12_000)) return
+        warnedAt = now; val where = address
+        look.execute {
+            val got = runCatching { (URL("$where/api/v1/alerts").openConnection() as HttpURLConnection).run { connectTimeout = 5000; readTimeout = 5000; instanceFollowRedirects = false; setRequestProperty("x-session-id", session)
+                try { if (responseCode != 200) error("answered $responseCode"); read(inputStream.bufferedReader().readText()) } finally { disconnect() } } }.getOrNull() ?: return@execute
+            main.post { var news = false; for (w in got) if (relay.warnings.take(w, null)) news = true; if (news) changed() }
+        }
+    }
+    internal fun read(text: String): List<Warning> {
+        val list = JSONObject(text).getJSONArray("alerts")
+        return (0 until list.length()).mapNotNull { i -> val o = list.getJSONObject(i); val c = o.getJSONObject("center")
+            Warning(o.getLong("id").toInt(), o.getLong("until"), c.getDouble("lat"), c.getDouble("lng"), o.getDouble("km"), Hazard.entries.firstOrNull { it.name.equals(o.getString("hazard"), true) } ?: return@mapNotNull null,
+                Level.entries.getOrNull(o.getInt("level")) ?: return@mapNotNull null, o.optBoolean("test"), if (o.isNull("value")) null else o.getDouble("value"), 0, o.getInt("update"), o.optString("place")) }
+    }
     private var speaking = false
     private var spokeAt = 0L
     /** The recording in one piece, as soon as the desk has the SOS it belongs to. */

@@ -29,7 +29,7 @@ export const urgency = (s: Pick<Sos, "depth" | "vulnerable">): Sos["priority"] =
 const MARK = 0x4b, SOS = 0x11, ANSWER = 0x21, FULL = 0xffffff, MINUTE = 60_000;
 
 /** CRC-16/CCITT-FALSE. The number of phones changes on the way, so it does not count. */
-function sum(b: Uint8Array, end: number, skipHops: boolean) {
+export function checksum(b: Uint8Array, end: number, skipHops: boolean) {
   let crc = 0xffff;
   for (let i = 0; i < end; i++) {
     crc ^= (skipHops && i === 17 ? b[i] & 0x0f : b[i]) << 8;
@@ -50,14 +50,14 @@ export function encodeSos(s: Omit<Sos, "priority">): Uint8Array {
   b[15] = (hazardsOf.indexOf(s.hazard) << 5) | (depthsOf.indexOf(s.depth) << 2) | ((s.update >> 4) & 3);
   b[16] = (wheresOf.indexOf(s.where) << 5) | (s.safe ? 16 : 0) | (s.update & 15);
   b[17] = (Math.min(15, s.hops) << 4) | (s.point ? nibble(s.accuracy) : 0);
-  v.setUint16(18, sum(b, 18, true));
+  v.setUint16(18, checksum(b, 18, true));
   return b;
 }
 /** Null for anything that is not a complete Pehara SOS. Other apps may use the same test number. */
 export function decodeSos(b: Uint8Array, now = Date.now()): Sos | null {
   if (b.length !== 20 || b[0] !== MARK || b[1] !== SOS) return null;
   const v = new DataView(b.buffer, b.byteOffset, 20);
-  if (v.getUint16(18) !== sum(b, 18, true)) return null;
+  if (v.getUint16(18) !== checksum(b, 18, true)) return null;
   const hazard = hazardsOf[b[15] >> 5], depth = depthsOf[(b[15] >> 2) & 7], where = wheresOf[b[16] >> 5], vulnerable = !!(b[14] & 1);
   if (!hazard || !depth || !where || !v.getUint32(2)) return null;
   const lat = (b[8] << 16) | v.getUint16(9), lng = (b[11] << 16) | v.getUint16(12);
@@ -76,11 +76,11 @@ export function encodeAnswers(list: { id: number; answer: Answer }[]): Uint8Arra
   const b = new Uint8Array(20), v = new DataView(b.buffer);
   b[0] = MARK; b[1] = ANSWER;
   list.forEach(({ id, answer }, i) => { b[2] |= answersOf.indexOf(answer) << (6 - 2 * i); v.setUint32(3 + 4 * i, id); });
-  b[19] = sum(b, 19, false) & 0xff;
+  b[19] = checksum(b, 19, false) & 0xff;
   return b;
 }
 export function decodeAnswers(b: Uint8Array): { id: number; answer: Answer }[] | null {
-  if (b.length !== 20 || b[0] !== MARK || b[1] !== ANSWER || b[19] !== (sum(b, 19, false) & 0xff)) return null;
+  if (b.length !== 20 || b[0] !== MARK || b[1] !== ANSWER || b[19] !== (checksum(b, 19, false) & 0xff)) return null;
   const v = new DataView(b.buffer, b.byteOffset, 20);
   return [0, 1, 2, 3].map((i) => ({ id: v.getUint32(3 + 4 * i), answer: answersOf[(b[2] >> (6 - 2 * i)) & 3] })).filter((x) => x.id);
 }
@@ -93,26 +93,26 @@ export type Piece = { id: number; take: number; total: number; index: number; so
 export function encodePiece(p: Piece): Uint8Array {
   const b = new Uint8Array(11 + p.sound.length), v = new DataView(b.buffer);
   b[0] = MARK; b[1] = VOICE; v.setUint32(2, p.id); b[6] = p.take; b[7] = p.total; b[8] = p.index; b.set(p.sound, 9);
-  v.setUint16(b.length - 2, sum(b, b.length - 2, false));
+  v.setUint16(b.length - 2, checksum(b, b.length - 2, false));
   return b;
 }
 export function decodePiece(b: Uint8Array): Piece | null {
   if (b.length < 12 || b.length > 250 || b[0] !== MARK || b[1] !== VOICE) return null;
   const v = new DataView(b.buffer, b.byteOffset, b.length);
-  if (v.getUint16(b.length - 2) !== sum(b, b.length - 2, false) || !v.getUint32(2) || !b[7] || b[8] >= b[7]) return null;
+  if (v.getUint16(b.length - 2) !== checksum(b, b.length - 2, false) || !v.getUint32(2) || !b[7] || b[8] >= b[7]) return null;
   return { id: v.getUint32(2), take: b[6], total: b[7], index: b[8], sound: b.slice(9, -2) };
 }
 /** "Please call me": "K", 0x33, a number for this wish, checksum in the last two of 20 bytes. */
 export function decodeWish(b: Uint8Array): number | null {
   if (b.length !== 20 || b[0] !== MARK || b[1] !== 0x33) return null;
   const v = new DataView(b.buffer, b.byteOffset, 20);
-  return v.getUint16(18) === sum(b, 18, false) ? v.getUint32(2) || null : null;
+  return v.getUint16(18) === checksum(b, 18, false) ? v.getUint32(2) || null : null;
 }
 export function encodeHeard(list: { id: number; take: number }[]): Uint8Array {
   const b = new Uint8Array(20), v = new DataView(b.buffer);
   b[0] = MARK; b[1] = HEARD;
   list.slice(0, 3).forEach(({ id, take }, i) => { v.setUint32(2 + 5 * i, id); b[6 + 5 * i] = take; });
-  v.setUint16(18, sum(b, 18, false));
+  v.setUint16(18, checksum(b, 18, false));
   return b;
 }
 export const toHex = (b: Uint8Array) => Buffer.from(b).toString("hex");

@@ -48,7 +48,7 @@ export function commandMonitor({ read, render, locate }) {
   function groundSection() {
     return h("section", {class:"feed-chart"},
       h("h2",{},"Live ground movement"), h("small",{},"Last 2 minutes · real sensor"), groundTrace("large", h("div",{class:"empty-plot"},"Waiting for the sensor")),
-      h("small",{},"This sensor is about 1,150 km from Hyderabad. It shows live ground movement there and never raises an alert here."));
+      h("small",{},"This is a regional sensor, not one in this city. It never raises an alert here."));
   }
   function context(row) {
     const words = plainWords(key, row);
@@ -63,7 +63,7 @@ export function commandMonitor({ read, render, locate }) {
     if (key === "bhu" && row.events) {
       if (!row.events.length) info.append(h("b",{},row.last ? "None in the past 24 hours. Last nearby:" : "None in the past 30 days"));
       for (const e of row.events.length ? row.events : row.last ? [row.last] : []) info.append(h("button", { class:"link", onclick: () => locate(e.point) },
-        quakeName(e) + " · " + (e.place ?? "Location unnamed") + " · " + e.km + " km · " + stamp(e.time)));
+        quakeName(e) + " · " + e.km + " km · " + stamp(e.time)));
     }
     return info;
   }

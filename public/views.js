@@ -7,6 +7,7 @@ import { categories, emergencies, reportFilters, ringCounts, rings, urgency } fr
 import { vessel } from "./vessel.js";
 import { connectDialog, messagesPage, viaTag, waiting as unread } from "./messages.js";
 import { talk } from "./voice.js";
+import { assistantName } from "./assistant.js";
 import { pickupLink } from "./pickup-link.js";
 import { reportAlerts } from "./report-alerts.js";
 
@@ -61,7 +62,7 @@ const km = (a, b) => {
   return Math.hypot(x, y);
 };
 const far = (d) => (d < 1 ? Math.max(10, Math.round(d * 100) * 10) + " m" : d.toFixed(1) + " km");
-const SOURCE = { live: "Gemini", cache: "Gemini", rule: "Rules", fallback: "Rules" };
+const assistantReading = (source) => source === "live" || source === "cache";
 const PROOF = { direct: ["eye", "Saw it themselves"], location: ["pin", "Exact place"], time: ["clock", "Fresh"], detail: ["list", "Can be checked"], support: ["people", "Others agree"] };
 const coord = (p) => p.lat.toFixed(5) + ", " + p.lng.toFixed(5);
 const sum = (a) => a.reduce((n, s) => n + s.seats, 0);
@@ -980,7 +981,7 @@ export async function start(api) {
           h("span", {}, label));
       }));
   }
-  function gemini(list) {
+  function suggestionsPanel(list) {
     const b = data.brief;
     const on = b.gemini.on && !b.gemini.down;
     const send = (x) => ({ action: "assign", caseId: x.caseId, updated: report(x.caseId).updated, seats: x.seats, first: false, ...(x.reliefId ? { reliefId: x.reliefId } : {}) });
@@ -998,8 +999,8 @@ export async function start(api) {
       await refresh(true);
       notify(done + (done === 1 ? " crew is" : " crews are") + " on the way.");
     };
-    return h("section", { class: "gemini", "aria-label": "Suggested next moves" },
-      div("row", h("h2", {}, icon("chip", 20), on ? "Gemini suggests" : "Suggested next"), h("small", { class: "ai-state" + (on ? " live" : "") }, on ? "Live" : b.gemini.down ? "Gemini is busy, using rules" : "Rules, no Gemini key")),
+    return h("section", { class: "crew-suggestions", "aria-label": "Suggested next moves" },
+      div("row", h("h2", {}, icon("chip", 20), on ? assistantName+" suggests" : "Suggested next"), on && h("small", { class: "ai-state live" }, "Live")),
       !list.length && p(active().some((c) => !c.device && need(c) > 0) ? "No suggested crew right now." : "No additional assignments suggested."),
       ...list.slice(0, 3).map((x) => {
         const c = report(x.caseId), u = unit(x.unitId), to = landmark(x.reliefId);
@@ -1066,7 +1067,7 @@ export async function start(api) {
       ontoggle: (e) => { if (e.target.isConnected) showMoves = e.target.open; },
     }, h("summary", {}, icon("chip", 18),
       h("strong", {}, "Dispatch suggestions" + (suggestions.length ? " (" + suggestions.length + ")" : "")),
-      h("small", {}, summary.gemini.on && !summary.gemini.down ? "Gemini" : "Rules"), icon("down", 16)), gemini(suggestions));
+      h("small", {}, summary.gemini.on && !summary.gemini.down ? assistantName : "Rules"), icon("down", 16)), suggestionsPanel(suggestions));
 
     function update() {
       query = search.value;
@@ -1138,8 +1139,8 @@ export async function start(api) {
     const twins = [...new Set([r.same, ...r.maybe].filter((id) => id && report(id) && report(id).device === c.device && !report(id).closed))];
     const event = c.event && c.point && !c.located && city?.floods.find((f) => f.id === c.event);
     return h("section", { class: "analysis" },
-      div("row", h("h2", {}, icon("chip", 19), SOURCE[r.source] === "Gemini" ? "Gemini read this" : "Desk check"), level(c, r)),
-      SOURCE[r.source] === "Gemini" && r.language !== "English" && div("translated", h("small", {}, "From " + r.language), p(r.summary)),
+      div("row", h("h2", {}, icon("chip", 19), assistantReading(r.source) ? assistantName+" read this" : "Desk check"), level(c, r)),
+      assistantReading(r.source) && r.language !== "English" && div("translated", h("small", {}, "From " + r.language), p(r.summary)),
       ...r.flags.map((f) => div("flag", icon("contradiction", 17), f)),
       div("proof", h("strong", {}, r.reliability ?? r.proof), h("span", {}, "of 100 reliability"), h("i", { style: { "--v": (r.reliability ?? r.proof) / 100 } })),
       c.raisedAt && c.people > c.picked && h("small", {}, "Evidence " + r.proof + " · Resident follow-up +" + ((r.reliability ?? r.proof) - r.proof) + " · Urgency " + r.urgency + "/100"),

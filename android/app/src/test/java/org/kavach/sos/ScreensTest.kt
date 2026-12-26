@@ -192,7 +192,40 @@ class ScreensTest {
     }
     @Test fun `one touch asks for a call, and the button says so for a while`() {
         assertEquals("4b3312345678000000000000000000000000fb3a", Packet.hex(Packet.wish(0x12345678)))
-        val a = open(); touch(a, R.string.call_me); assertTrue(hub.wished()); assertTrue(says(a, a.getString(R.string.rings))); shot(a, "more-18-call"); rest(24_000); assertTrue(says(a, a.getString(R.string.call_me)))
+        val a = open(); touch(a, R.string.call_me); assertTrue(hub.wished()); assertTrue(says(a, a.getString(R.string.rings))); shot(a, "more-18-call"); hub.wishedAt -= 24_000; rest(4000); // the app reads the real clock, which a test cannot move
+        assertTrue(says(a, a.getString(R.string.call_me)))
         touch(a, R.string.home); assertTrue(says(a, a.getString(R.string.call_me))); shot(a, "more-19-call-home")
+    }
+
+    private fun warn(id: Int, hazard: Hazard, level: Level, km: Double, value: Double, test: Boolean = false, update: Int = 0) { hub.relay.hear(Warning.encode(Warning(id, System.currentTimeMillis() + 6 * 3600_000, 17.3753, 78.4983, km, hazard, level, test, value, 0, update)), "desk", -50); hub.changed(true); rest(2500) }
+    private fun warnings(tag: String) {
+        app.getSharedPreferences("kavach", Context.MODE_PRIVATE).edit().putBoolean("welcomed", true).commit()
+        val a = open(); touch(a, R.string.alerts); assertTrue(says(a, a.getString(R.string.calm_title))); shot(a, "$tag-w1-calm")
+        hub.stood(17.379, 78.495); warn(1, Hazard.FLOOD, Level.DANGER, 3.5, 6.4); assertTrue(says(a, a.getString(R.string.in_area))); shot(a, "$tag-w2-inside")
+        hub.stood(17.45585, 78.66667); warn(1, Hazard.FLOOD, Level.DANGER, 3.5, 6.4, update = 1); warn(2, Hazard.CYCLONE, Level.READY, 46.0, 112.0, true); shot(a, "$tag-w3-two")
+        warn(1, Hazard.FLOOD, Level.OVER, 3.5, 6.4, update = 2); warn(2, Hazard.CYCLONE, Level.OVER, 46.0, 112.0, true, 1); assertTrue(says(a, a.getString(R.string.calm_title)))
+    }
+    @Test fun `warnings, English`() = warnings("en")
+    @Test @Config(qualifiers = "w360dp-h780dp-night-xhdpi") fun `warnings, night`() = warnings("night")
+    @Test @Config(qualifiers = "te-w360dp-h780dp-xhdpi") fun `warnings, Telugu`() = warnings("te")
+    @Test @Config(qualifiers = "hi-w320dp-h640dp-xhdpi") fun `warnings, small phone, Hindi`() = warnings("hi-small")
+    @Test fun `a warning is told once by a notification, again when it changes, and survives a restart`() {
+        app.getSharedPreferences("kavach", Context.MODE_PRIVATE).edit().putBoolean("welcomed", true).commit()
+        val n = shadowOf(app.getSystemService(android.app.NotificationManager::class.java)); val service = Robolectric.buildService(SosService::class.java).create().startCommand(0, 1)
+        hub.stood(17.379, 78.495); warn(9, Hazard.FLOOD, Level.DANGER, 3.5, 6.4)
+        val told = n.getNotification(10)!!; assertEquals("alarm", told.channelId)
+        assertEquals("Flood. Danger. Act now.", told.extras.getString("android.title")); assertTrue(told.extras.getString("android.text")!!.startsWith("You are inside the danger area"))
+        app.getSystemService(android.app.NotificationManager::class.java).cancel(10); warn(9, Hazard.FLOOD, Level.DANGER, 3.5, 6.4); assertNull("not twice", n.getNotification(10))
+        Hub.drop(); assertEquals(1, hub.relay.warnings.running().size); assertTrue(hub.relay.warnings.running().single().seen)
+        service.destroy()
+    }
+    @Test fun `far from a danger the phone does not ring like an alarm`() {
+        val n = shadowOf(app.getSystemService(android.app.NotificationManager::class.java)); val service = Robolectric.buildService(SosService::class.java).create().startCommand(0, 1)
+        hub.stood(17.45585, 78.66667); warn(8, Hazard.FLOOD, Level.DANGER, 3.5, 6.4, true); val told = n.getNotification(10)!!
+        assertEquals("loud", told.channelId); assertEquals("Test: Flood. Danger. Act now.", told.extras.getString("android.title")); service.destroy()
+    }
+    @Test fun `the desk's list of warnings is read`() {
+        val w = hub.reach.read("""{"now":1,"alerts":[{"id":4294967294,"hazard":"cyclone","level":1,"center":{"lat":17.385,"lng":78.4867},"km":46,"place":"All of Hyderabad","value":null,"test":true,"sentAt":1,"until":2000,"update":3},{"id":5,"hazard":"later","level":1,"center":{"lat":1,"lng":1},"km":1,"place":"x","value":1,"test":false,"until":1,"update":0}]}""").single()
+        assertEquals(Warning(-2, 2000, 17.385, 78.4867, 46.0, Hazard.CYCLONE, Level.READY, true, null, 0, 3, "All of Hyderabad"), w)
     }
 }

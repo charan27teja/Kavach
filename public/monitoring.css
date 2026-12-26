@@ -1,0 +1,205 @@
+/* The Monitoring page: one large map of the real ground, a bar of time under it, and the readings beside it. */
+#stage #watch {--r0:#0b7a55;--r1:#a8500a;--r2:#c2222d;--rx:#5b6f78;--test:#b4500b}
+#stage #watch,#livestrip {font-variant-numeric:tabular-nums}
+
+/* ---------- Page ---------- */
+body[data-view=desk][data-tab=monitoring] #stage #watch {display:flex}
+@media (min-width:761px) {
+  body[data-view=desk][data-tab=monitoring]:not(.wide) #stage {--ledger:clamp(352px,26.5vw,476px)}
+  body[data-view=desk][data-tab=monitoring]:not(.wide) #stage #desk {right:calc(var(--ledger) + 28px)}
+  body[data-view=desk][data-tab=monitoring] #stage #watch {left:auto;width:var(--ledger)}
+}
+body[data-view=desk][data-tab=monitoring].wide #stage #watch {display:none}
+/* Street plan, 3D and network belong to Operations. Here the hazard chooses the picture. */
+body[data-tab=monitoring] #stage #atlas :is(.map-switch,.map-note,#legend,#layers,.urban-menu,#gaugeButton,.musi-key,.map-offset) {display:none}
+body[data-tab=monitoring] #stage #atlas {--edge:14px}
+body[data-tab=monitoring] #stage #atlas:has(#livestrip:not([hidden])) :is(#mapTools) {bottom:calc(var(--edge) + 126px)}
+body[data-tab=monitoring] #stage #atlas:has(#livestrip:not([hidden])) .credits {bottom:calc(var(--edge) + 76px)}
+/* New reports show up over the map, so the readings stay readable. */
+@media (min-width:761px) {body[data-view=desk][data-tab=monitoring]:not(.wide) .report-alerts {right:calc(clamp(352px,26.5vw,476px) + 44px);top:88px}}
+.wind-streaks {position:absolute;left:0;top:0;pointer-events:none;transition:opacity .3s}
+
+/* ---------- Readings ---------- */
+body[data-view=desk] #stage #watch {position:absolute;flex-direction:column;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;color:var(--navy);padding:0}
+#stage #watch>* {flex:none}
+#stage #watch button {font-family:inherit;cursor:pointer}
+#stage #watch .watch-head {padding:22px 24px 18px;border-bottom:1px solid var(--line)}
+#stage #watch .watch-line {display:flex;align-items:center;flex-wrap:wrap;gap:3px 6px;font-size:14px;color:var(--muted)}
+#stage #watch .city-state {display:flex;align-items:center;gap:8px;font-weight:700;color:var(--state)}
+#stage #watch .city-state::before {content:"";width:10px;height:10px;border-radius:50%;background:currentColor}
+#stage #watch .r0 {--state:var(--r0)}
+#stage #watch .r1 {--state:var(--r1)}
+#stage #watch .r2 {--state:var(--r2)}
+#stage #watch .rx {--state:var(--rx)}
+#stage #watch :is(.pulse,.paused) {margin-left:auto;font-size:13px}
+#stage #watch .paused {color:var(--r1)}
+#stage #watch h2 {margin:9px 0 0;font-size:clamp(20px,1.55vw,27px);line-height:1.18;font-weight:690;letter-spacing:-.032em;text-wrap:balance}
+#stage #watch .test-line-head {display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;font-size:13.5px;line-height:1.35;color:var(--test);font-weight:600}
+#watch>#liveButton {display:none}
+#stage #watch .test-line-head #liveButton {display:block;flex:none;min-height:36px;padding:0 14px;border-radius:12px;background:#fff;color:#8f3d08;font-size:13.5px;font-weight:660;box-shadow:var(--raise)}
+#stage #watch .test-line-head #liveButton:hover {background:#fff4ea}
+
+#stage #watch .reading-row {border-bottom:1px solid var(--line);position:relative}
+#stage #watch .reading-head {
+  display:grid;grid-template-columns:26px minmax(0,1.35fr) minmax(56px,.8fr) auto;align-items:center;gap:13px;
+  width:100%;min-height:74px;padding:12px 24px;text-align:left;color:inherit;background:none;border:0;transition:background .16s
+}
+#stage #watch .reading-head:hover {background:#e9f5f2}
+#stage #watch .reading-head:focus-visible {outline-offset:-3px}
+#stage #watch .reading-head .hazard-sign {color:var(--ink)}
+#stage #watch .about {display:grid;gap:2px;min-width:0}
+#stage #watch .about strong {font-size:16px;font-weight:670;letter-spacing:-.015em}
+#stage #watch .about small {font-size:13px;line-height:1.32;color:var(--muted);font-weight:500}
+#stage #watch .in-words.l1 {color:var(--r1);font-weight:620}
+#stage #watch .in-words.l2 {color:var(--r2);font-weight:660}
+#stage #watch .in-words.test {color:var(--test);font-weight:620}
+#stage #watch .value {font-size:17px;font-weight:690;letter-spacing:-.025em;white-space:nowrap;min-width:74px;text-align:right;transition:font-size .2s}
+#stage #watch .testing .value {color:var(--test)}
+#stage #watch .testing .value.over {color:var(--r2)}
+#stage #watch .reading-head .trace {display:block;width:100%;height:34px;color:var(--ink);pointer-events:none}
+#stage #watch .reading-head .trace .sweep {display:none}
+#stage #watch .testing .reading-head .trace {visibility:hidden}
+#stage #watch .reading-head .empty-plot {font-size:0;padding:0;background:none}
+
+/* The open one. A bar in the colour of its hazard ties it to the map. */
+#stage #watch .reading-row.open {background:#fff;box-shadow:inset 4px 0 var(--ink)}
+#stage #watch .open .reading-head {grid-template-columns:26px minmax(0,1fr) auto;padding-top:17px;padding-bottom:4px}
+#stage #watch .open .reading-head:hover {background:none}
+#stage #watch .open .about strong {font-size:18px}
+#stage #watch .open .value {font-size:clamp(27px,2.1vw,36px);letter-spacing:-.045em;line-height:1}
+#stage #watch .reading-open {display:grid;gap:10px;padding:8px 24px 20px}
+#stage #watch .graph-name {display:block;font-size:12.5px;color:var(--muted);margin-bottom:2px}
+#stage #watch .reading-open .trace {width:100%;height:auto;margin:0;color:var(--ink)}
+#stage #watch .reading-open .trace .sweep {display:none}
+#stage #watch .reading-open :is(.ground-line,.test-line) {display:block;width:100%;height:132px;color:var(--ink)}
+#stage #watch .reading-open .test-only .graph {background:#fff6ec;border-radius:12px;padding:9px 11px}
+#stage #watch .signal-caption {display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted)}
+#stage #watch .signal-caption b {font-weight:500}
+#stage #watch .empty-plot {display:grid;place-items:center;min-height:62px;background:#eff6f4;border-radius:12px;color:var(--muted);font-size:13.5px;font-weight:560;padding:12px}
+#stage #watch .facts {list-style:none;margin:8px 0 0;padding:0;display:grid;gap:3px;font-size:13.5px;line-height:1.4;color:#27434f}
+#stage #watch small {font-size:12.5px;line-height:1.4;color:var(--muted)}
+#stage #watch .real-now {display:block;margin-top:7px;color:#27434f}
+#stage #watch .near-limit {color:var(--test);font-weight:620}
+#watch .testing .real-only,#watch .reading-row:not(.testing) .test-only {display:none}
+
+/* ---------- Test ---------- */
+#stage #watch .test-fold {border-top:1px solid var(--line);margin-top:2px}
+#stage #watch .test-fold summary {display:flex;align-items:center;justify-content:space-between;min-height:42px;padding:0 2px;font-size:14.5px;font-weight:650;color:#07605c;cursor:pointer;list-style:none}
+#stage #watch .test-fold summary::-webkit-details-marker {display:none}
+#stage #watch .test-fold summary::after {content:"";width:7px;height:7px;margin-right:5px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .18s}
+#stage #watch .test-fold[open] summary::after {transform:rotate(225deg)}
+#stage #watch .test-fold summary:hover {color:#003f3d;background:#f0f8f6}
+#stage #watch .testing .test-fold summary {display:none}
+#stage #watch .meter {padding:4px 0 6px}
+#stage #watch .testing .meter {padding-top:13px}
+#stage #watch .meter-row {display:flex;align-items:center;gap:10px;font-size:14px}
+#stage #watch .meter-row>b {font-weight:640;margin-right:auto}
+#stage #watch .meter-value {display:flex;align-items:center;gap:5px;color:var(--muted);font-size:13px}
+#stage #watch .meter-value input {width:58px;min-height:34px;border:0;border-radius:10px;padding:0 8px;text-align:right;font:660 15px Archivo,system-ui;color:var(--navy);background:#e9f2f0;box-shadow:var(--pressed)}
+#stage #watch .meter-value input::-webkit-inner-spin-button {display:none}
+#stage #watch .reset-meter {min-height:34px;padding:0 4px;color:#0b6a65;font-size:13.5px;font-weight:660}
+#stage #watch .reset-meter:disabled {color:#8aa0a6;cursor:default}
+#stage #watch .meter-slider {position:relative;padding-bottom:19px}
+#stage #watch .meter-slider::before {content:"";position:absolute;left:50%;top:4px;height:24px;border-left:2px solid var(--r2);z-index:1;pointer-events:none}
+#stage #watch .meter-limit {position:absolute;left:50%;bottom:0;transform:translateX(-50%);white-space:nowrap;font-size:12px;color:#8f2a22}
+#stage #watch .meter-slider input {appearance:none;display:block;width:100%;height:32px;margin:0;background:none;cursor:pointer}
+#stage #watch .meter-slider input::-webkit-slider-runnable-track {height:8px;border-radius:4px;background:linear-gradient(90deg,var(--fill,#0b7f79) var(--p,0%),#d5e4e1 var(--p,0%))}
+#stage #watch .meter-slider input::-moz-range-track {height:8px;border-radius:4px;background:linear-gradient(90deg,var(--fill,#0b7f79) var(--p,0%),#d5e4e1 var(--p,0%))}
+#stage #watch .meter-slider input::-webkit-slider-thumb {appearance:none;width:22px;height:22px;margin-top:-7px;border-radius:50%;background:#fff;border:0;box-shadow:0 0 0 1px #17465c3d,0 2px 6px #0b334447;position:relative;z-index:2}
+#stage #watch .meter-slider input::-moz-range-thumb {width:22px;height:22px;border-radius:50%;background:#fff;border:0;box-shadow:0 0 0 1px #17465c3d,0 2px 6px #0b334447}
+#stage #watch .meter.on {--fill:#d9741a}
+#stage #watch .meter.over {--fill:#c2222d}
+#stage #watch .watch-alert {display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 10px 10px 14px;border-radius:14px;background:#c2222d;color:#fff;font-size:14.5px}
+#stage #watch .watch-alert small {color:#ffe3e0}
+#stage #watch .accept-watch {min-height:36px;padding:0 15px;border-radius:11px;background:#fff;color:#9d1a24;font-size:14px;font-weight:680}
+#stage #watch .accept-watch:hover {background:#ffeeec}
+#stage #watch .link-row {display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:42px;padding:0 2px;text-align:left;color:#07605c;font-size:14.5px;font-weight:650;border-top:1px solid var(--line)}
+#stage #watch .link-row:hover {color:#003f3d;background:#f0f8f6}
+#stage #watch .no-feed {display:grid;gap:4px;padding:18px 24px}
+
+/* ---------- Replay of a past flood ---------- */
+#stage #watch .replay {display:grid;gap:8px;font-size:14px}
+#stage #watch .replay h3 {margin:6px 0 0;font-size:16px}
+#stage #watch .alert-row {display:flex;align-items:center;justify-content:space-between;gap:8px}
+#stage #watch .replay .soft {min-height:34px;padding:0 13px;border-radius:11px;font-size:13px}
+#stage #watch .source {display:grid;gap:2px;line-height:1.4}
+#stage #watch .zone {display:flex;align-items:center;gap:10px;width:100%;min-height:44px;text-align:left;font-size:14px;border-bottom:1px solid var(--line)}
+#stage #watch .zone b {margin-left:auto}
+#stage #watch .zone:hover {background:#f0f8f6}
+
+/* ---------- The next 24 hours, in the room under the list ---------- */
+#stage #watch>.outlook {display:block;border:0;padding:20px 24px 4px}
+#stage #watch>.outlook .title {display:block}
+#stage #watch>.outlook h2 {margin:0;font-size:16px;letter-spacing:-.015em}
+#stage #watch>.outlook .title .in-words {display:none}
+#stage #watch>.outlook .aheads {display:grid;grid-template-columns:1fr 1fr;gap:14px 22px;margin-top:12px}
+#stage #watch>.outlook .ahead {display:grid;gap:1px;padding:0;border:0;border-radius:0;background:none}
+#stage #watch>.outlook .ahead h3 {font-size:13px;font-weight:560;color:var(--muted);gap:6px}
+#stage #watch>.outlook .ahead h3 .hazard-sign {width:15px;height:15px}
+#stage #watch>.outlook .ahead strong {font-size:16px;font-weight:670;line-height:1.25}
+#stage #watch>.outlook .ahead :is(.course,.axis,small,.in-words) {display:none}
+#stage #watch>.outlook>small {display:none}
+#stage #watch .watch-foot {margin-top:auto;padding:18px 24px 18px;font-size:12px;line-height:1.45;color:var(--muted)}
+
+/* ---------- Live strip ---------- */
+#livestrip {position:absolute;inset:auto 0 0;z-index:5;display:flex;align-items:center;gap:30px;height:76px;padding:0 22px;border-radius:0 0 20px 20px;background:var(--paper);box-shadow:0 -1px 0 #cfe0dd,0 -8px 24px #0b33441f;color:var(--navy)}
+#livestrip[hidden] {display:none}
+#livestrip>div {display:grid;gap:1px;line-height:1.25;white-space:nowrap}
+#livestrip strong {font-size:18px;font-weight:690;letter-spacing:-.03em}
+#livestrip small {font-size:12.5px;color:var(--muted)}
+#livestrip .live {display:flex;align-items:center;gap:10px}
+#livestrip .live i {width:11px;height:11px;border-radius:50%;background:#0b9a6c;animation:live-dot 2.2s ease-out infinite}
+@keyframes live-dot {from{box-shadow:0 0 0 0 #0b9a6c66}to{box-shadow:0 0 0 9px #0b9a6c00}}
+#livestrip ol {flex:1;display:flex;justify-content:space-between;gap:6px;min-width:0;margin:0;padding:0 0 0 30px;list-style:none;border-left:1px solid #cfe0dd}
+#livestrip li {display:grid;justify-items:center;gap:1px;line-height:1.25}
+#livestrip li b {font-size:17px;font-weight:660;letter-spacing:-.02em}
+#livestrip li em {font-size:12px;font-style:normal;color:#1c62a8}
+#livestrip .unit {align-self:center;margin-left:-14px}
+
+/* ---------- On the map ---------- */
+#atlas #dive {position:absolute;z-index:4;right:calc(var(--edge) + 58px);bottom:16px;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 17px 0 14px;border:0;border-radius:15px;background:linear-gradient(145deg,#007b71,#005b61 65%,#064961);color:#fff;font:660 14px/1.2 Archivo,sans-serif;white-space:nowrap;cursor:pointer;box-shadow:inset 1px 2px 3px #a4fff55c,0 3px 12px #002b4159}
+#atlas:has(#livestrip:not([hidden])) #dive {bottom:90px}
+#atlas #dive:hover {background:linear-gradient(145deg,#00887d,#006a70 65%,#0a5570)}
+#atlas #dive[hidden],body.riding #dive,body.picking #dive {display:none}
+#atlas #affected {position:absolute;z-index:3;left:14px;top:14px;width:244px;max-height:calc(100% - 118px);overflow:auto;scrollbar-width:thin;background:var(--paper);border-radius:18px;box-shadow:var(--lift);padding:14px 16px;color:var(--navy);font-size:13.5px;line-height:1.35}
+#atlas #affected[hidden],body.riding #affected,body.picking #affected {display:none}
+#affected .head {display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;padding:0 0 9px;cursor:pointer;color:inherit;font-size:16px;text-align:left}
+#affected .head::after {content:"";margin-left:auto;width:7px;height:7px;border:solid #55717c;border-width:0 2px 2px 0;transform:rotate(45deg)}
+#affected .head[aria-expanded=true]::after {transform:translateY(3px) rotate(225deg)}
+#affected .head span {color:#b4500b;font-size:13px;font-weight:640}
+#affected .bands {display:flex;list-style:none;margin:0;padding:0;border-radius:5px;overflow:hidden}
+#affected .bands li {flex:1;background:var(--c);color:#14262d;text-align:center;font:700 11.5px/20px Archivo,sans-serif}
+#affected .bands li:last-child::after {content:"+"}
+#affected .bands li:nth-last-child(1):nth-child(n+4),#affected .bands li:nth-child(4) {color:#fff}
+#affected section {margin-top:11px}
+#affected .group {display:flex;align-items:center;justify-content:space-between}
+#affected h3 {margin:0;font-size:13.5px;font-weight:680}
+#affected .group button {border:0;background:none;color:#07605c;font-size:13px;font-weight:650;padding:3px 2px;cursor:pointer}
+#affected small,#affected p {color:var(--muted);font-size:12px}
+#affected p {margin:9px 0 0}
+#affected ul {list-style:none;margin:3px 0 0;padding:0}
+#affected li button {display:flex;align-items:center;gap:9px;width:100%;border:0;background:none;padding:4px 2px;border-radius:7px;cursor:pointer;color:inherit;font-size:13.5px;text-align:left}
+#affected li button:hover {background:#e6f3f0}
+#affected li i {flex:none;width:11px;height:11px;border-radius:50%;background:var(--c);box-shadow:0 0 0 1px #0b334433}
+#affected li span {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#affected li b {font-weight:680;white-space:nowrap}
+
+/* ---------- Smaller screens ---------- */
+@media (max-width:1180px) {
+  #livestrip {gap:22px}
+  #livestrip ol {padding-left:22px}
+  #livestrip li:nth-child(even) {display:none}
+}
+@media (max-width:760px) {
+  body[data-view=desk][data-tab=monitoring]:not(.wide) #stage #desk {bottom:auto;height:46%}
+  body[data-view=desk][data-tab=monitoring] #stage #watch {top:calc(46% + 7px)}
+  #stage #watch .watch-head {padding:15px 16px 13px}
+  #stage #watch .reading-head,#stage #watch .reading-open,#stage #watch>.outlook,#stage #watch .watch-foot {padding-left:16px;padding-right:16px}
+  #livestrip {height:62px;gap:18px;padding:0 14px}
+  #livestrip :is(ol,.unit) {display:none}
+  #livestrip strong {font-size:15px}
+  #atlas #dive {bottom:12px;min-height:38px;font-size:13px}
+  #atlas:has(#livestrip:not([hidden])) #dive {bottom:76px}
+  #atlas #affected {left:8px;top:8px;width:206px;max-height:calc(100% - 90px);padding:10px 12px}
+}
+@media (prefers-reduced-motion:reduce) {#stage #watch *,#livestrip * {transition:none!important}}

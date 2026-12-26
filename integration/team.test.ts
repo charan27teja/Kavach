@@ -65,7 +65,9 @@ test("a resident receipt reaches both officer desks and survives a restart witho
     assert.equal(asset.status,200,path);
     await asset.arrayBuffer();
   }
-  for(const path of ["/admin","/command","/command.html","/coordination","/api/command","/api/v1/inbox","/api/v1/environment/hyderabad"]) await user.get(path,undefined,404);
+  for(const path of ["/admin","/command","/command.html","/coordination","/api/command","/api/v1/inbox","/api/command/warnings"]) await user.get(path,undefined,404);
+  // Public readings and warnings are for everybody with the app. They name no report and no person.
+  for(const path of ["/api/v1/environment/hyderabad","/api/v1/alerts"]) assert.doesNotMatch(JSON.stringify(await user.get(path)),/incident|phone|landmark/i);
   await user.get("/api/practice/open",{},404);
   await user.get(here+"open",{desk:city},404);
   const body=report();
