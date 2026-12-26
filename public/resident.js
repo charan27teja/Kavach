@@ -64,7 +64,8 @@ function header() {
   atlas.configure(city, key, point);
 }
 function canLeave() {
-  return !sending && (page !== "form" || confirm("Leave this report and discard the draft?"));
+  const form = document.querySelector(".report-form"), written = !!clip?.audio || !!clip?.busy || ["details", "landmark", "phone"].some((name) => form?.elements[name]?.value.trim());
+  return !sending && (page !== "form" || !written || confirm("Leave this report and discard the draft?"));
 }
 function changeCity(next) {
   if (sending || next === city) return;

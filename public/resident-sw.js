@@ -1,6 +1,6 @@
 // Bump with changes to the offline bundle. Never cache API traffic or user input.
 const prefix = "pehara-resident-";
-const version = prefix + "v16";
+const version = prefix + "v17";
 const before = "kavach-resident-"; // old name
 const files = new Set(`
   resident resident.webmanifest resident.js resident-client.js resident-map.js resident-voice.js practice-sync.js

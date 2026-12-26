@@ -182,4 +182,12 @@ class ScreensTest {
         app.getSharedPreferences("kavach", Context.MODE_PRIVATE).edit().putString("desk", "https://desk.example").commit(); opened("sos", false)
         hub.call(Hazard.FLOOD); val a = Robolectric.buildActivity(MainActivity::class.java).setup().get(); assertFalse(all(a.window.decorView).any { it is Opening })
     }
+    @Test fun `a voice message goes with the SOS until the desk has it`() {
+        val a = open(); touch(a, R.string.sos_action); for (x in listOf(R.string.unknown, R.string.unknown, R.string.unknown, R.string.move_yes)) touch(a, x)
+        assertTrue(says(a, a.getString(R.string.voice_add))); shot(a, "more-16-voice"); val id = hub.relay.mine!!.sos.id
+        hub.voice.keep(id, ByteArray(1234) { it.toByte() }); hub.changed(); rest(); assertTrue(says(a, a.getString(R.string.voice_way)))
+        val p = hub.voice.open!!.pieces; assertEquals(listOf(7, 211, 45), listOf(p.size, p[0].size, p[6].size)); assertEquals("4b31" + Packet.hex(ByteArray(4) { i -> (id ushr (24 - 8 * i)).toByte() }) + "000706", Packet.hex(p[6]).take(18))
+        hub.voice.arrived(id, 3); assertNotNull("Only this recording counts", hub.voice.open); hub.voice.arrived(id, 0); rest(); assertNull(hub.voice.open); assertTrue(says(a, a.getString(R.string.voice_there))); shot(a, "more-17-voice-there")
+        Hub.drop(); assertNull("It is not sent again after a restart", hub.voice.open); hub.close(); assertFalse(hub.voice.any)
+    }
 }

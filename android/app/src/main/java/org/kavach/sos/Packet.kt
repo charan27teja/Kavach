@@ -94,6 +94,24 @@ object Packet {
         return (0..3).map { b.take(3 + 4 * it, 4) to Answer.entries[(b[2].toInt() and 0xFF shr (6 - 2 * it)) and 3] }.filter { it.first != 0 }
     }
 
+    /** A voice message in numbered pieces, see src/sos-packet.ts. The desk fetches them one after the other. */
+    const val PIECE = 200
+    const val MOST_SOUND = 50_000L
+    fun pieces(id: Int, take: Int, sound: ByteArray): List<ByteArray> {
+        val total = (sound.size + PIECE - 1) / PIECE
+        return (0 until total).map { i ->
+            val part = sound.copyOfRange(i * PIECE, minOf(sound.size, (i + 1) * PIECE)); val b = ByteArray(11 + part.size)
+            b[0] = MARK; b[1] = 0x31; b.put(2, id, 4); b[6] = take.toByte(); b[7] = total.toByte(); b[8] = i.toByte(); part.copyInto(b, 9); b.put(b.size - 2, crc(b, b.size - 2, false), 2); b
+        }
+    }
+    /** "I have a voice message": the ID of the SOS, which recording and how many pieces. */
+    fun offer(id: Int, take: Int, pieces: Int) = ByteArray(8).also { it[0] = MARK; it[1] = 0x32; it.put(2, id, 4); it[6] = take.toByte(); it[7] = pieces.toByte() }
+    /** The recordings that the desk says it has: the ID of the SOS and which recording. */
+    fun readHeard(b: ByteArray): List<Pair<Int, Int>>? {
+        if (b.size != 20 || b[0] != MARK || b[1].toInt() != 0x22 || b.take(18, 2) != crc(b, 18, false)) return null
+        return (0..2).map { b.take(2 + 5 * it, 4) to (b[6 + 5 * it].toInt() and 0xFF) }.filter { it.first != 0 }
+    }
+
     fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(Locale.ROOT, it) }
     fun bytes(hex: String) = ByteArray(hex.length / 2) { hex.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
 

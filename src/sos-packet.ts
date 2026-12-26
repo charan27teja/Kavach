@@ -84,8 +84,33 @@ export function decodeAnswers(b: Uint8Array): { id: number; answer: Answer }[] |
   const v = new DataView(b.buffer, b.byteOffset, 20);
   return [0, 1, 2, 3].map((i) => ({ id: v.getUint32(3 + 4 * i), answer: answersOf[(b[2] >> (6 - 2 * i)) & 3] })).filter((x) => x.id);
 }
+// A voice message is far too long for a broadcast. The phone only says that it has one: "K", 0x32, ID of the SOS, which recording,
+// how many pieces. Then the desk connects for a few seconds (src/sos-radio.cs) and gets the pieces one after the other:
+//  0 "K"   1 0x31   2-5 ID of the SOS   6 which recording   7 how many pieces   8 number of this piece   9- the sound   last two: checksum
+// The desk's "I have it" has 20 bytes: "K", 0x22, three times ID and recording, checksum in the last two.
+const VOICE = 0x31, HEARD = 0x22;
+export type Piece = { id: number; take: number; total: number; index: number; sound: Uint8Array };
+export function encodePiece(p: Piece): Uint8Array {
+  const b = new Uint8Array(11 + p.sound.length), v = new DataView(b.buffer);
+  b[0] = MARK; b[1] = VOICE; v.setUint32(2, p.id); b[6] = p.take; b[7] = p.total; b[8] = p.index; b.set(p.sound, 9);
+  v.setUint16(b.length - 2, sum(b, b.length - 2, false));
+  return b;
+}
+export function decodePiece(b: Uint8Array): Piece | null {
+  if (b.length < 12 || b.length > 250 || b[0] !== MARK || b[1] !== VOICE) return null;
+  const v = new DataView(b.buffer, b.byteOffset, b.length);
+  if (v.getUint16(b.length - 2) !== sum(b, b.length - 2, false) || !v.getUint32(2) || !b[7] || b[8] >= b[7]) return null;
+  return { id: v.getUint32(2), take: b[6], total: b[7], index: b[8], sound: b.slice(9, -2) };
+}
+export function encodeHeard(list: { id: number; take: number }[]): Uint8Array {
+  const b = new Uint8Array(20), v = new DataView(b.buffer);
+  b[0] = MARK; b[1] = HEARD;
+  list.slice(0, 3).forEach(({ id, take }, i) => { v.setUint32(2 + 5 * i, id); b[6 + 5 * i] = take; });
+  v.setUint16(18, sum(b, 18, false));
+  return b;
+}
 export const toHex = (b: Uint8Array) => Buffer.from(b).toString("hex");
-export const fromHex = (hex: string) => /^(?:[0-9a-f]{2}){1,64}$/i.test(hex) ? new Uint8Array(Buffer.from(hex, "hex")) : new Uint8Array();
+export const fromHex = (hex: string) => /^(?:[0-9a-f]{2}){1,250}$/i.test(hex) ? new Uint8Array(Buffer.from(hex, "hex")) : new Uint8Array();
 /** The desk's answer by text message. The app reads the code, a person reads the rest. */
 export const answerSms = (id: number, a: Answer, word = "PEHARA") => word + " OK " + id.toString(16).padStart(8, "0").toUpperCase() + " " + answersOf.indexOf(a) + ". " +
   (a === "sent" ? "A crew is on the way." : a === "safe" ? "The desk has noted that you are safe." : "The desk has your SOS.");

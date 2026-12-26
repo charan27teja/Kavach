@@ -73,6 +73,8 @@ export interface Incident {
     where: "unknown" | "roof" | "upstairs" | "ground" | "street" | "vehicle" | "tree"; safe: boolean; hops: number; accuracy?: number;
     /** The earlier case of the same phone. Somebody marked its people as safe, but they called again. */
     again?: string;
+    /** The voice message that came with it. `take` counts how often the person recorded. */
+    voice?: { at: string; way: "bluetooth" | "internet"; take: number };
   };
   id: string;
   exercise: true;

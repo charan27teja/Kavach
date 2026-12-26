@@ -19,6 +19,10 @@
     <string name="way1_how">అయినా మీ SOS బ్లూటూత్ ద్వారా ఫోన్ నుంచి ఫోన్‌కు వెళ్తుంది.</string>
     <string name="turn_on">బ్లూటూత్ ఆన్ చేయండి</string>
     <string name="need_bluetooth">బ్లూటూత్ లేకుండా ఇతర ఫోన్లు మీ SOS వినలేవు.</string>
+    <string name="voice_add">వాయిస్ సందేశం జోడించండి</string>
+    <string name="voice_stop">రికార్డింగ్ %1$s · పంపడానికి తాకండి</string>
+    <string name="voice_way">వాయిస్ సందేశం వెళ్తోంది</string>
+    <string name="voice_there">డెస్క్‌కు మీ సందేశం అందింది</string>
     <string name="home">హోమ్</string>
     <string name="my_reports">నా రిపోర్టులు</string>
     <string name="open_sos">SOS తెరవండి</string>

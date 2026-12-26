@@ -5,7 +5,7 @@ import express from "express";
 import { practiceReport } from "../src/practice-report.ts";
 import { commandDatabase, SqliteIncidents } from "../src/shared/sqlite-incidents.ts";
 import { receipt, sosDesk } from "../src/sos-desk.ts";
-import { decodeAnswers, decodeSos, encodeAnswers, encodeSos, fromHex, smsOf, type Sos, sosOfSms, toHex } from "../src/sos-packet.ts";
+import { decodeAnswers, decodeSos, encodeAnswers, encodeSos, fromHex, smsOf, type Sos, sosOfSms, toHex, decodePiece, encodePiece } from "../src/sos-packet.ts";
 
 const T = Date.parse("2026-12-26T08:00:00Z");
 const base: Sos = { id: 0xa1b2c3d4, writtenAt: T, point: { lat: 17.3797, lng: 78.4947 }, accuracy: 16, people: 6, vulnerable: true, hazard: "flood", priority: "critical", depth: "waist", where: "roof", safe: false, update: 1, hops: 0 };
@@ -165,4 +165,23 @@ test("a phone that calls again after the rescue is a new, critical case that poi
   assert.equal(next.report.priority, "critical"); assert.match(next.report.details, /^Still there after the rescue/);
   // Any other phone with such a number is simply a new call.
   desk.take(send({ id: 0x70001234 }), "bluetooth", "b"); assert.equal(items().at(-1)!.sos!.again, undefined);
+});
+
+test("a voice message arrives in pieces, in any order, with gaps and repeats, and is heard once", async () => {
+  const { desk, store } = setup(), call: Sos = { ...base, id: 0x1234abcd }, sound = Buffer.concat([Buffer.from("OggS"), Buffer.alloc(1996, 7)]);
+  const all = Array.from({ length: 10 }, (_, index) => encodePiece({ id: call.id, take: 0, total: 10, index, sound: sound.subarray(index * 200, index * 200 + 200) }));
+  assert.equal(all[0].length, 211); assert.deepEqual(Buffer.from(decodePiece(all[3])!.sound), sound.subarray(600, 800));
+  const broken = all[2].slice(); broken[50] ^= 1; assert.equal(desk.piece(broken), null); assert.equal(desk.piece(encodeSos(call)), null);
+  for (const i of [3, 1, 3, 9, 0, 2]) assert.equal(desk.piece(all[i])!.done, false);
+  for (const i of [4, 5, 6, 7, 8]) desk.piece(all[i]);
+  assert.equal(desk.find(call.id), null, "The pieces wait for their SOS");
+  desk.take(encodeSos(call), "bluetooth", "a");
+  assert.deepEqual([desk.piece(all[5])!.first, desk.piece(all[6])!.first], [true, false]);
+  const item = desk.find(call.id)!, row = store.db.prepare("SELECT mime,clip FROM resident_audio WHERE incident=?").get(item.id)!;
+  assert.deepEqual([row.mime, Buffer.compare(Buffer.from(row.clip as Uint8Array), sound)], ["audio/ogg", 0]);
+  assert.deepEqual([item.sos!.voice!.way, item.sos!.voice!.take, item.resident!.recording, item.status, item.revision], ["bluetooth", 0, true, "delivered", 2]);
+  assert.ok(desk.hex().some((h) => h.startsWith("4b221234abcd00")), "The phone is told");
+  assert.equal(desk.voice(call.id, 0, sound, "internet"), "known"); assert.equal(desk.voice(call.id, 1, Buffer.concat([sound, sound]), "internet"), "kept");
+  assert.equal(desk.voice(call.id, 2, Buffer.alloc(500), "internet"), "refused"); assert.equal(desk.voice(99, 0, sound, "internet"), "refused");
+  desk.take(encodeSos({ ...call, update: 1, people: 3 }), "bluetooth", "a"); assert.equal(desk.find(call.id)!.sos!.voice!.take, 1, "Later details keep the voice");
 });

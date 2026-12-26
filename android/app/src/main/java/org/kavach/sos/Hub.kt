@@ -14,7 +14,8 @@ class Hub private constructor(val ctx: Context) {
     val prefs: SharedPreferences = ctx.getSharedPreferences("kavach", Context.MODE_PRIVATE)
     val relay = Relay({ System.currentTimeMillis() })
     val air = Air(ctx, relay) { news -> changed(news == Relay.News.CALL || news == Relay.News.UPDATE || news == Relay.News.ANSWER) }
-    val reach = Reach(ctx, relay, prefs) { changed(true) }
+    val voice: Voice = Voice(ctx, relay) { changed(true) }
+    val reach = Reach(ctx, relay, prefs, voice) { changed(true) }
     /** Numbers that sent an SOS to the desk's phone. Only kept in memory. */
     val texters = HashMap<Int, String>()
     /** Who texted with the first version of the app. It understands only an answer with the old name. */
@@ -26,7 +27,7 @@ class Hub private constructor(val ctx: Context) {
     /** Questions that were answered with "I don't know", so that they are not asked again. */
     val asked = HashSet<String>()
 
-    init { runCatching { load() }; relay.helps = prefs.getBoolean("helps", true) }
+    init { air.voice = { voice.open }; air.told = { id, take -> voice.arrived(id, take) }; runCatching { load() }; relay.helps = prefs.getBoolean("helps", true) }
 
     fun changed(news: Boolean = false) {
         if (Looper.myLooper() != Looper.getMainLooper()) { main.post { changed(news) }; return }
@@ -59,7 +60,7 @@ class Hub private constructor(val ctx: Context) {
     }
     fun safe() { val h = relay.mine ?: return; h.sos = h.sos.copy(safe = true, update = Packet.LAST); h.newsAt = System.currentTimeMillis(); changed(true) }
     /** Clears my call from the screen. The "we are safe" message goes on through the others. */
-    fun close() { relay.mine?.let { if (it.sos.safe) { it.own = true; relay.held[it.sos.id] = it } }; relay.mine = null; changed(true) }
+    fun close() { voice.forget(); relay.mine?.let { if (it.sos.safe) { it.own = true; relay.held[it.sos.id] = it } }; relay.mine = null; changed(true) }
 
     private fun put(h: Relay.Held) = JSONObject().put("p", Packet.hex(Packet.encode(h.sos))).put("lat", h.sos.lat).put("lng", h.sos.lng).put("w", h.sos.writtenAt).put("f", h.firstAt).put("l", h.lastAt).put("n", h.newsAt).put("a", h.answer.ordinal).put("t", h.answerAt).put("b", h.brought).put("x", h.texted).put("o", h.own)
     private fun get(o: JSONObject): Relay.Held? {

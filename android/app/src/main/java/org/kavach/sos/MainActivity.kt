@@ -62,7 +62,7 @@ class MainActivity : Activity() {
         day = Look(ContextThemeWrapper(this, R.style.Pehara).apply { applyOverrideConfiguration(android.content.res.Configuration().apply { uiMode = android.content.res.Configuration.UI_MODE_NIGHT_NO }) })
         stage = FrameLayout(this); dock = Dock(this) { t -> go(when (t) { Dock.Tab.HOME -> Page.DESK; Dock.Tab.REPORTS -> Page.REPORTS; else -> Page.SOS }, if (t.ordinal < (tab()?.ordinal ?: 1)) -1 else 1) }
         root = FrameLayout(this).apply { fitsSystemWindows = true; addView(look.column { addView(stage, LinearLayout.LayoutParams(MATCH, 0, 1f)); addView(dock, look.fill()) }, FrameLayout.LayoutParams(MATCH, MATCH)) }
-        setContentView(root)
+        setContentView(root); root.viewTreeObserver.addOnGlobalLayoutListener { keyboard() }
         page = when { hub.relay.mine != null -> Page.CALL; !hub.prefs.getBoolean("welcomed", false) -> Page.READY; else -> first() }
         // Not in the way when somebody calls for help or follows a message.
         if (saved == null && hub.relay.mine == null && !still() && !intent.getBooleanExtra("news", false)) opening = Opening(this, day, { if (page.web) day else look }, { stage.findViewWithTag("logo") }, { !page.web || site?.state.let { it == Site.State.SHOWN || it == Site.State.FAILED } }, ::uncover) { opening?.let(root::removeView); opening = null; bars() }.also { root.addView(it, FrameLayout.LayoutParams(MATCH, MATCH)) }
@@ -70,9 +70,9 @@ class MainActivity : Activity() {
     }
     private var opening: Opening? = null
     /** The phone's own bars go along with the wave. */
-    private fun uncover(k: Float) { if (k > 0.35f) @Suppress("DEPRECATION") { window.navigationBarColor = ground(); if (k > 0.75f) bars() } }
+    private fun uncover(k: Float) { if (k > 0.43f) @Suppress("DEPRECATION") { window.navigationBarColor = ground(); if (k > 0.75f) bars() } }
     override fun onStart() { super.onStart(); SosService.open = true; hub.listeners += listen; SosService.start(this); compass(true); site?.awake(true); clock.run() }
-    override fun onStop() { super.onStop(); SosService.open = false; hub.listeners -= listen; main.removeCallbacks(clock); compass(false); site?.awake(false); hub.changed() }
+    override fun onStop() { super.onStop(); hub.voice.stop(); SosService.open = false; hub.listeners -= listen; main.removeCallbacks(clock); compass(false); site?.awake(false); hub.changed() }
     override fun onDestroy() { beacon.stop(); site?.close(); super.onDestroy() }
     @Deprecated("One window with a few pages") override fun onBackPressed() { if (page == Page.NEAR || page == Page.SETTINGS) go(before, -1) else if (page.web && site?.back() == true) return else if (page == Page.REPORTS) go(Page.DESK, -1) else moveTaskToBack(true) }
 
@@ -87,7 +87,10 @@ class MainActivity : Activity() {
         val p = if (part == "reports") Page.REPORTS else Page.DESK
         if (page.web && p != page) { page = p; shown = p.name; dock() }
     }, { if (chosen) go(Page.SOS) }, { go(Page.SOS) }).also { site = it }
-    private fun dock() { dock.visibility = if (page == Page.CALL || page == Page.READY) View.GONE else View.VISIBLE; val h = hub.relay.mine; dock.show(if (page.web) day else look, ground(), page.web, tab(), h?.answer, h?.sos?.safe == true) }
+    /** While somebody types, the keyboard needs the room. */
+    private var typing = false
+    private fun keyboard() { val now = Build.VERSION.SDK_INT >= 30 && root.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true; if (now != typing) { typing = now; root.post { dock() } } }
+    private fun dock() { dock.visibility = if (page == Page.CALL || page == Page.READY || typing) View.GONE else View.VISIBLE; val h = hub.relay.mine; dock.show(if (page.web) day else look, ground(), page.web, tab(), h?.answer, h?.sos?.safe == true) }
     /** A page is built again only when it would say something else. The call page lives on and changes in place. */
     private fun draw(way: Int = 0) {
         if (bursting) return
@@ -145,7 +148,7 @@ class MainActivity : Activity() {
     private fun phone(n: String) { runCatching { startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$n"))) } }
     private fun wanted() = (SosService.needed() + listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.SEND_SMS, Manifest.permission.RECEIVE_SMS) + if (Build.VERSION.SDK_INT >= 33) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList()).distinct()
     private fun ask() { val open = wanted().filter { checkSelfPermission(it) != PERMISSION_GRANTED }; if (open.isEmpty()) after() else requestPermissions(open.toTypedArray(), 1) }
-    override fun onRequestPermissionsResult(code: Int, names: Array<out String>, results: IntArray) { if (site?.answered(code) != true) after() }
+    override fun onRequestPermissionsResult(code: Int, names: Array<out String>, results: IntArray) { if (code == 13) calling?.allowed() else if (site?.answered(code) != true) after() }
     private fun after() { SosService.start(this); turnOn(); if (page == Page.READY) { go(first()); chosen = page == Page.DESK } else { if (page != Page.CALL && !page.web) shown = null; draw() } }
     /** Works in airplane mode too. After a second "never ask again" only the phone's own settings can help. */
     private fun fixRadio() { if (ready()) turnOn() else if (hub.prefs.getBoolean("asked", false) && SosService.needed().any { checkSelfPermission(it) != PERMISSION_GRANTED && !shouldShowRequestPermissionRationale(it) }) runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) } else { hub.prefs.edit().putBoolean("asked", true).apply(); ask() } }
@@ -388,8 +391,11 @@ class MainActivity : Activity() {
             for (i in 0 until rows.childCount) (rows.getChildAt(i) as TextView).let { v -> val x = v.tag as Depth; val on = x == d; look.press(v, if (on) R.color.action else R.color.mist, 14) { hub.amend { it.copy(depth = x) }; next(Step.WATER, 800) }; v.setTextColor(getColor(if (on) R.color.on else R.color.ink)); v.isSelected = on } }
 
         /** Everything is said. Now it is about staying safe and being found. */
+        private val speak by lazy { VoiceButton(this@MainActivity, look, hub.voice) { (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PERMISSION_GRANTED).also { if (!it) requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 13) } } }
+        fun allowed() { if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PERMISSION_GRANTED) hub.voice.start() }
         private fun LinearLayout.done(s: Sos, h: Relay.Held) { with(look) {
             addView(button(getString(if (beacon.on) R.string.beacon_off else R.string.beacon_on), null, if (beacon.on) Look.Kind.MAIN else Look.Kind.SOFT, 64) { beacon.toggle(); update() }.apply { if (!beacon.on) addView(icon(R.drawable.p_torch_sound, 34, null), 0) })
+            if (Voice.able()) { (speak.parent as? ViewGroup)?.removeView(speak); addView(speak) }
             if (wet()) { addView(words(R.string.tips, 21, 850).apply { setPadding(0, dp(6), 0, 0) })
                 addView(column(12) { for ((sign, text) in listOf(R.drawable.p_high to R.string.tip_high, R.drawable.p_power to R.string.tip_power, R.drawable.p_no_walk to R.string.tip_walk, R.drawable.p_dry to R.string.tip_phone)) addView(row(14) { addView(icon(sign, 50, null)); addView(words(text, 17, 500), fill(1f)) }) }) }
             if (near().isNotEmpty()) addView(nearRow())

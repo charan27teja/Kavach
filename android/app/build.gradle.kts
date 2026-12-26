@@ -12,7 +12,7 @@ android {
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     lint { abortOnError = false }
-    testOptions { unitTests { isIncludeAndroidResources = true; all { it.systemProperty("robolectric.graphicsMode", "NATIVE"); it.maxHeapSize = "1500m"; it.testLogging { showStandardStreams = true } } } }
+    testOptions { unitTests { isIncludeAndroidResources = true; all { it.systemProperty("robolectric.graphicsMode", "NATIVE"); it.systemProperty("pehara.cable", "http://127.0.0.1:9"); it.maxHeapSize = "1500m"; it.testLogging { showStandardStreams = true } } } }
 }
 dependencies {
     testImplementation("junit:junit:4.13.2")

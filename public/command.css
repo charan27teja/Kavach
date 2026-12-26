@@ -898,3 +898,6 @@ dialog .pair{margin-top:8px}
   .alone .ping.critical::before{animation:none!important;transform:scale(1.55);opacity:.3}
   .report .ping::after,.alone .ping.urgent::before{display:none!important}
 }
+/* Every note under a message has a line of its own. */
+.quote>div>small {display:block}
+.quote>div>.soft {margin-top:8px}

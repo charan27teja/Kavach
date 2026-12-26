@@ -19,6 +19,10 @@
     <string name="way1_how">Your SOS still goes out by Bluetooth, from phone to phone.</string>
     <string name="turn_on">Turn on Bluetooth</string>
     <string name="need_bluetooth">Without Bluetooth, other phones cannot hear your SOS.</string>
+    <string name="voice_add">Add a voice message</string>
+    <string name="voice_stop">Recording %1$s · Tap to send</string>
+    <string name="voice_way">Voice message is on its way</string>
+    <string name="voice_there">The desk has your voice message</string>
     <string name="home">Home</string>
     <string name="my_reports">My reports</string>
     <string name="open_sos">Open SOS</string>

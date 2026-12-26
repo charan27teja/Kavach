@@ -489,6 +489,7 @@ const sign = () => JSON.stringify([city.id, shield, cases().map((i) => [i.status
 /** The tests on screen that are past their limit and still have made-up reports to send. */
 const arrivals = () => inView().filter((k) => testing(k) && sceneOf(k).reports.some((r) => !inCity.some((i) => i.report.clientReportId === r.report.clientReportId)));
 function happened(i, e, n) {
+  if (i.sos?.voice?.at === e.at) return ["Voice message received", "microphone"];
   if (e.actor === "resident" && n > 0) return [e.at === i.resident?.remindedAt ? "Resident still needs help" : "Resident updated the report", "update"];
   if (!n && i.resident?.recording) return ["Voice recording received", "microphone"];
   if (data.links.some((l) => l.at === e.at && (l.parent === i.id || l.witness === i.id))) return ["Two reports joined", "merge"];
@@ -517,13 +518,14 @@ function crowd(i) {
 const head = () => s("svg", { viewBox: "0 0 24 34", fill: "currentColor" }, s("circle", { cx: 12, cy: 7, r: 5.6 }), s("path", { d: "M2.5 32V24a9.5 9.500 0 0 1 19 0v8a1.500 1.500 0 0 1-1.500 1.500H4A1.500 1.500 0 0 1 2.500 32Z" }));
 /** One message, headed by the way it came in. */
 const quote = (i) => h("div", { class: "quote" }, h("i", {}, icon(i.resident?.recording ? "microphone" : sources[i.report.channel].icon, 21)),
-  h("div", {}, h("span", { class: "line" }, h("strong", {}, i.resident?.recording ? "Voice report" : sources[i.report.channel].label), h("time", {}, clock(i.receivedAt))),
+  h("div", {}, h("span", { class: "line" }, h("strong", {}, i.sos ? sources[i.report.channel].label + (i.sos.voice ? " with voice" : "") : i.resident?.recording ? "Voice report" : sources[i.report.channel].label), h("time", {}, clock(i.receivedAt))),
     h("q", {}, talk.first(i.id) ?? i.report.details),
     data.processing?.[i.id]?.status==="manual" && h("small", {}, "Original saved · Manual review"),
     !reads.of(i.id) && talk.english(i.id) && h("p", { class: "meaning" }, talk.english(i.id)),
     i.sos && h("small", {}, journey(i)),
     i.resident?.phone && h("small", {}, "Contact · " + i.resident.phone),
-    i.resident?.recording && button("link", "play", "Listen to recording", async (event) => {
+    i.sos?.voice && h("small", {}, "Voice message · " + clock(i.sos.voice.at) + (i.sos.voice.way === "bluetooth" ? " · by Bluetooth" : " · by internet")),
+    i.resident?.recording && button(i.sos ? "soft" : "link", "play", i.sos ? "Listen to the voice message" : "Listen to recording", async (event) => {
       const target = event.currentTarget;
       target.disabled = true;
       try {

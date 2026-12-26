@@ -23,7 +23,7 @@ import java.security.SecureRandom
 import java.util.concurrent.Executors
 
 /** The two normal ways to the desk: internet, and a text message when there is signal but no internet. */
-class Reach(private val ctx: Context, private val relay: Relay, private val prefs: SharedPreferences, private val changed: () -> Unit) {
+class Reach(private val ctx: Context, private val relay: Relay, private val prefs: SharedPreferences, private val voice: Voice, private val changed: () -> Unit) {
     enum class Sms { NONE, NO_NUMBER, NOT_ALLOWED, SENDING, SENT, FAILED }
     private val main = Handler(Looper.getMainLooper())
     private val work = Executors.newSingleThreadExecutor()
@@ -71,7 +71,7 @@ class Reach(private val ctx: Context, private val relay: Relay, private val pref
 
     /** Brings my own SOS and the ones I carry to the desk. Runs often, and asks again only when something is open. */
     fun tick() {
-        text()
+        text(); speak()
         if (busy || !reachable()) return
         val all = listOfNotNull(relay.mine) + if (relay.helps) relay.held.values else emptyList()
         val fresh = all.filter { it.brought < it.sos.update }
@@ -94,6 +94,20 @@ class Reach(private val ctx: Context, private val relay: Relay, private val pref
                     changed()
                 }.onFailure { Log.w(Air.TAG, "desk: ${it.message}") }
             }
+        }
+    }
+    private var speaking = false
+    private var spokeAt = 0L
+    /** The recording in one piece, as soon as the desk has the SOS it belongs to. */
+    private fun speak() {
+        val c = voice.open ?: return; val now = System.currentTimeMillis()
+        if (speaking || !reachable() || relay.mine?.answer == Answer.NONE || now - spokeAt < 4000) return
+        speaking = true; spokeAt = now; val where = address
+        look.execute {
+            val ok = runCatching { (URL("$where/api/v1/resident/sos/voice?id=%08x&take=%d".format(c.id, c.take)).openConnection() as HttpURLConnection).run {
+                requestMethod = "POST"; connectTimeout = 6000; readTimeout = 10_000; doOutput = true; instanceFollowRedirects = false; setRequestProperty("content-type", "audio/ogg"); setRequestProperty("x-session-id", session)
+                try { outputStream.use { it.write(c.sound) }; responseCode == 200 } finally { disconnect() } } }.getOrDefault(false)
+            main.post { speaking = false; if (ok) voice.arrived(c.id, c.take) }
         }
     }
     private fun post(packets: List<String>): List<Answer> {
@@ -144,7 +158,8 @@ class Reach(private val ctx: Context, private val relay: Relay, private val pref
     fun reply(to: String, text: String) {
         if (ctx.checkSelfPermission(Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED) runCatching { manager().sendTextMessage(to, null, text, null, null) }
     }
-    companion object { private const val SENT = "org.kavach.sos.SMS_SENT"; const val CABLE = "http://127.0.0.1:3217" }
+    companion object { private const val SENT = "org.kavach.sos.SMS_SENT"; /** Tests set another one, so that they never call for help at a real desk on the same computer. */
+        val CABLE: String = System.getProperty("pehara.cable") ?: "http://127.0.0.1:3217" }
 }
 
 /**

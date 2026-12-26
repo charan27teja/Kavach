@@ -19,6 +19,10 @@
     <string name="way1_how">फिर भी आपका SOS ब्लूटूथ से, फ़ोन से फ़ोन तक जाएगा।</string>
     <string name="turn_on">ब्लूटूथ चालू करें</string>
     <string name="need_bluetooth">ब्लूटूथ के बिना दूसरे फ़ोन आपका SOS नहीं सुन सकते।</string>
+    <string name="voice_add">आवाज़ में संदेश जोड़ें</string>
+    <string name="voice_stop">रिकॉर्डिंग %1$s · भेजने के लिए छुएँ</string>
+    <string name="voice_way">आवाज़ का संदेश जा रहा है</string>
+    <string name="voice_there">डेस्क को आपका संदेश मिल गया</string>
     <string name="home">होम</string>
     <string name="my_reports">मेरी रिपोर्ट</string>
     <string name="open_sos">SOS खोलें</string>
