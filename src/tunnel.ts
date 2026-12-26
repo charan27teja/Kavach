@@ -2,24 +2,28 @@
 // The address is random, changes every time it opens and stops working when the app closes.
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
+import { request } from "node:https";
 import { fileURLToPath } from "node:url";
 
 export const LINK_FILE = fileURLToPath(new URL("../tmp/cloudflared" + (process.platform === "win32" ? ".exe" : ""), import.meta.url));
 const command = (port: number) => [existsSync(LINK_FILE) ? LINK_FILE : "cloudflared", "tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:" + port];
 
 /**
- * Whether the name of the link still exists. Cloudflare removes it when a link dies. Its own directory is asked, because
- * this computer remembers a "not found" for minutes. Null when nobody can tell, such as without internet.
+ * Whether Cloudflare passes calls on to this link. A new one needs up to two minutes. The name is not looked up, because every directory
+ * remembers a "not found" for a while: one of Cloudflare's own addresses is asked directly, and 530 means that the link is not there.
+ * Null when nobody can tell, such as without internet.
  */
-const exists = (url: string) => fetch("https://1.1.1.1/dns-query?type=A&name=" + new URL(url).hostname, { headers: { accept: "application/dns-json" }, signal: AbortSignal.timeout(6000) })
-  .then((res) => res.json()).then((d: any) => d.Status === 0 && d.Answer?.length ? true : d.Status === 3 ? false : null, () => null);
+export const passes = (url: string) => new Promise<boolean | null>((done) => {
+  const host = new URL(url).hostname, ask = request({ host: "104.16.230.132", servername: host, path: "/hooks/none", headers: { host }, timeout: 7000 }, (res) => { res.resume(); done(res.statusCode !== 530); });
+  ask.on("error", () => done(null)).on("timeout", () => ask.destroy()).end();
+});
 
 /**
  * Keeps trying, so moving the laptop to another network brings the link back without a restart. After such a move the
  * program can go on running with a dead link, so the address itself is checked too. One that worked before and is gone three
  * times in a row is replaced. A new one gets time until its name is known.
  */
-export function openLink(port: number, on: { ready(url: string): void; down(why: string): void }, run = command(port), again = 12_000, watch: { every: number; alive(url: string): Promise<boolean | null> } = { every: 10_000, alive: exists }) {
+export function openLink(port: number, on: { ready(url: string): void; down(why: string): void }, run = command(port), again = 12_000, watch: { every: number; alive(url: string): Promise<boolean | null> } = { every: 10_000, alive: passes }) {
   let child: ChildProcess, timer: NodeJS.Timeout | undefined, look: NodeJS.Timeout | undefined, closing = false, told = "";
   const down = (why: string) => { if (why !== told) on.down((told = why)); };
   const open = () => {

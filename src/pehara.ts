@@ -18,7 +18,7 @@ import { seismograph } from "./seismograph.ts";
 import { haversineKm } from "./geo.ts";
 import { startMobile } from "./mobile-access.ts";
 import { practiceReaders } from "./ai/practice-readers.ts";
-import { followModel } from "./ai/text-model.ts";
+import { followModel, review } from "./ai/text-model.ts";
 import { cable } from "./cable.ts";
 import { CONFIG } from "./config.ts";
 import { familiesDesk } from "./families-desk.ts";
@@ -334,6 +334,16 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const ground = seismograph();
   let readers: PracticeReaders | undefined;
   try { readers = practiceReaders(process.env, followModel(process.env)); } catch (error) { console.warn("Reports wait for an officer, no model reads them. " + (error as Error).message); }
+  // The quick reader reads the reports first, and Gemma answers when it cannot. Without a clear yes to sharing nothing leaves this computer.
+  const quick = backupReader(process.env), gemma = readers && Object.getOwnPropertyDescriptor(readers, "local")?.get;
+  if (readers && quick && gemma) Object.defineProperty(readers, "local", { enumerable: true, get: () => {
+    const own = gemma() as PracticeReaders["local"];
+    return own && { ...own, async read(saved, signal) {
+      const began = performance.now();
+      try { return review(saved, await quick(saved.report.details), "Gemini", Math.round(performance.now() - began) / 1000); }
+      catch { return own.read(saved, signal); }
+    } } satisfies PracticeReaders["local"];
+  } });
   // Both are optional and come from .env: Gemini reads the posts, and an account on Bluesky or X receives them.
   const gemini = process.env.GEMINI_API_KEY?.trim(), reader = gemini ? hedged(createLiveGateway(24), 4000) : null;
   // The suggestions have a call budget of their own, so a busy desk never delays reading a message.

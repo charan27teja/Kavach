@@ -2,7 +2,7 @@
 // on the phone keeps the old address for a while after every change, and texts are lost meanwhile. Without that program the desk opens a link itself.
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { openLink } from "./tunnel.ts";
+import { openLink, passes } from "./tunnel.ts";
 
 const FILE = fileURLToPath(new URL("../var/public-link.json", import.meta.url));
 /** The link that is held for this port right now, or null. */
@@ -27,8 +27,14 @@ export function publicLink(port: number, on: { ready(url: string): void; down(wh
   return () => { clearInterval(look); own?.(); };
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const port = Number(process.argv[2] ?? 3100), forget = () => rmSync(FILE, { force: true });
-  openLink(port, { ready(url) { writeFileSync(FILE, JSON.stringify({ url, pid: process.pid, port })); console.log("The public link is open."); }, down(why) { console.log(why); } });
+  const port = Number(process.argv[2] ?? 3100), file = process.argv[3] ?? FILE, forget = () => rmSync(file, { force: true });
+  let current = "";
+  openLink(port, { async ready(url) {
+    current = url;
+    console.log("A link is open, waiting until it works.");
+    while (current === url && !(await passes(url))) await new Promise((next) => setTimeout(next, 4000));
+    if (current === url) { writeFileSync(file, JSON.stringify({ url, pid: process.pid, port })); console.log("The public link works."); }
+  }, down(why) { console.log(why); } });
   process.once("exit", forget); for (const s of ["SIGINT", "SIGTERM"] as const) process.once(s, () => process.exit());
   setInterval(() => {}, 60_000);
 }

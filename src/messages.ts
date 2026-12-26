@@ -170,6 +170,11 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
   async function read(text: string, secret = false): Promise<Facts> {
     const own = answers(text), full = (f: { about: Facts["about"]; people: number | null; place: string | null; priority: Facts["priority"]; language: string; english: string }): Facts =>
       ({ ...f, people: f.people || null, place: f.place ?? "", hazard: hazardOf(f.english) ?? hazardOf(own), depth: depthOf(f.english + "\n" + own), by: "model" });
+    // The quick reader comes first. Gemma answers when it cannot, and alone when a text may be private.
+    if (o.backup && !secret) try {
+      let late: NodeJS.Timeout | undefined;
+      return full(await Promise.race([o.backup(text.slice(0, 1000)), new Promise<never>((_, no) => { late = setTimeout(() => no(Error("late")), READ_MS); })]).finally(() => clearTimeout(late)));
+    } catch (error) { console.warn("Messages: the first reader did not answer. " + (error as Error).message.slice(0, 120)); }
     // An ordinary text without a danger signal is classified on this computer only.
     const model = o.readers?.local, allowed = model && (model.location === "device" ||
       ((!secret || urgent(text) || distress(text)) && o.readers?.canShare?.("", 0, false, "local") === true));
@@ -178,10 +183,6 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
       const r = await model.read({ id, revision: 1, report: { clientReportId: id, region: o.home, hazard: "other", channel: "sms", details: text.slice(0, 1000), priority: "standard", people: null } }, stop);
       if (r !== "complex") return full(r);
     } catch { console.warn("Messages: the text model did not answer."); }
-    if (o.backup && !secret) try {
-      let late: NodeJS.Timeout | undefined;
-      return full(await Promise.race([o.backup(text.slice(0, 1000)), new Promise<never>((_, no) => { late = setTimeout(() => no(Error("late")), READ_MS); })]).finally(() => clearTimeout(late)));
-    } catch (error) { console.warn("Messages: the backup reader did not answer. " + (error as Error).message.slice(0, 120)); }
     return byRules(text);
   }
   const here = o.served ? o.cities.filter((c) => o.served!.ids.includes(c.id)) : o.cities, reach = o.served?.km ?? NEAR_KM;
