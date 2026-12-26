@@ -94,7 +94,12 @@ const langOf = (language: string, text: string): Lang => /telugu/i.test(language
 
 const HELP = /\b(help|rescue|stuck|trapped|stranded|sos|bacha+o|madad|phas\w*|sahaa?yam|kaa?paa?d\w*)\b|बचाओ|मदद|फंस|फँस|సహాయం|కాపాడ|చిక్కు|مدد|بچاؤ/i;
 const HURT = /\b(emergency|ambulance|injur\w*|bleed\w*|unconscious|danger|khatra|pramaa?dam|insulin|oxygen)\b|खतरा|घायल|ప్రమాదం|గాయ/i;
-/** Whether a text shows any sign of danger. Everything else on that phone is private. */
+/** Let short distress messages through even if the sender cannot name a hazard. */
+const distress = (text: string) =>
+  /^(?:please\s+|pls\s+)?(?:help(?: me| us)?|rescue(?: me| us)?|sos|flood(?:ing)?|fire|earthquake|landslide|cyclone|emergency)(?:[,:!]?\s+(?:in|at|near|from)\s+|[.!?\s]*$)/iu.test(text) ||
+  /\b(?:no way out|stairs (?:are )?gone|house is (?:flooded|on fire)|water (?:is )?inside|road is blocked)\b/iu.test(text) ||
+  /^(?:madad|bachao|बचाओ|मदद|సహాయం|కాపాడండి)[.!?\s]*$/iu.test(text) ||
+  /\b(?:trapped|stranded|stuck|drowning|save (?:me|us)|send (?:a )?(?:boat|help|ambulance)|need (?:urgent )?help|can(?:not|'t|t) (?:get out|escape|breathe|move)|water (?:is )?(?:rising|entering)|on (?:the |a )?(?:roof|terrace)|bleeding|unconscious|injured|bachao|madad karo|phas gaye|kapadandi)\b|बचाओ|फंस|फँस|కాపాడ|చిక్కు|నీళ్లు వచ్చాయి/iu.test(text);
 export const urgent = (text: string) => HELP.test(text) || HURT.test(text) || !!hazardOf(text);
 const asksStatus = /\b(where|when|status|how long|coming|come|reach\w*|sent|kab|kaha+n?|eppudu|ekkada|vastun\w*|vachchara|vastara)\b|कब|कहाँ|कहां|आ रह|ఎప్పుడు|ఎక్కడ|వస్తు|వచ్చా/i;
 const asksAdvice = /\b(what (should|do|can) (i|we)|what to do|kya kare\w*|kya karna|em cheyali|emi cheyali|safe)\b|क्या करें|क्या करना|ఏం చేయాలి|ఏమి చేయాలి/i;
@@ -165,7 +170,9 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
   async function read(text: string, secret = false): Promise<Facts> {
     const own = answers(text), full = (f: { about: Facts["about"]; people: number | null; place: string | null; priority: Facts["priority"]; language: string; english: string }): Facts =>
       ({ ...f, people: f.people || null, place: f.place ?? "", hazard: hazardOf(f.english) ?? hazardOf(own), depth: depthOf(f.english + "\n" + own), by: "model" });
-    const model = o.readers?.local, allowed = model && (model.location === "device" || o.readers?.canShare?.("", 0, false, "local") === true);
+    // An ordinary text without a danger signal is classified on this computer only.
+    const model = o.readers?.local, allowed = model && (model.location === "device" ||
+      ((!secret || urgent(text) || distress(text)) && o.readers?.canShare?.("", 0, false, "local") === true));
     if (allowed && (!model.ready || await model.ready())) try {
       const id = randomUUID(), stop = AbortSignal.timeout(READ_MS);
       const r = await model.read({ id, revision: 1, report: { clientReportId: id, region: o.home, hazard: "other", channel: "sms", details: text.slice(0, 1000), priority: "standard", people: null } }, stop);
@@ -327,6 +334,13 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
     busy.set(key, next);
     return next;
   }
+  /** The report that an SMS answers, or null when it stands for itself. */
+  function chatting(key: string, at: number): string | null {
+    const t = thread(key);
+    if (!t) return null;
+    const last = db.prepare("SELECT incident,at FROM message_log WHERE thread=? AND who='officer' AND incident IS NOT NULL ORDER BY rowid DESC LIMIT 1").get(key);
+    return last && at - Number(last.at) < 20 * 60_000 && current({ ...t, incident: String(last.incident) }) ? String(last.incident) : null;
+  }
   async function take(key: string, m: Incoming) {
     const id = digest(m.via + ":" + m.from + ":" + m.id), at = Math.min(m.at ?? now(), now()), said = m.text.trim().slice(0, 1500), before = thread(key);
     // In a chat a number is the one to call back on. It is taken out here, before anything reads the words.
@@ -340,19 +354,30 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
       if (log({ id, thread: key, via: m.via, incident: sos.incident, at, who: "resident", kind, text: sos.about })) await send(thread(key)!, sos.answer, false);
       return;
     }
+    // Each ordinary SMS on the practice desk stands alone. Keep the sender for replies
+    // and rate limits, but never attach a new text to the last open incident.
+    // An answer to an officer who wrote in the chat belongs to that report. Every other text is a new one.
+    const chat = m.via === "sms" ? chatting(key, at) : null;
+    if (chat) set(key, { incident: chat });
+    const newSms = m.via === "sms" && !chat;
+    if (newSms && !own) return;
     const keep = () => {
       db.prepare("INSERT INTO message_threads(key,via,chat,lang,at) VALUES (?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET chat=excluded.chat, at=excluded.at").run(key, m.via, m.to, script(own), at);
-      return log({ id, thread: key, via: m.via, incident: current(before)?.id, at, who: "resident", kind, text: own || (phone ? "Phone number" : { voice: "Voice note", photo: "Photo", pin: "Location" }[kind as "voice"]) || "" });
+      return log({ id, thread: key, via: m.via, incident: newSms ? undefined : current(thread(key))?.id, at, who: "resident", kind, text: own || (phone ? "Phone number" : { voice: "Voice note", photo: "Photo", pin: "Location" }[kind as "voice"]) || "" });
     };
     let early: Facts | null = null;
     if (m.unsure) { // Perhaps a private text. It is kept only once it turns out to be a call for help.
       early = await read(own, true);
-      if (early.about !== "rescue" || (early.by === "rules" && !early.hazard)) return console.log("A text was not a call for help, so it was dropped");
+      if (early.by === "rules" && distress(own) && !/\b(?:no (?:more )?(?:help|rescue|danger|emergency)|not|never|don't|dont)\b/i.test(own)) {
+        early = { ...early, about: "rescue", priority: early.priority === "standard" ? "urgent" : early.priority };
+      } else if (early.about !== "rescue" || (early.by === "rules" && !early.hazard)) {
+        return console.log("A text was not a call for help, so it was dropped");
+      }
     }
     if (!keep()) return; // delivered twice
-    if (before && at - before.at > TALK_MS) set(key, { incident: null, asked: null, pin: null });
+    if (newSms || (before && at - before.at > TALK_MS)) set(key, { incident: null, asked: null, pin: null });
     set(key, { aloud: m.media?.kind === "audio" ? 1 : 0 });
-    if (!m.media && !m.point && /^(\/(start|help|new)\b.*|hi+|hello|hey|namaste|namaskaram|नमस्ते|నమస్కారం)[!. ]*$/i.test(own)) {
+    if (!newSms && !m.media && !m.point && /^(\/(start|help|new)\b.*|hi+|hello|hey|namaste|namaskaram|नमस्ते|నమస్కారం)[!. ]*$/i.test(own)) {
       if (/^\/(start|new)/i.test(own)) set(key, { incident: null, asked: null, pin: null });
       return void await tell(key, "hello");
     }
@@ -419,7 +444,7 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
       const facts: Partial<Facts> = { people: whole.by === "model" ? whole.people : alone.people, place: alone.place || whole.place, priority: rank[whole.priority] > rank[alone.priority] ? whole.priority : alone.priority, hazard: alone.hazard ?? whole.hazard, depth: alone.depth !== "unknown" ? alone.depth : whole.depth, by: alone.by, english: "" };
       return void await reply(key, add(open, words, alone.about === "safe" ? { priority: alone.priority } : facts, exact), false, !!exact, had); // an all-clear never closes a report by itself
     }
-    const report = alone.about === "rescue" || (alone.about === "other" && alone.hazard && (alone.place || exact || alone.by === "rules"));
+    const report = newSms || alone.about === "rescue" || (alone.about === "other" && alone.hazard && (alone.place || exact || alone.by === "rules"));
     if (!report) {
       const person = alone.about !== "other"; // a question, or somebody who says they are safe
       if (person) db.prepare("UPDATE message_log SET waits=1 WHERE id=?").run(id);
@@ -488,7 +513,11 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
   return {
     receive, router, follow,
     connect(via: Via, sender: Sender) { senders.set(via, sender); },
-    talking(via: Via, from: string) { const t = thread(digest(via + ":" + from)); return !!t && now() - t.at < TALK_MS; },
+    talking(via: Via, from: string) {
+      if (via === "sms") return !!chatting(digest(via + ":" + from), now()); // Apply the private-text filter and strip the keyword on every new SMS.
+      const t = thread(digest(via + ":" + from));
+      return !!t && now() - t.at < TALK_MS;
+    },
     /** For a phone call, where the next question has to be asked straight away. */
     needs(via: Via, from: string): Exclude<Need, null>[] {
       const i = current(thread(digest(via + ":" + from))), info = i && known(i.id);

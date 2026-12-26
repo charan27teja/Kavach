@@ -2,7 +2,7 @@
 // and the Exotel phone line. Each one starts only when its keys are in .env. `npm run connect` puts them there.
 import qrcode from "qrcode-generator";
 import { Channels, type Link, type LineIn } from "./channels.ts";
-import { urgent, type Messages } from "./messages.ts";
+import type { Messages } from "./messages.ts";
 import { speaker } from "./speech.ts";
 
 type Env = Record<string, string | undefined>;
@@ -12,9 +12,8 @@ const commands = [{ command: "new", description: "Start a new report" }, { comma
 export const smsWord = (env: Env) => env.SMS_KEYWORD?.trim() || "PEHARA";
 const last10 = (number: string) => number.replace(/\D/g, "").slice(-10);
 /**
- * Whether a text on this phone is for the desk. People in SMS_TESTERS can write anything. From everybody else a text needs
- * the word, or a sign of danger, and then it still counts only if the reader finds a call for help in it. All others are
- * private: dropped here, not read, not stored.
+ * A prefix or a tester number explicitly addresses the desk. Classify all other
+ * plain texts before deciding whether they belong on the desk.
  */
 export function smsFilter(env: Env) {
   const word = smsWord(env), testers = new Set((env.SMS_TESTERS ?? "").split(/[,;]/).map(last10).filter((n) => n.length === 10));
@@ -22,7 +21,7 @@ export function smsFilter(env: Env) {
   return (text: string, from: string) => {
     const own = start.test(text) ? text.replace(start, "") || "hello" : null;
     if (own !== null || word.toLowerCase() === "all" || testers.has(last10(from))) return { text: own ?? text, sure: true };
-    return urgent(text) ? { text, sure: false } : null;
+    return text.trim() ? { text, sure: false } : null;
   };
 }
 const qr = (text: string) => { const code = qrcode(0, "M"); code.addData(text); code.make(); return code.createDataURL(6, 16); };
@@ -30,7 +29,7 @@ const qr = (text: string) => { const code = qrcode(0, "M"); code.addData(text); 
 /** What the desk shows about one service. Addresses that let somebody post here are never part of it. */
 function shown({ via, state, note, url }: Link, env: Env) {
   const text = via === "telegram" ? url && "@" + url.split("/").at(-1) : via === "sms" ? env.SMS_NUMBER?.trim() : "Ring the demo phone";
-  const open = via === "telegram" ? url : via === "sms" && env.SMS_NUMBER ? "smsto:" + env.SMS_NUMBER.replace(/[^+\d]/g, "") + ":" + (smsWord(env).toLowerCase() === "all" ? "" : smsWord(env) + " ") : undefined;
+  const open = via === "telegram" ? url : via === "sms" && env.SMS_NUMBER ? "smsto:" + env.SMS_NUMBER.replace(/[^+\d]/g, "") + ":" : undefined;
   return { id: via, name: names[via as keyof typeof names], state, note: state === "off" ? "Not set up" : note, address: text || null, ...(open && state !== "off" ? { open, qr: qr(open) } : {}), ...(via === "call" ? { ring: true } : {}) };
 }
 
