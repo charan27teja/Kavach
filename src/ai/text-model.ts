@@ -3,6 +3,7 @@
 // them without running that comparison again.
 import "../old-name.ts";
 import { readFileSync } from "node:fs";
+import { parseEnv } from "node:util";
 import { z } from "zod";
 import type { PracticeReaders } from "../report-queue.ts";
 import { reading } from "../shared/intelligence.ts";
@@ -82,5 +83,34 @@ export function textModel(env: NodeJS.ProcessEnv, get: typeof fetch = fetch): Te
       const found = facts.parse(JSON.parse(content.slice(content.indexOf("{"), content.lastIndexOf("}") + 1)));
       return review(saved, found, model, Math.round(performance.now() - began) / 1000);
     },
+  };
+}
+
+const names = ["PEHARA_MODEL_URL", "PEHARA_MODEL", "PEHARA_MODEL_KEY", "PEHARA_MODEL_SHARE"];
+/** The model named in the settings file right now. Kaggle gives a new address at every start, and a running desk takes it
+ *  over by itself. What was set outside the file stays as it is. */
+export function followModel(env: NodeJS.ProcessEnv, file = ".env", every = 3000): () => TextModel | null {
+  const saved = (): NodeJS.ProcessEnv => {
+    let found: NodeJS.Dict<string> = {};
+    try { found = parseEnv(readFileSync(file, "utf8")); } catch { /* No file means no settings. */ }
+    return Object.fromEntries(names.map((n) => [n, found[n] ?? found[n.replace("PEHARA_", "KAVACH_")]])); // the second is the old name
+  };
+  const first = saved(), outside = Object.fromEntries(names.filter((n) => env[n] !== undefined && env[n] !== first[n]).map((n) => [n, env[n]]));
+  let looked = -Infinity, used = "", model: TextModel | null = null;
+  return () => {
+    if (performance.now() - looked < every) return model;
+    looked = performance.now();
+    const now = { ...saved(), ...outside }, key = JSON.stringify(now);
+    if (key === used) return model;
+    const before = used;
+    used = key;
+    try {
+      model = textModel(now);
+      if (before) console.log(model ? "The settings of " + model.model + " changed and are used from now on." : "No text model is set any more.");
+    } catch (error) {
+      model = null;
+      console.warn("Reports wait for an officer, no model reads them. " + (error as Error).message);
+    }
+    return model;
   };
 }

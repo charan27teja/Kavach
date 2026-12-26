@@ -1,14 +1,14 @@
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingHttpHeaders } from "node:http";
 import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { practiceReaders } from "../src/ai/practice-readers.ts";
-import { askPlace, review, textModel, type Facts } from "../src/ai/text-model.ts";
+import { askPlace, followModel, review, textModel, type Facts } from "../src/ai/text-model.ts";
 import { pehara } from "../src/pehara.ts";
 import { listen } from "./helpers/app.ts";
 
@@ -138,4 +138,26 @@ test("when the model goes away the original waits for an officer and can be read
   state.down = false;
   await call("command/intake/" + item.id + "/retry", { revision: 1 });
   assert.equal((await wait(item.id, "read")).row.reading.people, 6);
+});
+
+test("a running desk takes over a model that is switched on later, and its next address", async (t) => {
+  t.mock.method(console, "log", () => {}); t.mock.method(console, "warn", () => {});
+  const dir = mkdtempSync(join(tmpdir(), "pehara-env-")), file = join(dir, ".env"), one = await model(t), two = await model(t);
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const readers = practiceReaders({}, followModel({}, file, 0)), { call, wait } = await desk(t, readers);
+  const send = async () => (await call("v1/reports", form({ priority: "critical", details: "Six people are on the upper floor " + randomUUID() }))).id as string;
+  assert.equal(readers.local, undefined);
+  await wait(await send(), "manual");
+  writeFileSync(file, "PEHARA_MODEL_URL=" + one.url + "\nPEHARA_MODEL_KEY=k\n");
+  await wait(await send(), "read");
+  writeFileSync(file, "PEHARA_MODEL_URL=" + two.url + "\nPEHARA_MODEL_KEY=k\n");
+  await wait(await send(), "read");
+  assert.deepEqual([one.seen.length, two.seen.length], [1, 1]);
+  writeFileSync(file, "PEHARA_MODEL_URL=http://models.example\nPEHARA_MODEL_KEY=k\n"); // a wrong address switches it off and never breaks the desk
+  assert.equal(readers.local, undefined);
+  writeFileSync(file, "PEHARA_MODEL_URL=https://models.example\nPEHARA_MODEL_KEY=k\n");
+  assert.deepEqual([readers.local!.location, readers.canShare!("", 1, false, "local")], ["hosted", false]);
+  writeFileSync(file, "PEHARA_MODEL_URL=https://models.example\nPEHARA_MODEL_KEY=k\nPEHARA_MODEL_SHARE=yes\n");
+  assert.deepEqual([readers.canShare!("", 1, false, "local"), readers.canShare!("", 1, true, "local"), readers.canShare!("", 1, false, "gemini")], [true, false, false]);
+  assert.equal(followModel({ PEHARA_MODEL_URL: one.url }, file, 0)()!.location, "device"); // set outside the file, so it stays
 });
