@@ -7,7 +7,8 @@ import { fileURLToPath } from "node:url";
 
 const at = (path) => fileURLToPath(new URL("../../" + path, import.meta.url)), env = at(".env");
 const read = () => (existsSync(env) ? readFileSync(env, "utf8") : "");
-const value = (name) => read().match(new RegExp("^" + name + "=(.*)$", "m"))?.[1].trim() ?? "";
+const line = (name) => read().match(new RegExp("^" + name + "=(.*)$", "m"))?.[1].trim();
+const value = (name) => line(name) ?? line(name.replace(/^PEHARA_/, "KAVACH_")) ?? ""; // the second is the old name
 /** Changes one line and leaves the rest of the file exactly as it is. */
 function set(name, to) {
   const text = read(), line = new RegExp("^" + name + "=.*$", "m"), end = text && !text.endsWith("\n") ? "\n" : "";

@@ -23,6 +23,8 @@ import { load } from "./command-loader.js";
 import { directory, finder } from "./command-directory.js";
 import { markers, names } from "./command-map.js";
 import { bundle } from "./pins.js";
+import { corner, silent } from "./silence.js";
+import { kin as kinship } from "./command-families.js";
 import { driven, forget, nextMove, send, tempo, trip, watch } from "./command-crew.js";
 import { metres } from "./roads.js";
 import { nextPace, pace } from "./tracks.js";
@@ -126,6 +128,8 @@ async function request(path, body, again = true) {
 const api = exerciseClient({ request });
 const reads = modelReader({ request, say, changed: () => render() });
 const talk = talks({ request, say, changed: () => render() });
+const kin = kinship({ request, changed: () => render(), act: (run, done) => act(run, done), quote: (i) => quote(i), inspect: (id) => inspect(id),
+  report: (id) => { const i = data?.incidents.find((x) => x.id === id); return i && open(i) && !linked(id) ? i : null; } });
 
 /** `held` stays until somebody opens it or something else happens. Test news never replaces it. */
 function say(text, bad = false, open, held = false) {
@@ -207,6 +211,7 @@ async function sync() {
     if (changed) render();
     void reads.sync();
     void talk.sync();
+    void kin.sync(city.id, pehara.hazard ?? "all", next.version + next.links.length);
     news();
   } catch (error) {
     if (n !== sequence) return;
@@ -262,6 +267,7 @@ const byNeed = (a, b) => !open(a) - !open(b) || !!a.unitId - !!b.unitId ||
   (ranked.get(a.id)?.order ?? Infinity) - (ranked.get(b.id)?.order ?? Infinity) ||
   rank(a) - rank(b) || a.receivedAt.localeCompare(b.receivedAt);
 function twins(i) {
+  if (kin.ready()) return kin.others(i.id);
   if (linked(i.id) || !open(i) || i.unitId || !i.report.landmark) return [];
   return cases().filter((j) => j.id !== i.id && j.report.hazard === i.report.hazard && j.report.landmark === i.report.landmark && open(j) && !j.unitId && !data.links.some((l) => l.parent === j.id) && !declined.has([i.id, j.id].sort().join()));
 }
@@ -297,7 +303,7 @@ function card(i, tall) {
   const grade = known4(i).grade;
   const illustration = !grade && !point(i) ? missingLocation() : gauge(keyOf(i), grade);
   return h("button", { type: "button", class: "card" + (tall ? " tall" : ""), "data-id": i.id, onclick: () => inspect(i.id) }, illustration,
-    h("span", { class: "about" }, h("span", { class: "line" }, tag(i), !tall && origin(i), ago(since(i))), h("strong", {}, place(i)), h("span", { class: "line quiet" }, shield === "all" && kindTag(i), crowd, !tall && now, isMadeUp(i) && h("span", { class: "made" }, "Practice"))),
+    h("span", { class: "about" }, h("span", { class: "line" }, tag(i), !tall && origin(i), ago(since(i))), h("strong", {}, place(i)), h("span", { class: "line quiet" }, shield === "all" && kindTag(i), crowd, !tall && now, isMadeUp(i) && h("span", { class: "made" }, "Test"))),
     tall && h("span", { class: "strip" }, origin(i), now));
 }
 /** How reports came in. Pressing one shows only those. */
@@ -394,7 +400,7 @@ const pages = {
       ages.update(active);
       const news = events().slice(0,4);
       flow.update(cases(), open, fleetIcon());
-      mount(urgent, "u" + sign(), () => [h("h2", {}, active.length + (active.length === 1 ? " open report" : " open reports")), tiles((key) => show({ level: key }))]);
+      mount(urgent, "u" + sign() + kin.key(), () => [h("h2", {}, active.length + (active.length === 1 ? " open report" : " open reports"), kin.behind() && h("small", {}, "about " + kin.behind() + " families")), tiles((key) => show({ level: key }))]);
       mount(came, "o" + sign(), () => [h("h2", {}, "How they reached us"), origins((key) => show({ via: key }), active)]);
       mount(checks, "c" + sign(), reportChecks);
       latest.fill(news.map((x) => [x.i.id, x.e.revision, x.e.at]), (_, n) => event(news[n]), () => nothing(pehara.tale.at(-1), "Nothing has happened yet."));
@@ -404,16 +410,17 @@ const pages = {
     const top = h("div", { class: "stack" }), list = lister("cards"), more = h("div", { class: "more" });
     return { node: h("div", { class: "page" }, top, list.node, more), update() {
       const rows = queue();
-      mount(top, sign() + JSON.stringify([scope, level, ring, via, term, reads.key()]), () => [
+      mount(top, sign() + JSON.stringify([scope, level, ring, via, term, reads.key(), kin.key()]), () => [
         h("div", { class: "title" }, h("h1", {}, "Emergencies"), ring ? h("button", { type: "button", class: "filter", "data-k": "ring", "aria-label": "Stop filtering by " + rings[ring][0], onclick: () => { ring = ""; scope = "open"; render(); } }, icon(rings[ring][1], 15), rings[ring][0], icon("close", 14)) : reads.badge()),
         h("label", { class: "find" }, icon("search", 19), h("input", { id: "find", type: "search", "data-k": "find", value: term, placeholder: "Search place, message or crew", "aria-label": "Search reports", oninput: (e) => { term = e.target.value; render(); } })),
+        kin.strip(),
         !ring && h("div", { class: "scopes", role: "group", "aria-label": "Which reports" }, Object.entries(scopes).map(([key, [name, has]]) => h("button", { type: "button", "data-k": "scope-" + key, "aria-pressed": String(scope === key), onclick: () => { scope = key; render(); } }, name, h("b", {}, String(cases().filter(has).length))))),
         tiles((key) => { level = level === key ? "" : key; render(); }),
         origins((key) => { via = via === key ? "" : key; render(); }, cases().filter(scopes[scope][1]), via)]);
       list.fill(rows.map(stamp), (_, n) => card(rows[n]), () => nothing(pehara.tale.at(-1), term || level || ring || via ? "No report matches." : "Nobody is waiting for help.",
         (term || level || ring || via || scope !== "open") && button("soft", null, "Show open reports", () => show({}))));
       const next = arrivals().length > 0;
-      mount(more, JSON.stringify([next, data.incidents.length > 0]), () => [next && button("link", "add", "Let the next practice report come in", () => void another()),
+      mount(more, JSON.stringify([next, data.incidents.length > 0]), () => [next && button("link", "add", "Let the next report come in", () => void another()),
         !team && data.incidents.length > 0 && button("link", null, "Clear all reports", clearReports)]);
     } };
   },
@@ -485,7 +492,7 @@ const steps = [["Received", null], ["Reviewed", "eye"], ["Crew", null], ["Safe",
 const reached = { delivered: 1, acknowledged: 2, assigned: 2, accepted: 3, in_progress: 3, rescued: 4 };
 function heading(i, back, text) {
   return [button("back", "prev", text, back), h("div", { class: "lead" }, priorityIcon(open(i) ? i.report.priority : "safe", 40), h("div", {}, h("h1", { tabindex: "-1" }, place(i)),
-    h("div", { class: "tags" }, tag(i), shield === "all" && kindTag(i), origin(i), isMadeUp(i) && h("span", { class: "mini" }, "Practice"), i.verifiedPoint ? h("span", { class: "mini sure" }, icon("pin", 15), "Place confirmed") : point(i) ? h("span", { class: "mini" }, icon("pin", 15), "Place not confirmed") : i.report.landmark && h("span", { class: "mini" }, icon("nopin", 15), "No location"))))];
+    h("div", { class: "tags" }, tag(i), shield === "all" && kindTag(i), origin(i), isMadeUp(i) && h("span", { class: "mini" }, "Test"), i.verifiedPoint ? h("span", { class: "mini sure" }, icon("pin", 15), "Place confirmed") : point(i) ? h("span", { class: "mini" }, icon("pin", 15), "Place not confirmed") : i.report.landmark && h("span", { class: "mini" }, icon("nopin", 15), "No location"))))];
 }
 function crowd(i) {
   const total = i.report.people;
@@ -499,6 +506,7 @@ const quote = (i) => h("div", { class: "quote" }, h("i", {}, icon(i.resident?.re
   h("div", {}, h("span", { class: "line" }, h("strong", {}, i.resident?.recording ? "Voice report" : sources[i.report.channel].label), h("time", {}, clock(i.receivedAt))),
     h("q", {}, talk.first(i.id) ?? i.report.details),
     data.processing?.[i.id]?.status==="manual" && h("small", {}, "Original saved · Manual review"),
+    !reads.of(i.id) && talk.english(i.id) && h("p", { class: "meaning" }, talk.english(i.id)),
     i.sos && h("small", {}, journey(i)),
     i.resident?.phone && h("small", {}, "Contact · " + i.resident.phone),
     i.resident?.recording && button("link", "play", "Listen to recording", async (event) => {
@@ -524,13 +532,16 @@ function casePage(id) {
   node.append(body, foot);
   return { node, update() {
     const i = chosen(), u = data.units.find((x) => x.id === i.unitId), pair = twins(i)[0], { grade, facts: more } = known4(i);
-    const moving = u && open(i) && !there(i) && !!trip.get(i.id), key = JSON.stringify([stamp(i), pair?.id, witnesses(i).length, u?.name, moving, data.processing?.[i.id], reads.key(i.id), [i, ...witnesses(i)].map((x) => talk.key(x.id))]);
+    const moving = u && open(i) && !there(i) && !!trip.get(i.id), key = JSON.stringify([stamp(i), twins(i).map((x) => x.id), kin.late(i) ? 1 : 0, witnesses(i).length, u?.name, moving, data.processing?.[i.id], reads.key(i.id), [i, ...witnesses(i)].map((x) => talk.key(x.id))]);
     mount(body, key, () => [heading(i, back, tabs[tab][0]), crowd(i),
       point(i) && map && shell.ruler(point(i)),
       h("ol", { class: "track" }, steps.map(([name, sign], n) => h("li", { class: n < reached[i.status] ? "done" : n === reached[i.status] ? "now" : "" }, h("i", {}, icon(n < reached[i.status] ? "check" : n ? sign ?? kit[kindOf(i).crew].icon : sources[i.report.channel].icon, 16)), name))),
       u && h("div", { class: "row still" }, picture(kit[u.equipment].model), h("span", { class: "about" }, h("strong", {}, short(u)), h("small", {}, i.status === "assigned" ? "Waiting for their answer" : !open(i) ? "Back at base" : there(i) ? "Bringing people out" : i.lastPosition ? "Position updated live" : "Getting ready")), moving ? button("soft follow", "follow", "Follow", () => rideWith(u, i)) : h("span", { class: "tag " + (open(i) ? "busy" : "safe") }, state(i)[1])),
       i.sos?.safe && open(i) && h("strong", {}, "They say they are safe now. Check before you close it."),
-      pair && match(i, pair),
+      i.sos?.again && open(i) && h("div", { class: "alarm-note" }, icon("alarm", 20), h("span", {}, h("strong", {}, "Still there after the rescue"), h("small", {}, "This phone's people were marked as safe. Somebody may have been left behind.")), button("link", null, "Earlier case", () => inspect(i.sos.again))),
+      i.sos && !open(i) && h("div", { class: "alarm-note " + (i.sos.safe ? "fine" : "wait") }, icon(i.sos.safe ? "check" : "ask", 20), h("span", {}, h("strong", {}, i.sos.safe ? "They confirmed that they are safe" : "Not confirmed by them yet"), !i.sos.safe && h("small", {}, "Their phone asks: are all of you safe?"))),
+      open(i) && kin.late(i),
+      kin.ask(i) ?? (pair && match(i, pair)),
       i.resident?.remindedAt && h("strong", {}, "Still unresolved · reminder at " + clock(i.resident.remindedAt)),
       h("div", { class: "scenecard" }, gauge(keyOf(i), grade), h("dl", {}, [[kindOf(i).map.key, grade ? kindOf(i).map.steps[grade - 1] : "Not known"], ...more].map(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]))),
       h("section", { class: "stack" }, h("h2", {}, "How it reached us", witnesses(i).length ? h("small", {}, witnesses(i).length + 1 + " reports, counted once") : null), [i, ...witnesses(i)].map((x) => [quote(x), talk.card(x.id)]), reads.card(i)),
@@ -872,9 +883,9 @@ function draw() {
     units.push({ unit: u, task: job, point, live: track ? (now) => track.where(now) : null, leg: arrived || !track ? null : way(key, track, job.verifiedPoint, map3d) });
   }
   const packed = bundle(reports, Math.round((map.zoomed?.() ?? 12) * 4) / 4, selected);
-  const { list, legs } = markers({ mixed: shield === "all", reports: packed.single, groups: packed.groups, units, selected, riding: riding?.key, draft: sending?.point && sending.picking === false && !sending.sure ? null : sending?.point, color: getComputedStyle(document.body).getPropertyValue("--hue").trim(),
+  const { list, legs } = markers({ mixed: shield === "all", reports: packed.single, groups: packed.groups, quiet: hushed, units, selected, riding: riding?.key, draft: sending?.point && sending.picking === false && !sending.sure ? null : sending?.point, color: getComputedStyle(document.body).getPropertyValue("--hue").trim(),
     places: allPlaces().filter(p => kinds.includes(p.kind)), closures, quakes, priorityIcon,
-    short, under: river.wet, act: { report: (i) => inspect(i.id), group: closer, unit: (u, job) => job && trip.get(job.id) && !there(job) ? rideWith(u, job) : job ? inspect(job.id) : (tab = "fleet", selected = "", render()), place: visit } });
+    short, under: river.wet, act: { report: (i) => inspect(i.id), group: closer, look: lookAt, unit: (u, job) => job && trip.get(job.id) && !there(job) ? rideWith(u, job) : job ? inspect(job.id) : (tab = "fleet", selected = "", render()), place: visit } });
   if (shown("live")) list.push(...monitor.pins());
   if (river.open) void river.look();
   const signature = JSON.stringify([city.id, shield, list.map((p) => [p.key, p.signature, p.live ? "live" : p.point]), legs, [...trips()]]);
@@ -917,6 +928,27 @@ function way(key, track, goal, solid) {
   return { key, points: [...Array.from({ length: Math.ceil(n / 5) }, (_, i) => at(i * 5)), goal] };
 }
 
+// ---------- Silent areas ----------
+let blocks = null, hushed = [];
+/** Finds where nobody calls although homes stand in the water. Every call counts, also the joined ones. Null while the blocks are loading. */
+function listen(level) {
+  if (!blocks) { blocks = { blocks: [] }; void fetch("/geo/blocks.json").then((r) => r.json()).then((b) => { blocks = b; void river.look(); }, () => { blocks = null; }); }
+  if (!blocks?.blocks.length || !gauged() || !data) return null;
+  const calls = here().filter((i) => point(i) && !/^Silent area/.test(i.report.landmark ?? "") && Date.now() - Date.parse(i.receivedAt) < 24 * 3600_000).map(point), sent = here().filter((i) => open(i) && /^Silent area/.test(i.report.landmark ?? "")).map(point), next = level > 0 ? silent(blocks, level, calls).filter((a) => !sent.some((p) => metres(p, a.point) < 400)) : [];
+  if (JSON.stringify(next.map((a) => a.blocks)) !== JSON.stringify(hushed.map((a) => a.blocks))) {
+    hushed = next;
+    map?.quiet(next.flatMap((a) => a.blocks.map(([x, y]) => [corner(x, y), corner(x + 1, y), corner(x + 1, y + 1), corner(x, y + 1)])));
+    drawn = "";
+    draw();
+  }
+  return next.length;
+}
+/** Turns a silent area into a case, so that a crew can go and look. */
+async function lookAt(a) {
+  const { homes, expected } = a, { lat, lng } = a.point;
+  let made;
+  if (await act(async () => { made = await request("command/silent", { point: { lat, lng }, homes, expected, level: river.level }); }, "Added as a case. Now choose a crew.") && made) inspect(made.id);
+}
 // Use desk artwork only on the operations map. Shared maps keep their own icons.
 const mapIcon = (name, size) => clay(name === "map-shelter" ? "relief" : name, size) ?? icon(name, size);
 
@@ -926,6 +958,8 @@ const river = staff({
   set: (level) => map?.water(level),
   things: () => ({ reports: data && city ? cases().filter((i) => open(i) && point(i)).map((i) => ({ id: i.id, point: point(i) })) : [], relief: city ? allPlaces().filter((p) => p.kind === "shelter") : [] }),
   show: () => draw(),
+  hush: listen,
+  quietest: () => hushed[0] && map?.focus(hushed[0].point, 15),
   arrive: (past) => { const at = map?.center?.(); if (at && Math.min(...past.map((p) => metres(at, p))) > 5000) map.river(); },
   reduced: calm.matches,
 });
@@ -934,7 +968,7 @@ const gauged = () => city?.id === "hyderabad" && shield === "jal";
 
 // ---------- Riding along ----------
 let riding = null;
-const turn = banner(), left_ = eta(), who = h("button", { type: "button", class: "who", title: "Open the report" }), speed = h("button", { type: "button", class: "tool", title: "Speed of the practice", onclick: () => { nextPace(); tempo(); rideTick(); } });
+const turn = banner(), left_ = eta(), who = h("button", { type: "button", class: "who", title: "Open the report" }), speed = h("button", { type: "button", class: "tool", title: "Speed", onclick: () => { nextPace(); tempo(); rideTick(); } });
 const card_ = h("div", { class: "trip" }, who, left_.node, speed,
   h("button", { type: "button", class: "tool", title: "Open the driver's screen", "aria-label": "Open the driver's screen", onclick: () => { const u = data.units.find((x) => x.id === riding?.unit); if (u) window.open("/drive.html#" + encodeURIComponent(u.name), "pehara-drive", "popup,width=430,height=860"); } }, icon("wheel", 23)),
   h("button", { type: "button", class: "tool quiet", title: "Stop following", "aria-label": "Stop following", onclick: () => leave() }, icon("close", 19)));
@@ -1020,7 +1054,7 @@ function overlays() {
     h("small", { class: "drop-title" }, "Show on the map"), items.map(([key, name, sign]) => h("button", { type: "button", "aria-pressed": String(on.has(key)), onclick: (e) => { on.has(key) ? on.delete(key) : on.add(key); e.currentTarget.setAttribute("aria-pressed", String(on.has(key))); $("legend").classList.toggle("nokey", !on.has("heat")); draw();
     const spots = key === "live" && on.has(key) ? monitor.pins().map((p) => p.point) : [];
     if (spots.length) map?.fit([city.center, ...spots]); } }, mapIcon(sign, 21), name, h("i", {}, icon("check", 14))))));
-  $("legend").replaceChildren(h("span", { class: "chip" }, icon("info", 15), "Simulated reports"), h("span", { class: "grade", role: "group", "aria-label": "Show one level on the map" }, levels.map((k) => h("button", { type: "button", "data-level": k, "aria-pressed": "false", title: "Show only " + priorities[k].label, onclick: (e) => { only = only === k ? "" : k; for (const b of e.currentTarget.parentNode.children) b.setAttribute("aria-pressed", String(b === e.currentTarget && !!only)); draw(); } }, clay(k, 20), priorities[k].label))),
+  $("legend").replaceChildren(h("span", { class: "chip" }, icon("info", 15), "Reports"), h("span", { class: "grade", role: "group", "aria-label": "Show one level on the map" }, levels.map((k) => h("button", { type: "button", "data-level": k, "aria-pressed": "false", title: "Show only " + priorities[k].label, onclick: (e) => { only = only === k ? "" : k; for (const b of e.currentTarget.parentNode.children) b.setAttribute("aria-pressed", String(b === e.currentTarget && !!only)); draw(); } }, clay(k, 20), priorities[k].label))),
     // Steps such as knee or waist only mean something for one hazard.
     m.stepIcons ? h("span", { class: "key" },
       h("strong", {}, icon(m.icon, 19), m.key),
@@ -1162,7 +1196,7 @@ async function goLive() {
   void monitor.refresh();
   if (shield === "all") { await sync(); home(); } else if (!await selectDesk(city.id, "all")) return;
   navigate("monitoring");
-  say((localMaps ? "Practice desk · Feeds off" : "Live monitoring") + (running.length || touched ? " · The test has ended" : ""));
+  say((localMaps ? "Feeds off" : "Live monitoring") + (running.length || touched ? " · The test has ended" : ""));
 }
 /** Puts a city on the desk, wearing one of the Peharas. */
 function enter(id, key) {

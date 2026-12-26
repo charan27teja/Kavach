@@ -68,7 +68,7 @@ export function watchRoutes(router: Router, db: DatabaseSync, environment?: (reg
     const practice = req.app.locals.practiceWatch;
     const now = practice?.now() ?? Date.now();
     if (!cityOf(region) || !id || !drill(region, now).some(t => t.alert?.id === id))
-      return res.status(409).json({error: "This practice warning is no longer active."});
+      return res.status(409).json({error: "This warning is no longer active."});
     if (practice) {
       if (!practice.receive(region,id,res,req.body.action ?? "acknowledge"))
         return res.status(409).json({error:"Check the current warning and its recipient."});

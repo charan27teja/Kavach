@@ -46,7 +46,7 @@ test("navigation and resource controls have separate targets on each desk",()=>{
     assert.equal(new Set(ids).size,ids.length,file+" contains duplicate element IDs");
     if(file==="coordination") {
       assert.match(html,/<nav id="deskLinks"/);
-      assert.match(html,/<button id="team">Add practice team/);
+      assert.match(html,/<button id="team">Add team/);
     }
   }
 });

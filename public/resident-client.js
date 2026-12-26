@@ -1,7 +1,7 @@
 import { exerciseClient } from "./exercise-client.js";
 
 // Separate from the officer session, including in a second tab on this computer.
-const session = localStorage.peharaReporter ||= crypto.randomUUID().replaceAll("-", "");
+const session = localStorage.peharaReporter ||= localStorage.kavachReporter || crypto.randomUUID().replaceAll("-", ""); // old name: reports sent before stay theirs
 const headers = { "x-session-id": session, "content-type": "application/json" };
 export const residentHeaders = () => ({ ...headers });
 export async function request(path, body) {
@@ -24,7 +24,7 @@ export async function listen(id) {
 // confirmed. Replaying an interrupted request cannot create a second case.
 function saved(mode, operation) {
   return new Promise((resolve, reject) => {
-    const open = indexedDB.open("pehara-outbox", 1);
+    const open = indexedDB.open("kavach-outbox", 1); // old name, it can hold a report that is not sent yet
     open.onupgradeneeded = () => open.result.createObjectStore("outgoing", { keyPath: "id" });
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
@@ -51,7 +51,7 @@ export async function deliver(payload, replay = false) {
   try {
     receipt = payload.quick ? await request("v1/reports", payload.report) : await request("v1/resident/reports", payload);
     if (!receipt?.id || receipt.exercise!==true || receipt.report?.clientReportId !== id)
-      throw Error("The practice desk did not confirm this report.");
+      throw Error("The desk did not confirm this report.");
   } catch (error) {
     if (error.status >= 400 && error.status < 500 && ![408, 429].includes(error.status)) {
       if (replay) {

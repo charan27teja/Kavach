@@ -39,7 +39,7 @@ export type { FeedItem, PublicState, Result } from "./types.ts";
 
 const ok: Result = { ok: true };
 const missing: Result = { ok: false, code: 404, error: "Unknown target" };
-const stale: Result = { ok: false, code: 409, error: "State changed. Refresh the simulation." };
+const stale: Result = { ok: false, code: 409, error: "State changed. Refresh the page." };
 const limit: Result = { ok: false, code: 429, error: "Session report limit reached" };
 const index = <T extends { id: string }>(rows: T[]) => new Map(rows.map((o) => [o.id, o]));
 function initial(resources: Resource[]) {

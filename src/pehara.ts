@@ -1,15 +1,16 @@
 // The Pehara practice desk. It opens without a passphrase, but only in a browser on this computer,
 // and only over the separate exercise database. Nothing here can reach a real rescue desk.
+import "./old-name.ts";
 import { cycloneMonitor } from "./cyclones.ts";
 import { environmentMonitor } from "./environment.ts";
 import express from "express";
 import { createHash, createHmac, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { createLiveGateway, hedged } from "./ai/gateway.ts";
-import { listener } from "./ai/listener.ts";
+import { backupReader, listener } from "./ai/listener.ts";
 import type { LineIn } from "./channels.ts";
 import { loadCity } from "./city.ts";
 import { operations } from "./operations.ts";
@@ -17,6 +18,7 @@ import { seismograph } from "./seismograph.ts";
 import { haversineKm } from "./geo.ts";
 import { startMobile } from "./mobile-access.ts";
 import { practiceReaders } from "./ai/practice-readers.ts";
+import { familiesDesk } from "./families-desk.ts";
 import { messages, type Place } from "./messages.ts";
 import { openLines } from "./message-lines.ts";
 import { phoneLine, type PhoneOptions } from "./phone.ts";
@@ -24,6 +26,7 @@ import { voices } from "./phone-lines.ts";
 import { Places, sound } from "./places.ts";
 import type { PracticeReaders } from "./report-queue.ts";
 import { region, reportInput, type ReportInput } from "./shared/contracts.ts";
+import { silentDesk } from "./silent-desk.ts";
 import { sosDesk } from "./sos-desk.ts";
 import { startRadio } from "./sos-radio.ts";
 import { supportDesk } from "./support-desk.ts";
@@ -45,7 +48,7 @@ const test = z.strictObject({ city: region.refine((id) => cityOf(id), "There is 
 const since = z.number().optional(); // when the window started this test
 const fill = test.extend({ since, next: z.boolean().optional(), only: z.literal("crews").optional() });
 
-export function pehara(options: { regional?: boolean; ground?: ReturnType<typeof seismograph>; file: string; key: string; clock?: () => number; practiceClock?: () => number; alertPolicy?: typeof import("./duty-alerts.ts").defaultPolicy; practiceReaders?: PracticeReaders; hear?: Parameters<typeof messages>[1]["hear"]; everywhere?: boolean; environment?: ReturnType<typeof environmentMonitor>; storms?: ReturnType<typeof cycloneMonitor> }) {
+export function pehara(options: { regional?: boolean; ground?: ReturnType<typeof seismograph>; file: string; key: string; clock?: () => number; practiceClock?: () => number; alertPolicy?: typeof import("./duty-alerts.ts").defaultPolicy; practiceReaders?: PracticeReaders; hear?: Parameters<typeof messages>[1]["hear"]; backup?: Parameters<typeof messages>[1]["backup"]; everywhere?: boolean; environment?: ReturnType<typeof environmentMonitor>; storms?: ReturnType<typeof cycloneMonitor> }) {
   mkdirSync(dirname(options.file), { recursive: true });
   if (!existsSync(options.key)) writeFileSync(options.key, randomBytes(32).toString("hex"), { mode: 0o600 });
   const key = readFileSync(options.key, "utf8").trim();
@@ -72,7 +75,7 @@ export function pehara(options: { regional?: boolean; ground?: ReturnType<typeof
       headers: { "content-type": "application/json", "x-session-id": session, ...(token ? { authorization: "Bearer " + token } : {}) },
     });
     const data = await response.json() as any;
-    if (!response.ok) throw Object.assign(Error(data.error ?? "The practice desk did not answer."), { status: response.status });
+    if (!response.ok) throw Object.assign(Error(data.error ?? "The desk did not answer."), { status: response.status });
     return data;
   }
   async function officerToken(req: express.Request) {
@@ -86,7 +89,7 @@ export function pehara(options: { regional?: boolean; ground?: ReturnType<typeof
     res.set("Cache-Control", "no-store");
     const origin = req.get("origin");
     const here = local.includes(req.socket.remoteAddress ?? "") && ["localhost", "127.0.0.1"].includes(req.hostname) && !req.get("x-forwarded-for");
-    if (!here || (origin && origin !== "http://" + req.get("host"))) return res.status(403).json({ error: "The practice desk opens only on this computer." });
+    if (!here || (origin && origin !== "http://" + req.get("host"))) return res.status(403).json({ error: "The desk opens only on this computer." });
     if (!/^[a-f0-9]{32,64}$/.test(req.get("x-session-id") ?? "")) return res.status(400).json({ error: "Open a new browser session." });
     if (req.method !== "POST" || !req.is("application/json")) return res.status(405).json({ error: "Use a JSON request." });
     next();
@@ -96,13 +99,13 @@ export function pehara(options: { regional?: boolean; ground?: ReturnType<typeof
     const { crew: name } = ask.parse(req.body);
     if (!name) return void res.json({ token: await officerToken(req) });
     const desk = await call(req, "command", undefined, await officerToken(req));
-    if (!desk.units.some((u: any) => u.name === name)) return void res.status(404).json({ error: "That is not a practice crew." });
+    if (!desk.units.some((u: any) => u.name === name)) return void res.status(404).json({ error: "That crew does not exist." });
     res.json(await call(req, "login", { role: "operator", name, password: secret("crew:" + name) }));
   });
   // Only the loopback rehearsal may register a crew for sign-in through practice/open.
   app.post("/api/practice/unit", async (req, res) => {
     const token = req.get("authorization")?.replace(/^Bearer /, "");
-    if (!token || token !== officer) return res.status(403).json({ error: "Practice officer access required." });
+    if (!token || token !== officer) return res.status(403).json({ error: "Officer access required." });
     const input = z.strictObject({ kind: z.enum(["boat","team"]), region }).parse(req.body);
     const name = input.region + " " + input.kind + " " + randomBytes(3).toString("hex");
     await call(req, "units", { ...input, name, capacity: 8, point: cityOf("hyderabad").center,
@@ -188,9 +191,15 @@ export function pehara(options: { regional?: boolean; ground?: ReturnType<typeof
     ...(options.everywhere ? {} : { served: { ids: ["hyderabad"], km: loadCity().radiusKm } }), // the other cities are future scope
     cities, home: cityOf(process.env.MESSAGE_CITY?.trim() || "hyderabad")?.id ?? "hyderabad", usual: (id) => peharas[cityOf(id).pehara].hazard,
     find: (id, place, area) => finder(id).find(place, area), mention: (id, text) => finder(id).mention(text), beside: (id, point) => finder(id).beside(point),
-    sos, readers: options.practiceReaders, hear: options.hear, clock: options.clock, again: desk.locals.reading.retry, lines: () => app.locals.lines?.list() ?? [],
+    sos, readers: options.practiceReaders, hear: options.hear, backup: options.backup, clock: options.clock, ring: () => app.locals.lines.ring(), again: desk.locals.reading.retry, lines: () => app.locals.lines?.list() ?? [],
   });
   desk.locals.command.use("/messages", inbox.router);
+  // Which reports are about the same people, across languages and channels.
+  const known = (p: ReturnType<ReturnType<typeof placeFinder>["mention"]>) => p && { name: p.name, lat: p.point.lat, lng: p.point.lng, radius: p.radius };
+  const kin = app.locals.families = familiesDesk(desk.locals.incidents, "hyderabad", { clock: options.clock, readings: () => desk.locals.reading.readings(),
+    finder: (city) => ({ find: (words, area) => known(finder(city).find(words, area ?? "")), mention: (text) => known(finder(city).mention(text)) }) });
+  desk.locals.command.use("/families", kin.router);
+  desk.locals.command.use("/silent", silentDesk(desk.locals.incidents, { clock: options.clock, beside: (point) => finder("hyderabad").beside(point) }).router);
   app.use(desk);
   return app;
 }
@@ -261,13 +270,18 @@ function answerCalls(desk: number, keyFile: string): LineIn | undefined {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT ?? 3215), key = "var/pehara-exercise.key";
+  // The practice data and the key from before the new name are taken over once.
+  for (const end of [".key", ".sqlite", ".sqlite-wal", ".sqlite-shm"]) {
+    const from = "var/kavach-exercise" + end, to = "var/pehara-exercise" + end; // old name
+    if (existsSync(from) && !existsSync(to)) try { renameSync(from, to); } catch { console.warn("Close the other copy of Pehara first: " + from + " is in use."); }
+  }
   const locations = cities.map(({ id, center }: { id: string; center: { lat: number; lng: number } }) => ({ id, ...center }));
   const environment = environmentMonitor(fetch, Date.now, locations);
   const storms = cycloneMonitor();
   const ground = seismograph();
   let readers: PracticeReaders | undefined;
   try { readers = practiceReaders(process.env); } catch (error) { console.warn("Reports wait for an officer, no model reads them. " + (error as Error).message); }
-  const app = pehara({ environment, storms, ground, practiceReaders: readers, hear: listener(process.env), everywhere: process.env.PEHARA_CITIES?.trim() === "all", file: "var/pehara-exercise.sqlite", key });
+  const app = pehara({ environment, storms, ground, practiceReaders: readers, hear: listener(process.env), backup: backupReader(process.env), everywhere: process.env.PEHARA_CITIES?.trim() === "all", file: "var/pehara-exercise.sqlite", key });
   app.listen(port, "127.0.0.1", (error?: Error) => { // Express also calls this when the port cannot be opened
       if (error) {
         console.error((error as NodeJS.ErrnoException).code === "EADDRINUSE" ? "Port " + port + " is in use. Close the other copy of Pehara first, or set PORT." : error.message);

@@ -50,7 +50,7 @@ export function team(settings:Settings) {
       mountResidents(resident,command);
       const commandShell=shell.replace('<body ', '<body data-team="true" data-offline="'+!!settings.offline+'" ');
       app.get(["/","/admin","/command","/command.html"],(_req,res)=>res.type("html").send(commandShell));
-      app.post("/api/command/clear",(_req,res)=>res.status(403).json({error:"Shared practice reports cannot be reset from this desk."}));
+      app.post("/api/command/clear",(_req,res)=>res.status(403).json({error:"Shared reports cannot be reset from this desk."}));
       const db=store.db;
       // drill_ack is created by the existing watch router. Sharing it makes receipts
       // visible on both desks without creating a second warning or posting to a provider.
@@ -128,7 +128,7 @@ export function team(settings:Settings) {
       }
       api.post("/watch",(req,res)=>{
         const city=res.locals.desk;
-        if(!cityIds.has(city)) throw new DeskError(403,"Only a city desk can operate its drill.");
+        if(!cityIds.has(city)) throw new DeskError(403,"Only a city desk can run its test.");
         const {enabled}=follow.parse(req.body);
         set.run(city,Number(enabled));
         res.json(view(city));
@@ -139,7 +139,7 @@ export function team(settings:Settings) {
         const {id,action}=ack.parse(req.body), at=now();
         if(!db.prepare("SELECT 1 FROM coordination_watch WHERE region=? AND enabled=1").get(city) ||
             !drill(city,at).some(t=>t.alert?.id===id))
-          throw new DeskError(409,"This drill episode has ended. Refresh the desk.");
+          throw new DeskError(409,"This test has ended. Refresh the desk.");
         if(!duty.alerts.receive(id,city,"duty",action,decisionActor.getStore() ?? "city"))
           throw new DeskError(409,"Check the current warning and its recipient.");
         res.json(view(city));

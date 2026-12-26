@@ -129,6 +129,11 @@ test("an SOS sent as a text message is the same case, and the answers are in wor
   assert.equal(desk.bySms("Six people on a roof, please help", "sender"), null);
   assert.equal(desk.newsBySms("nobody"), null);
   assert.match(desk.newsBySms(first.incident)!, /^PEHARA OK A1B2C3D4 1/);
+  // A phone with the first version of the app understands only the old name, so it is answered with that.
+  const old = desk.bySms(smsOf(base).replace("PEHARA", "KAVACH"), "sender")!; // old name
+  assert.equal(items().length, 1);
+  assert.match(old.answer, /^KAVACH OK A1B2C3D4 1\./); // old name
+  assert.match(desk.newsBySms(first.incident)!, /^KAVACH OK A1B2C3D4 1/); // old name
   store.db.close();
 });
 test("one address can bring a whole street: known calls always get an answer, only a flood of new ones waits", async () => {
@@ -146,4 +151,18 @@ test("one address can bring a whole street: known calls always get an answer, on
     later(61_000);
     assert.equal((await bring([9001])).status, 200);
   } finally { server.close(); }
+});
+
+test("a phone that calls again after the rescue is a new, critical case that points to the first one", () => {
+  const { store, desk, items } = setup(), first = 0x0abc36c4, again = ((1 << 28) | first) >>> 0;
+  desk.take(send({ id: first, depth: "ankle", vulnerable: false }), "bluetooth", "a");
+  const i = items()[0], done = { ...i, status: "rescued", rescued: 6, outstanding: 0, revision: i.revision + 1 };
+  store.db.prepare("UPDATE incidents SET revision=?,snapshot=? WHERE id=?").run(done.revision, JSON.stringify(done), i.id);
+  assert.equal(desk.answer(first), "safe");
+  const r = desk.take(send({ id: again, depth: "ankle", vulnerable: false }), "bluetooth", "a"), next = items().find((x) => x.id !== i.id)!;
+  assert.equal(r.result, "new"); assert.equal(r.answer, "received");
+  assert.equal(next.sos!.again, i.id); assert.equal(next.sos!.code, i.sos!.code, "they read out the same code");
+  assert.equal(next.report.priority, "critical"); assert.match(next.report.details, /^Still there after the rescue/);
+  // Any other phone with such a number is simply a new call.
+  desk.take(send({ id: 0x70001234 }), "bluetooth", "b"); assert.equal(items().at(-1)!.sos!.again, undefined);
 });

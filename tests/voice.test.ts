@@ -48,7 +48,7 @@ test("a voice pass works once, hides the key and locks the rules", async (t) => 
   assert.ok(Date.parse(expireTime) - Date.now() < 6 * 60_000);
   assert.equal(setup.generationConfig.speechConfig.languageCode, "te-IN");
   assert.match(setup.systemInstruction.parts[0].text, /Never say that help, a boat or a team is coming/);
-  assert.ok(setup.systemInstruction.parts[0].text.includes(pass.near) && setup.systemInstruction.parts[0].text.includes("simulation"));
+  assert.ok(setup.systemInstruction.parts[0].text.includes(pass.near) && /Never say that help[^.]*is coming/.test(setup.systemInstruction.parts[0].text));
   for (let i = 0; i < 5; i++) await phone("voice", { language: "en" });
   await phone("voice", { language: "en" }, 429);
   await client()("voice", { language: "en" });

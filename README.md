@@ -2,6 +2,8 @@
 
 **Integrated Disaster Intelligence & Response System**
 
+Called Kavach until 26 December 2026 (old name). *Pehara* means standing guard. For a branch from before that day, follow the four steps at the top of [scripts/rename-pehara.mjs](scripts/rename-pehara.mjs).
+
 Pehara is a proposed 24/7 disaster monitoring and response platform for India. It builds on JalKavach, a flood rescue coordination project, to help district officers anticipate hazards, detect unexpected incidents and coordinate rescue teams.
 
 **Project status** — This repository includes the JalKavach flood app, a local exercise API and the [master plan (PDF)](Kavach-Master.pdf). The resident and desk screens accept multi-hazard reports. The original planning engine remains flood-specific. Pehara is not an operational emergency service.
@@ -37,6 +39,8 @@ Run `npm run pehara` and open [the control room](http://127.0.0.1:3215/admin). O
 ## Call for help without a network
 
 The Android app in `android` sends an SOS through the internet, by SMS or from phone to phone by Bluetooth, and the control room counts it once. See the [offline SOS guide](docs/offline-sos.md).
+
+The control room suggests which reports are about the same family, across languages and channels, and marks flooded areas that nobody calls from. See [how it works and what it measured](docs/matching.md).
 
 ## Monitor public environmental data
 

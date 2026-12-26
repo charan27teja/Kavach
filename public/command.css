@@ -307,6 +307,8 @@ body:not([data-view=desk]) #stage{pointer-events:none}
 .talk li:is(.pehara,.officer){justify-self:end;justify-items:end}
 .talk li.pehara :is(p,details){border-radius:16px 5px 16px 16px;background:var(--tint);color:var(--deep)}
 .talk li.officer p{border-radius:16px 5px 16px 16px;background:var(--hue);color:#fff}
+.talk li p i{display:block;margin-top:5px;font-style:normal;color:var(--muted);font-size:13.5px}
+.quote .meaning{margin:6px 0 0;color:var(--muted);font-size:14px;line-height:1.4}
 .write{display:grid;grid-template-columns:minmax(0,1fr) 46px;gap:8px}
 .write input{min-width:0;height:46px;padding:0 16px;border:1px solid var(--line);border-radius:14px;background:#fff;font:inherit;font-size:15px;color:var(--ink)}
 .write .send{display:grid;place-items:center;height:46px;border-radius:14px;background:var(--hue);color:#fff}
@@ -522,6 +524,20 @@ dd{font-weight:680}
 .match{display:grid;gap:12px;padding:16px;border-radius:16px;background:var(--tint)}
 .match>strong{display:flex;gap:8px;align-items:center;font-size:16px}
 .match .quote>i{background:#fff}
+.match .why{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
+.match .why li{display:inline-flex;align-items:center;gap:5px;min-height:28px;padding:3px 10px 3px 7px;border-radius:9px;background:#fff;font-size:13.5px;font-weight:640}
+.match .why .yes .i{color:var(--safe)}.match .why .but .i{color:var(--urgent)}
+.kin{display:grid;gap:4px}
+.kin .quote+.quote,.kin+.kin{padding-top:12px;border-top:1px solid #102b4318}
+.kin .link{justify-self:start;margin-left:50px;font-size:14px}
+.alarm-note{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:11px;align-items:center;padding:12px 14px;border-radius:14px;background:var(--critical-wash);color:var(--ink)}
+.alarm-note>.i{color:var(--critical)}.alarm-note span{display:grid;gap:1px}.alarm-note small{color:var(--muted);font-size:13.5px;line-height:1.35}
+.alarm-note.fine{background:var(--safe-wash)}.alarm-note.fine>.i{color:var(--safe)}
+.alarm-note.wait{background:var(--urgent-wash)}.alarm-note.wait>.i{color:var(--urgent)}
+.kin-strip{display:grid;grid-template-columns:42px minmax(0,1fr) auto;gap:13px;align-items:center;width:100%;padding:12px 14px;border:0;border-radius:16px;background:var(--tint);color:inherit;text-align:left;cursor:pointer}
+.kin-strip:hover{background:color-mix(in srgb,var(--hue) 16%,#fff)}
+.kin-strip>i{display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:#fff;color:var(--hue)}
+.kin-strip span{display:grid;gap:1px}.kin-strip strong{font-size:15.5px}.kin-strip small{color:var(--muted);font-size:13.5px}
 .match p{font-size:14px;color:#3a5266}
 .match .soft{background:#fff}
 .pair{display:flex;gap:8px;flex-wrap:wrap}
@@ -665,6 +681,10 @@ body:not([data-city=hyderabad]) #atlas :is(.urban-menu,.urban-info){display:none
 #gauge ul .i{align-self:center;color:var(--hue)}
 #gauge ul b{color:var(--ink);font-size:16px;font-weight:740}
 #gauge ul .hit :is(b,.i){color:var(--critical)}
+#gauge .hushed{display:grid;grid-template-columns:19px auto 1fr auto;align-items:center;gap:8px;margin:9px -9px 0;padding:7px 9px;border:0;border-radius:10px;background:#efe9fb;color:#4a3187;font:inherit;font-size:14px;font-weight:640;text-align:left;cursor:pointer}
+#gauge .hushed:hover{background:#e3d9f7}
+#gauge .hushed b{font-size:16px;font-weight:760}
+#gauge .hushed[hidden]{display:none}
 #gauge .reach{margin-top:12px;min-height:36px;display:grid;align-content:start;line-height:1.25;font-size:14px}
 #gauge .reach small{color:var(--muted)}
 #gauge .hint{margin-top:auto;padding-top:8px;font-size:11.5px;line-height:1.3;color:var(--muted)}
@@ -690,6 +710,12 @@ body:not([data-city=hyderabad]) #atlas :is(.urban-menu,.urban-info){display:none
 /* A report is a round ping with its centre on the place. While nobody has been sent, Critical sends out quick waves and High one slow ring. */
 .pin.report{--s:42px;transform:scale(max(.86,var(--near,1)))}
 .pin.report.group{--s:58px}
+.pin.hush{--s:44px}.marker:has(.pin.hush){z-index:899994!important}
+.ping.silent{--l:#5b3f9e;width:100%;height:100%;box-shadow:0 0 0 3px #fff,0 4px 11px #102b4366}
+.pin.hush .tip{grid-template-columns:minmax(0,290px);padding:12px 16px}
+.pin.hush .tip .quiet{white-space:normal;line-height:1.4}
+.pin.hush .tip b{margin-top:4px;color:#4a3187;font-size:14px}
+.pin.hush:is(:hover,:focus-visible) .tip{opacity:1;visibility:visible;transform:translate(calc(-50% + var(--shift,0px)),0);transition-delay:0s}
 .report.group .ping{box-shadow:0 0 0 3px #fff,0 0 0 7px color-mix(in srgb,var(--l) 55%,#fff),0 5px 14px #102b4366}
 .report.group .count{min-width:30px;height:28px;border-radius:14px;font-size:15px}
 .pin.report.critical:not(.group){--s:50px}.pin.report.standard{--s:36px}.pin.report.chosen{--s:60px}

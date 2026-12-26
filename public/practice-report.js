@@ -9,7 +9,7 @@ async function retry() {
       if (!row.payload.quick || row.failed) continue;
       const receipt=await outbox.deliver(row.payload,true);
       if (receipt===null) break;
-      status.textContent=receipt ? "Practice report received. Receipt "+receipt.id : "Review this report in Resident home · My reports.";
+      status.textContent=receipt ? "Report received. Receipt "+receipt.id : "Review this report in Resident home · My reports.";
     }
   } catch { status.textContent="Check saved reports in Resident home · My reports."; }
   finally {retrying=false;void updateQueue();}
@@ -57,7 +57,7 @@ form.onsubmit=async event=>{
     if (outbox) {
       const input={...data,clientReportId:pending.id,channel:"app"};
       const receipt=await outbox.deliver({report:input,quick:true});
-      status.textContent=receipt ? "Practice report received. Receipt "+receipt.id
+      status.textContent=receipt ? "Report received. Receipt "+receipt.id
         : "Saved on this device. Reopen Resident home · My reports to check delivery.";
       form.reset();
       pending=null;
@@ -67,7 +67,7 @@ form.onsubmit=async event=>{
       body:JSON.stringify({...data,clientReportId:pending.id,channel:"app"})});
     if(!response.ok) throw Error();
     const {id}=await response.json();
-    status.textContent="Practice report received. Receipt "+id;
+    status.textContent="Report received. Receipt "+id;
     form.reset();
     pending=null;
   } catch {status.textContent="Receipt unconfirmed. Check the details and retry.";}

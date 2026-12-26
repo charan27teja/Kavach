@@ -71,6 +71,8 @@ export interface Incident {
   sos?: {
     code: string; writtenAt: string; ways: ("bluetooth" | "internet" | "sms")[]; update: number; people: number | null; vulnerable: boolean;
     where: "unknown" | "roof" | "upstairs" | "ground" | "street" | "vehicle" | "tree"; safe: boolean; hops: number; accuracy?: number;
+    /** The earlier case of the same phone. Somebody marked its people as safe, but they called again. */
+    again?: string;
   };
   id: string;
   exercise: true;

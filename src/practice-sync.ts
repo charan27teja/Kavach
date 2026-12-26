@@ -83,7 +83,7 @@ export function practiceSync(store: SqliteIncidents, city: string) {
   function open(req: Request, res: Response, scope: Scope, valid: () => boolean) {
     const since = req.get("Last-Event-ID") ?? req.query.since;
     const start = z.coerce.number().int().nonnegative().safeParse(since ?? cursor());
-    if (!start.success) return void res.status(400).json({error:"Invalid practice event cursor."});
+    if (!start.success) return void res.status(400).json({error:"Invalid event cursor."});
     const [where, args] = filter(scope);
     const batch = db.prepare("SELECT seq,topic FROM coordination_events e WHERE seq>? AND "+where+" ORDER BY seq LIMIT 100");
     let last = Math.min(start.data,cursor()), heartbeat = Date.now();

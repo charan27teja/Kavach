@@ -25,7 +25,7 @@ const urgency = [["critical", "Critical · immediate danger"], ["urgent", "High 
 const state = { delivered: "Received by the desk", acknowledged: "Reviewed by the desk", assigned: "Crew assigned",
   accepted: "Crew accepted", in_progress: "Rescue in progress", rescued: "Rescue complete" };
 const query = new URLSearchParams(location.search);
-let key = [query.get("pehara"), localStorage.residentShield].find(k => shields.includes(k)) || "jal";
+let key = [query.get("pehara"), query.get("kavach") /* old name, in saved links and in the first app */, localStorage.residentShield].find(k => shields.includes(k)) || "jal";
 let city = cityOf(query.get("city")) || cityOf(localStorage.residentCity) || cityOf("hyderabad");
 let point = null, accuracy, nearbyText = "", page, clip, controller, sending = false, locating = false, locationTicket = 0;
 let reports = [], outbox = [], disconnected = false, messageTimer, retrying = false;
@@ -109,7 +109,7 @@ function locate() {
     if (id !== locationTicket) return;
     const pin = { lat: c.latitude, lng: c.longitude };
     const nearest = cities.reduce((a, b) => metres(a.center, pin) < metres(b.center, pin) ? a : b);
-    if (nearest !== city && metres(city.center, pin) > 45000 && confirm("Use " + nearest.name + " as the practice desk for this pin?")) changeCity(nearest);
+    if (nearest !== city && metres(city.center, pin) > 45000 && confirm("Use " + nearest.name + " as the desk for this pin?")) changeCity(nearest);
     setPoint({ ...pin, accuracy: c.accuracy });
   }, () => {
     if (id !== locationTicket) return;
@@ -137,7 +137,7 @@ function showLocation() {
   if ($("submitReport")) $("submitReport").disabled = sending || locating || !!clip?.busy;
 }
 const locationBox = () => h("section", { id: "location", "aria-label": "Location" });
-const disclaimer = () => h("small", { class: "disclaimer" }, icon("info", 16), "Practice only. No emergency services will be contacted.");
+const disclaimer = () => h("small", { class: "disclaimer" }, icon("info", 16), "If life is in danger, call 112.");
 function home() {
   if (page === "mine") clearPoint();
   controller?.abort();
@@ -200,7 +200,7 @@ function reportForm(rescue, voice = false) {
     if (voice && !clip.audio && !fields.details.trim()) {
       err.textContent = "Record a message or enter details first."; return;
     }
-    if (point && metres(city.center, point) > 45000 && !confirm("This pin is outside " + city.name + ". Send it to this practice desk anyway?")) return;
+    if (point && metres(city.center, point) > 45000 && !confirm("This pin is outside " + city.name + ". Send it to this desk anyway?")) return;
     const grade = Number(fields.grade);
     const report = {
       clientReportId, region: city.id, hazard: peharas[reportKey].hazard,
@@ -221,7 +221,7 @@ function reportForm(rescue, voice = false) {
       if (receipt) reports = [receipt, ...reports.filter(r => r.id !== receipt.id)];
       await refresh();
       mine();
-      notify(receipt ? "Received by the practice desk." : "Saved on this device. Waiting to send.");
+      notify(receipt ? "Received by the desk." : "Saved on this device. Waiting to send.");
     } catch (error) {
       err.textContent = error.message;
       submit.replaceChildren(icon("send"), "Try again");
@@ -229,7 +229,7 @@ function reportForm(rescue, voice = false) {
   } },
     voice && h("label", {}, "Report type", h("select", { onchange: e => setKind(e.target.value === "rescue") },
       h("option", { value: "observe" }, words[key][1]), h("option", { value: "rescue" }, "Request rescue"))),
-    voice && h("small", {}, "Record up to one minute in any language. Review it before sending to the practice desk."),
+    voice && h("small", {}, "Record up to one minute in any language. Review it before sending it."),
     voice && clip.node,
     locationBox(),
     h("label", { class: "tick" }, unknown, "I don’t know where I am"),
@@ -239,8 +239,8 @@ function reportForm(rescue, voice = false) {
       info.steps.map((step, i) => h("option", { value: i + 1 }, step)))),
     h("label", {}, "What’s happening?", details),
     !voice && clip.node,
-    h("label", {}, "Contact number · optional", h("input", { type: "tel", name: "phone", maxlength: 24, pattern: "[+0-9 \\(\\)\\-]*", placeholder: "Practice number only" })),
-    h("small", {}, "Use fictional details. Sending shares the report and any pin, contact or recording with this local practice desk. Unsent reports stay on this device for retry."),
+    h("label", {}, "Contact number · optional", h("input", { type: "tel", name: "phone", maxlength: 24, pattern: "[+0-9 \\(\\)\\-]*", placeholder: "Your number" })),
+    h("small", {}, "Sending shares the report and any pin, contact or recording with the desk. Unsent reports stay on this device for retry."),
     err, submit);
   render("form", btn("Home", "prev", () => { if (canLeave()) home(); }, "back"), title, form);
   showLocation();
@@ -326,7 +326,7 @@ async function retry(id) {
 }
 function mine() {
   render("mine", btn("Home", "prev", home, "back"), heading("My reports"),
-    h("p", {}, "Practice requests and updates for this browser."),
+    h("p", {}, "Your requests and updates."),
     h("div", { id: "receipts" }));
   refreshList();
   void refresh();
@@ -355,7 +355,7 @@ function refreshList() {
 async function change(item, action, pin) {
   try {
     await request("v1/resident/" + item.id + "/changes", { action, point: pin });
-    notify({ remind: "Practice desk reminded.", withdraw: "Report withdrawn.", locate: "Pin added." }[action]);
+    notify({ remind: "Desk reminded.", withdraw: "Report withdrawn.", locate: "Pin added." }[action]);
   } catch (error) { notify(error.message, true); }
   await refresh();
 }
@@ -380,7 +380,7 @@ function receipt(item) {
     if (!pin && !item.unitId) actions.push(btn("Add my location", "map-city", () => {
       focus();
       atlas.pick(p => {
-        if (confirm("Share this pin with the practice desk?")) {
+        if (confirm("Share this pin with the desk?")) {
           atlas.setPin(p);
           void change(item, "locate", p);
         }
@@ -391,7 +391,7 @@ function receipt(item) {
       else void change(item, "remind");
     }, "link"));
     if (!item.unitId) actions.push(btn("Withdraw report", "close", () => {
-      if (confirm("Withdraw this report from the practice desk?")) void change(item, "withdraw");
+      if (confirm("Withdraw this report from the desk?")) void change(item, "withdraw");
     }, "link withdraw"));
   }
   const date = new Date(item.receivedAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });

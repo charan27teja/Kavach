@@ -31,13 +31,13 @@ export function coordination(store: SqliteIncidents, state: () => State, city: s
       return res.status(403).json({error:"Select a city warning desk."});
     const id = key(res);
     const prior = seats.get(id);
-    if (prior && (prior.seat !== body.seat || prior.region !== region)) return res.status(409).json({ error: "Open a separate practice session." });
+    if (prior && (prior.seat !== body.seat || prior.region !== region)) return res.status(409).json({ error: "Open a separate session." });
     seats.set(id, { seat: body.seat, region, expires: res.locals.staff.until });
     res.json({ exercise: true, seat: body.seat });
   });
   router.use((req, res, next) => {
     const bound = seats.get(key(res));
-    if (!bound) return res.status(403).json({ error: "Open a practice seat first." });
+    if (!bound) return res.status(403).json({ error: "Open a seat first." });
     const selected = bound.seat;
     res.locals.alertRegion = bound.region;
     if (bound.region !== city && !["/","/live"].includes(req.path) && !req.path.startsWith("/notifications/"))
@@ -86,7 +86,7 @@ export function coordination(store: SqliteIncidents, state: () => State, city: s
       for (const [id, entry] of seats) if (entry.expires <= Date.now()) seats.delete(id);
       alerts.tick();
       live.push();
-    } catch { console.error("Practice coordination refresh failed. Retrying."); }
+    } catch { console.error("Coordination refresh failed. Retrying."); }
   }, 500);
   timer.unref();
   return { router, alerts, city, live, review, seatFor: (res: express.Response) => seats.get(key(res)), reserves: transfers.reserves, close() {

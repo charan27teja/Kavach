@@ -59,7 +59,7 @@ export function residentMap({ notify, changeCity, onPin, nearby }) {
     const reports = examples?.reports.filter(r => !r.later && r.report.point) ?? [];
     const cells = reports.filter(r => r.grade).map(r => ({ ...r.report.point, id: r.report.clientReportId, level: r.grade, size: .7, count: 1 }));
     const close = pin && reports.filter(r => metres(pin, r.report.point) <= 2000).length;
-    nearby(pin && examples ? close + " simulated " + (close === 1 ? "report" : "reports") + " within 2 km" : "");
+    nearby(pin && examples ? close + " " + (close === 1 ? "report" : "reports") + " within 2 km" : "");
     $("legend").classList.toggle("nokey", !enabled.has("heat"));
     if (!map) return;
     const kinds = [...enabled].map(k => layers[k]?.kind).filter(Boolean);
@@ -71,7 +71,7 @@ export function residentMap({ notify, changeCity, onPin, nearby }) {
       act: { place: p => {
         if (selecting) return finish(p.point);
         map.focus(p.point, 16);
-        notify(p.name + (p.why ? " · " + p.why : "") + " · Simulated");
+        notify(p.name + (p.why ? " · " + p.why : ""));
       } },
     });
     if (enabled.has("heat")) for (const r of reports) {
@@ -80,8 +80,8 @@ export function residentMap({ notify, changeCity, onPin, nearby }) {
       const level = info.steps[r.grade - 1] || "Level unknown";
       list.push({ key: "sample-" + r.report.clientReportId, signature: key, point: r.report.point,
         build: () => h("div", { class: "spot" }, h("button", { class: "example-pin", type: "button",
-          title: label + " · " + level, "aria-label": "Simulated report, " + label + ", " + level,
-          onclick: () => selecting ? finish(r.report.point) : notify(label + " · " + level + " · Simulated") },
+          title: label + " · " + level, "aria-label": "Report, " + label + ", " + level,
+          onclick: () => selecting ? finish(r.report.point) : notify(label + " · " + level) },
           icon(info.icon, 19))) });
     }
     map.pins(list);
@@ -131,7 +131,7 @@ export function residentMap({ notify, changeCity, onPin, nearby }) {
   });
   Promise.all(["places", "practice"].map(name => fetch("/pehara/" + name + ".json").then(r => r.json())))
     .then(data => { files = data; examples = scene(city, key, files[0], files[1].cities); draw(); })
-    .catch(() => notify("Practice overlays are unavailable."));
+    .catch(() => notify("Map overlays are unavailable."));
   createMap($("map"), { mode() {}, select() {}, pick: finish, localOnly: true }).then(result => {
     map = result;
     map.setCity({ center: city.center, radiusKm: 45, name: city.name });

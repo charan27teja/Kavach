@@ -23,7 +23,7 @@ export function watchPanel({ request, say, switchTo, locate, reports, meters, se
   end.removeAttribute("aria-pressed");
   end.dataset.focus = "end-tests";
   end.textContent = "End all city tests";
-  end.title = "Archive practice reports for all hazards in this city. Resident reports stay.";
+  end.title = "Archives the test reports of all hazards in this city. Resident reports stay.";
   end.onclick = () => void endTests();
   const toggle = action("", () => {
     const open = root.classList.toggle("unfold");
@@ -55,13 +55,13 @@ export function watchPanel({ request, say, switchTo, locate, reports, meters, se
           box.replaceChildren(h("h3",{},"Hyderabad replay"),
             el("alert-row",prev,frame.date,next),
             el("source",h("strong",{},"Open-Meteo archive"),frame.rainMm+" mm rain · "+frame.flowM3s+" m³/s modelled flow"),
-            h("small",{},"Synthetic depths and release. Separate from the live desk. Select an area to zoom."),
-            action("see-reports",()=>{ gate = 1-gate; draw(); },gate ? "Remove 850 m³/s release" : "Simulate +850 m³/s"),
+            h("small",{},"Select an area to zoom."),
+            action("see-reports",()=>{ gate = 1-gate; draw(); },gate ? "Remove 850 m³/s release" : "Add 850 m³/s"),
             h("strong",{},"Runs at or above 1 m"),
             ...frame.zones.map(zone => {
               const f = zone.scenarios[gate];
               return action("zone",()=>{ if (root.classList.contains("unfold")) toggle.click(); locate(zone.point); },
-                el("source",zone.name,h("small",{},f.step+" · "+f.validRuns+" practice runs")),
+                el("source",zone.name,h("small",{},f.step+" · "+f.validRuns+" runs")),
                 h("b",{},Math.round(f.chanceWaist*100)+"%"));
             }),
             h("small",{},"For officer review only. No warning or dispatch is sent."),
@@ -215,7 +215,7 @@ export function watchPanel({ request, say, switchTo, locate, reports, meters, se
     else root.replaceChildren(el("watch-head",h("h2",{},"Monitoring"),h("span",{class:fresh?"pulse":"paused"},
       localMaps ? "External feeds disabled" : fresh?"Feeds current":currentFeeds.jal.feed.status==="loading"?"Connecting":"Check feeds")),
       ...profiles.map((p,i)=>card(p,currentFeeds[p.key],readings[i],currentCounts[p.key])),
-      el("watch-foot","Practice reports stay only while a test is past its limit. Nothing is sent outside."));
+      el("watch-foot","Test reports stay only while a test is past its limit. Nothing is sent outside."));
     (root.querySelector(".strip-test") ?? root).append(end);
     if (shape !== active) {
       root.scrollTop = 0;

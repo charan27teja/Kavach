@@ -65,7 +65,7 @@ function show(id, cards, empty) {
 function card(item, target) {
   const review = h("p", {role:"status"});
   const read = h("button", {type:"button",onclick:async()=>{
-    const sharePracticeText = confirm("Send this fictional report text to Gemini if configured? Cancel for local review. Never send personal information.");
+    const sharePracticeText = confirm("Send this report text to Gemini if configured? Cancel for local review. Never send personal information.");
     read.disabled = true;
     review.textContent = "Reviewing…";
     try {
@@ -155,10 +155,10 @@ try {
   if (monitoring) showEnvironment(resident, fields.region);
   if (setup) {
     el("hint").textContent = "Create a local desk password (12+ characters)";
-    el("login").textContent = "Set up exercise desk";
+    el("login").textContent = "Set up the desk";
   }
   el("login").disabled = false;
   const voice = await resident.request("voice").catch(() => ({ on: false }));
   el("talk").disabled = !voice.on;
   el("availability").textContent = voice.on ? "English, Hindi or Telugu · Gemini Live" : "Voice offline. Use the written form.";
-} catch { notify("Exercise unavailable. Start the local exercise server."); }
+} catch { notify("The desk is not available."); }

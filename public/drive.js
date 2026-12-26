@@ -57,7 +57,7 @@ function choose(id = sessionStorage.peharaCity || "hyderabad") {
 const place = (i) => i.report.landmark || "The place on the map";
 const at = () => job?.lastPosition?.point ?? crew.point;
 const there = () => job && job.lastPosition && metres(job.lastPosition.point, job.verifiedPoint) < 25;
-const turn = banner(), left = eta(), chip = h("span", { class: "chip" }, icon("info", 15), "Simulated drive");
+const turn = banner(), left = eta(), chip = h("span", { class: "chip" }, icon("info", 15), "Drive");
 async function prepare(avoid = []) {
   planning = true;
   const from = track && avoid.length ? track.where() : at(), way = await plan(from, job.verifiedPoint, avoid);
@@ -155,7 +155,7 @@ function draw() {
       button("go big safe", "check", bringing === 1 ? "1 person is safe" : bringing + " people are safe", safe))]);
   } else {
     hud.push(turn.node);
-    sheet("going", job.id, () => [h("div", { class: "stack" }, h("div", { class: "going" }, left.node, h("button", { type: "button", class: "round tempo", title: "Speed of the practice", onclick: (e) => { nextPace(); track?.tempo(pace()); e.currentTarget.textContent = pace() + "×"; } }, pace() + "×"),
+    sheet("going", job.id, () => [h("div", { class: "stack" }, h("div", { class: "going" }, left.node, h("button", { type: "button", class: "round tempo", title: "Speed", onclick: (e) => { nextPace(); track?.tempo(pace()); e.currentTarget.textContent = pace() + "×"; } }, pace() + "×"),
       h("button", { type: "button", class: "round view", onclick: () => { if (map.riding()) { map.follow(null); overview(); } else ride(); draw(); } })), h("div", { class: "ways" }),
       h("div", { class: "goal" }, ping(job.report.priority, 18), h("span", {}, place(job)), button("soft", "cone", "Road blocked", blocked)))]);
     const view = $("sheet").querySelector(".view"), riding = !!map?.riding(), sign = riding ? "expand" : "follow";

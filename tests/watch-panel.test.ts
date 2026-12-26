@@ -101,7 +101,7 @@ test("the flood replay lists each area as a working button and marks the peak", 
   await press(/^Next$/);
   await press(/^Next$/);
   assert.match(root.textContent, /2025-09-27.*10\.5 mm rain · 164\.96 m³\/s/);
-  await press(/Simulate \+850/);
+  await press(/Add 850/);
   assert.match(root.textContent, /evacuate/);
   assert.doesNotMatch(root.textContent, /\[object|undefined|NaN/);
 });

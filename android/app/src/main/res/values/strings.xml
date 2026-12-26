@@ -21,7 +21,7 @@
     <string name="need_bluetooth">Without Bluetooth, other phones cannot hear your SOS.</string>
     <string name="talk">Voice agent</string>
     <string name="call_112">Call 112</string>
-    <string name="practice">Practice. In a real emergency, call 112.</string>
+    <string name="practice">If life is in danger, call 112.</string>
     <string name="calling">Calling for help</string>
     <string name="desk_has_it">The desk has your SOS</string>
     <string name="crew_coming">A crew is on the way</string>
@@ -85,6 +85,10 @@
     <string name="st_tap_send">Tap to send it yourself</string>
     <string name="st_no_number">No number set</string>
     <string name="st_no_desk">No address set</string>
+    <string name="all_safe_q">Are all of you safe?</string>
+    <string name="all_safe_why">The desk was told that you were brought to safety.</string>
+    <string name="yes_all">Yes, all safe</string>
+    <string name="still_here">No, still here</string>
     <string name="we_are_safe">We are safe</string>
     <string name="sure_safe">Is everyone with you safe?</string>
     <string name="yes">Yes, all safe</string>

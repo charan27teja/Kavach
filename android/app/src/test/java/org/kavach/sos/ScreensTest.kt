@@ -104,6 +104,18 @@ class ScreensTest {
         touch(a, R.string.change); shot(a, "more-2-what"); touch(a, R.string.earthquake).also { }; assertEquals(Hazard.EARTHQUAKE, hub.relay.mine!!.sos.hazard); shot(a, "more-3-earthquake")
         for (i in 1..80) { hub.amend { it.copy(people = 1 + i % 9) }; rest(1600) }; assertEquals("The last number is kept for: we are safe", Packet.LAST - 1, hub.relay.mine!!.sos.update)
     }
+    @Test fun `when only the desk says safe, the phone asks, and a no makes a new call that everybody hears`() {
+        val a = open(); touch(a, R.string.sos_action); hub.amend { it.copy(people = 3, where = Where.ROOF, depth = Depth.WAIST) }; val first = hub.relay.mine!!.sos
+        assertEquals("The highest signs are free for calling again", 0, first.id ushr 28)
+        hub.relay.mine!!.answer = Answer.SAFE; hub.changed(); rest(600)
+        assertTrue(says(a, a.getString(R.string.all_safe_q))); assertFalse("Nobody may be sent home by the desk alone", says(a, a.getString(R.string.done))); shot(a, "more-11-all-safe")
+        touch(a, R.string.still_here); val next = hub.relay.mine!!.sos
+        assertEquals(first.id or (1 shl 28), next.id); assertEquals(Answer.NONE, hub.relay.mine!!.answer); assertEquals("What is known stays known", listOf(3, Where.ROOF, Depth.WAIST, false), listOf(next.people, next.where, next.depth, next.safe))
+        assertTrue(says(a, a.getString(R.string.calling))); assertTrue("It is in the air again", hub.relay.round().any { p -> p != null && Packet.decode(p, System.currentTimeMillis())?.id == next.id }); shot(a, "more-12-still-here")
+        hub.relay.mine!!.answer = Answer.SAFE; hub.changed(); rest(600); touch(a, R.string.yes_all)
+        assertTrue(hub.relay.mine!!.sos.safe); assertTrue("The desk hears that it is true", hub.relay.round().any { p -> p != null && Packet.decode(p, System.currentTimeMillis())?.safe == true })
+        touch(a, R.string.done); assertNull(hub.relay.mine)
+    }
     @Test fun `we are safe asks once, tells the desk and clears the page`() {
         val a = open(); touch(a, R.string.sos_action); touch(a, R.string.we_are_safe); assertFalse(hub.relay.mine!!.sos.safe)
         val d = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog(); d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick(); rest(); assertTrue(hub.relay.mine!!.sos.safe); assertEquals(Packet.LAST, hub.relay.mine!!.sos.update); shot(a, "more-4-safe")

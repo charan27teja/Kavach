@@ -1,6 +1,7 @@
 // Bump with changes to the offline bundle. Never cache API traffic or user input.
 const prefix = "pehara-resident-";
-const version = prefix + "v13";
+const version = prefix + "v14";
+const before = "kavach-resident-"; // old name
 const files = new Set(`
   resident resident.webmanifest resident.js resident-client.js resident-map.js resident-voice.js practice-sync.js
   dom.js command-art.js hazards.js command-cities.js vessel.js roads.js water-level.js
@@ -25,7 +26,7 @@ self.addEventListener("install", event => event.waitUntil((async () => {
 
 self.addEventListener("activate", event => event.waitUntil((async () => {
   for (const name of await caches.keys()) {
-    if (name.startsWith(prefix) && name !== version) await caches.delete(name);
+    if ((name.startsWith(prefix) && name !== version) || name.startsWith(before)) await caches.delete(name);
   }
   await self.clients.claim();
 })()));

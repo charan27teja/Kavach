@@ -65,7 +65,7 @@ export function mobileAccess(desk: Express, origin: string, crewLogin: (name: st
   app.get("/quick", (_req,res) => res.type("html").send(quickPage));
   app.post("/api/v1/reports", express.json({limit:"8kb"}), (req,res,next) => {
     if (req.get("x-crew-device")) return res.sendStatus(403);
-    if (!quickReport.safeParse(req.body).success) return res.status(400).json({error:"Check the practice report."});
+    if (!quickReport.safeParse(req.body).success) return res.status(400).json({error:"Check the report."});
     next();
   });
   app.post("/pair", express.json({limit:"1kb"}), async (req,res) => {
@@ -127,7 +127,7 @@ export function mountMobile(router: express.Router, city: string, crewExists: (n
   router.post("/mobile", (req,res) => {
     const access: ReturnType<typeof mobileAccess> | undefined = req.app.locals.mobile;
     const { name } = z.strictObject({name:z.string().min(1).max(80)}).parse(req.body);
-    if (!access || !crewExists(name)) return res.status(404).json({error:"Select an assigned practice crew."});
+    if (!access || !crewExists(name)) return res.status(404).json({error:"Select an assigned crew."});
     res.json(access.pair(name));
   });
 }
@@ -148,7 +148,7 @@ export function startMobile(desk: Express, officerPort: number, env: NodeJS.Proc
     if (!login.ok) throw Error("Crew unavailable");
     return z.string().min(1).parse((await login.json()).token);
   });
-  const ready = () => { desk.locals.mobile = access; console.log("Resident practice entry " + access.info.resident); };
+  const ready = () => { desk.locals.mobile = access; console.log("Residents: " + access.info.resident); };
   const server = url.protocol === "https:"
     ? createServer({ minVersion:"TLSv1.2", cert:readFileSync(env.PEHARA_TLS_CERT!), key:readFileSync(env.PEHARA_TLS_KEY!) },access.app).listen(port,bind,ready)
     : access.app.listen(port,bind,ready);

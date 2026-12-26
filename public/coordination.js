@@ -8,7 +8,7 @@ const url = "command/coordination";
 const dialog = $("request-dialog");
 let devices;
 function entry(address, qr) {
-  return h("div", {}, qr && h("img", { src:qr, alt:"Scan to open the practice page", width:210, height:210 }),
+  return h("div", {}, qr && h("img", { src:qr, alt:"Scan to open the page", width:210, height:210 }),
     h("p", {}, h("a",{ href:address, target:"_blank", rel:"noopener noreferrer" }, qr ? "Open secure link" : "Open local preview")),
     !qr && h("p", {}, "This computer only. Phone QR codes require a trusted HTTPS address."));
 }
@@ -44,7 +44,7 @@ async function api(path, body) {
       return refreshAfterLogin();
     }
     const data = await r.json().catch(() => ({}));
-    throw Object.assign(Error(data.error || "Check your practice desk and try again."),{status:r.status});
+    throw Object.assign(Error(data.error || "Check the desk and try again."),{status:r.status});
   }
   return r.json();
 }
@@ -146,10 +146,10 @@ async function deliver(payload, replay) {
   $("replay").hidden = false;
   try {
     const {incident,duplicate}=await sendDelivery(payload,api,attempt=>{
-      $("receipt").textContent="Simulated "+channelLabel[payload.source.channel]+" · Attempt "+attempt+" of 3";
+      $("receipt").textContent="Test "+channelLabel[payload.source.channel]+" · Attempt "+attempt+" of 3";
     });
     $("receipt").textContent = (duplicate ? "Already received" : replay ? "Replay saved" : "Saved") +
-      " · Simulated " + channelLabel[payload.source.channel] + " · #" + incident.id.slice(0,8);
+      " · Test " + channelLabel[payload.source.channel] + " · #" + incident.id.slice(0,8);
   } catch (e) {
     $("receipt").textContent = "No receipt. Replay the last delivery to retry with the same ID.";
     throw e;
@@ -160,7 +160,7 @@ $("delivery").onsubmit = event => {
   perform(() => {
     const channel = $("channel").value;
     const details = $("original").value.trim();
-    if (!details) throw Error("Enter a fictional message or transcript.");
+    if (!details) throw Error("Enter a message or transcript.");
     lastDelivery=exerciseEnvelope(channel,details,$("count").valueAsNumber || null,"test-"+crypto.randomUUID());
     return deliver(lastDelivery, false);
   });
@@ -195,7 +195,7 @@ function suggestionRow(item) {
     h("h3", {}, (item.people === 1 ? "1 person" : (item.people ?? "Unknown number of") + " people") + " · " + (item.landmark || "Landmark unconfirmed")),
     h("p", {}, item.details), h("p", {}, item.reason));
   const evidence = item.simulation;
-  if (evidence) row.prepend(h("p", {}, "Simulated " + channelLabel[evidence.channel] + " · #" + item.id.slice(0,8),
+  if (evidence) row.prepend(h("p", {}, "By " + channelLabel[evidence.channel] + " · #" + item.id.slice(0,8),
     evidence.call && (evidence.call.interrupted ? " · Interrupted after " : " · Duration ") + evidence.call.seconds + " s"));
   if (item.status === "delivered") {
     row.append(processing(item.id));
@@ -247,7 +247,7 @@ function paint() {
   const city = snapshot.desk === snapshot.city;
   $("inbox").hidden = !city;
   mount($("alerts"), JSON.stringify(snapshot.warnings), () => snapshot.warnings.length
-    ? snapshot.warnings.map(alertRow) : empty(city ? "No practice warnings." : "No warnings for this role."));
+    ? snapshot.warnings.map(alertRow) : empty(city ? "No warnings." : "No warnings for this role."));
   function empty(text) { return h("p", { class: "empty" }, text); }
   if (snapshot.warningsOnly) {
     document.querySelector("h1").textContent=snapshot.name+" · Officer alerts";
@@ -268,7 +268,7 @@ function paint() {
       r.position && h("p", {}, "Last position · "+r.position.point.lat+", "+r.position.point.lng+" · "+time(r.position.at)+" IST"),
       h("div", { class:"line" }, h("a", { href: "/crew-practice.html?name=" + encodeURIComponent(r.name), target: "_blank", rel: "noopener" }, "Open crew view"),
         devices && button("Pair crew device", () => pairCrew(r.name))))),
-    !active.length && !snapshot.recommendations.length && h("p", { class: "empty" }, "No open rescues. Submit a practice report with a pin from the resident view."),
+    !active.length && !snapshot.recommendations.length && h("p", { class: "empty" }, "No open rescues. Submit a report with a pin from the resident view."),
   ]);
   mount($("requests"), JSON.stringify([snapshot.requests, snapshot.available]), () => snapshot.requests.length
     ? snapshot.requests.map(requestRow) : snapshot.reserves?.requests.length ? [] : empty(city ? "No requests yet. Create one to allocate units or ask the state for help." : "No requests have reached this desk."));

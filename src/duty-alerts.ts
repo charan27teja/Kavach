@@ -114,7 +114,7 @@ export function dutyAlerts(store: SqliteIncidents, city: string, policy = defaul
         z.strictObject({ alertId: z.string().min(1).max(160) }),
         z.strictObject({ floodExercise: z.uuid() }),
       ]).parse(req.body);
-      if (res.locals.seat !== "duty" || res.locals.alertRegion !== city) return res.status(403).json({ error:"Only the duty desk can route practice warnings." });
+      if (res.locals.seat !== "duty" || res.locals.alertRegion !== city) return res.status(403).json({ error:"Only the duty desk can route warnings." });
       // Only accept a current server-generated watch ID or a labelled replay of a flood peak.
       const warning = "alertId" in input
         ? drill(city, clock()).find(t => t.alert?.id === input.alertId)?.alert

@@ -41,8 +41,8 @@ export function loadWatch(store:DeskStore,city:string,tracks:unknown) {
   const rows=track.array().parse(tracks);
   store.incidents.transact(()=>{
     for(const row of rows) {
-      if(row.alert && row.alert.region!==city) throw new DeskError(400,"Wrong exercise region.");
-      const fields={id:row.key,region:city,at:new Date(row.at).toISOString(),revision:row.at,source:"Pehara drill · "+row.name};
+      if(row.alert && row.alert.region!==city) throw new DeskError(400,"Wrong region.");
+      const fields={id:row.key,region:city,at:new Date(row.at).toISOString(),revision:row.at,source:"Pehara · "+row.name};
       store.record({...fields,kind:"reading",data:{unit:row.unit,value:row.value}});
       store.record({...fields,kind:"warning",data:{active:!!row.alert,level:row.level,alert:row.alert?.id??null}});
     }
@@ -52,7 +52,7 @@ const errors:express.ErrorRequestHandler=(error,_req,res,_next)=>{
   const status=error instanceof DeskError ? error.status : error instanceof z.ZodError ? 400 :
     [400,413].includes(error.status) ? error.status : 500;
   res.status(status).json({error:error instanceof DeskError ? error.message : status===400 ?
-    "Check the fields. Leave phone numbers and email addresses out of shared notes." : "Could not process this exercise request."});
+    "Check the fields. Leave phone numbers and email addresses out of shared notes." : "Could not process this request."});
 };
 function headers(req:express.Request,res:express.Response,next:express.NextFunction) {
   res.set({"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY"});
@@ -98,7 +98,7 @@ export function coordination(options:{file:string;key:string},bridge?:ExerciseBr
   api.use((req,res,next)=>{
     const token=req.get("authorization")?.match(/^Bearer ([a-f0-9]{64})$/)?.[1]??"";
     const s=sessions.get(token);
-    if(!s || s.owner!==digest(session(req)) || s.until<Date.now()) return res.status(401).json({error:"Reopen the practice desk."});
+    if(!s || s.owner!==digest(session(req)) || s.until<Date.now()) return res.status(401).json({error:"Open the desk again."});
     res.locals.desk=s.desk;
     res.locals.authorized=()=>sessions.get(token)===s && s.until>Date.now();
     decisionActor.run(s.desk+"-"+s.owner.slice(0,12),next);

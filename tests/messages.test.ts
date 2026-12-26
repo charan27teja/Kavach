@@ -184,7 +184,7 @@ test("a pin set from the report itself also settles the message and tells the se
   assert.equal((await mine())[0].approved, undefined, "a pin is not an approval");
 });
 
-test("the sender hears about every step, and a demo always rules out real dispatch", async (t) => {
+test("the sender hears about every step, and 112 is always named", async (t) => {
   const { admin, message, mine, sent, app } = await open(t, reader({ hazard: "flood", people: 3 }).ai, { showcase: { phoneOrigin: null } });
   await message("l", "3 people on the roof", pin(17.3771, 78.4902));
   const [c] = await mine();
@@ -196,7 +196,7 @@ test("the sender hears about every step, and a demo always rules out real dispat
   const lines = sent.map((s) => s.text).filter((x) => !x.startsWith("Stay safe"));
   assert.equal(sent.length - lines.length, 1);
   for (const step of [u.name + " is on the way", u.name + " has arrived", "You are on board", "dropped at safety"]) assert.equal(lines.filter((l) => l.includes(step)).length, 1, step);
-  assert.ok(lines.every((l) => l.includes("No real rescue team will be sent")));
+  assert.ok(lines.every((l) => l.includes("call 112")));
 });
 
 test("two families who name the same area stay two rescues until a person joins them", async () => {

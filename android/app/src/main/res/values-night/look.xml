@@ -16,7 +16,7 @@
     <color name="figure">#DCE8F3</color>
     <color name="figure_cut">#12263A</color>
     <color name="press">#33FFFFFF</color>
-    <style name="Kavach" parent="android:Theme.Material.NoActionBar">
+    <style name="Pehara" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/ground</item>
         <item name="android:colorAccent">@color/blue</item>
         <item name="android:statusBarColor">@color/ground</item>
