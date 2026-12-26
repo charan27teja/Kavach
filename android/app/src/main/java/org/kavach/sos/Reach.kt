@@ -54,7 +54,8 @@ class Reach(private val ctx: Context, private val relay: Relay, private val pref
         if (busy || address.isEmpty() || !(internet() || local)) return
         val all = listOfNotNull(relay.mine) + if (relay.helps) relay.held.values else emptyList()
         val fresh = all.filter { it.brought < it.sos.update }
-        val open = all.filter { it.answer != Answer.SAFE && (it === relay.mine || it.answer == Answer.NONE) }
+        // Also after the desk said "safe": whether that is true is the one thing it still has to hear.
+        val open = all.filter { if (it === relay.mine) it.answer != Answer.SAFE || it.brought < it.sos.update else it.answer == Answer.NONE }
         val now = System.currentTimeMillis()
         if (fresh.isEmpty() && (open.isEmpty() || now - askedAt < 20_000) || now - askedAt < 3000) return
         val send = (fresh + open).distinct().take(50).map { it to it.sos }

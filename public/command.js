@@ -150,8 +150,7 @@ const rings = {
 };
 const byNeed = (a, b) => !open(a) - !open(b) || !!a.unitId - !!b.unitId || rank(a) - rank(b) || b.receivedAt.localeCompare(a.receivedAt);
 function twins(i) {
-  const found = kin.others(i.id);
-  if (found.length) return found;
+  if (kin.ready()) return kin.others(i.id);
   if (linked(i.id) || !open(i) || i.unitId || !i.report.landmark) return [];
   return cases().filter((j) => j.id !== i.id && j.report.landmark === i.report.landmark && open(j) && !j.unitId && !data.links.some((l) => l.parent === j.id) && !declined.has([i.id, j.id].sort().join()));
 }
@@ -382,11 +381,14 @@ function casePage(id) {
   node.append(body, foot);
   return { node, update() {
     const i = chosen(), u = data.units.find((x) => x.id === i.unitId), pair = twins(i)[0], { grade, facts: more } = known4(i);
-    const moving = u && open(i) && !there(i) && !!trip.get(i.id), key = JSON.stringify([stamp(i), twins(i).map((x) => x.id), witnesses(i).length, u?.name, moving, reads.key(i.id), [i, ...witnesses(i)].map((x) => talk.key(x.id))]);
+    const moving = u && open(i) && !there(i) && !!trip.get(i.id), key = JSON.stringify([stamp(i), twins(i).map((x) => x.id), kin.late(i) ? 1 : 0, witnesses(i).length, u?.name, moving, reads.key(i.id), [i, ...witnesses(i)].map((x) => talk.key(x.id))]);
     mount(body, key, () => [heading(i, back, tabs[tab][0]), crowd(i),
       h("ol", { class: "track" }, steps.map(([name, sign], n) => h("li", { class: n < reached[i.status] ? "done" : n === reached[i.status] ? "now" : "" }, h("i", {}, icon(n < reached[i.status] ? "check" : n ? sign ?? kit[pehara.crew].icon : sources[i.report.channel].icon, 16)), name))),
       u && h("div", { class: "row still" }, picture(kit[u.equipment].model), h("span", { class: "about" }, h("strong", {}, short(u)), h("small", {}, i.status === "assigned" ? "Waiting for their answer" : !open(i) ? "Back at base" : there(i) ? "Bringing people out" : i.lastPosition ? "Position updated live" : "Getting ready")), moving ? button("soft follow", "follow", "Follow", () => rideWith(u, i)) : h("span", { class: "tag " + (open(i) ? "busy" : "safe") }, state(i)[1])),
       i.sos?.safe && open(i) && h("strong", {}, "They say they are safe now. Check before you close it."),
+      i.sos?.again && open(i) && h("div", { class: "alarm-note" }, icon("alarm", 20), h("span", {}, h("strong", {}, "Still there after the rescue"), h("small", {}, "This phone's people were marked as safe. Somebody may have been left behind.")), button("link", null, "Earlier case", () => inspect(i.sos.again))),
+      i.sos && !open(i) && h("div", { class: "alarm-note " + (i.sos.safe ? "fine" : "wait") }, icon(i.sos.safe ? "check" : "ask", 20), h("span", {}, h("strong", {}, i.sos.safe ? "They confirmed that they are safe" : "Not confirmed by them yet"), !i.sos.safe && h("small", {}, "Their phone asks: are all of you safe?"))),
+      open(i) && kin.late(i),
       kin.ask(i) ?? (pair && match(i, pair)),
       i.resident?.remindedAt && h("strong", {}, "Still unresolved · reminder at " + clock(i.resident.remindedAt)),
       h("div", { class: "scenecard" }, gauge(shield, grade), h("dl", {}, [[pehara.map.key, grade ? pehara.map.steps[grade - 1] : "Not known"], ...more].map(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]))),

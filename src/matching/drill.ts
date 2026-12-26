@@ -13,28 +13,38 @@ export const rules = {
   boardMinutes: 1.5, landMinutes: 5, // for each person getting in, and at the relief point
   nobodyMinutes: 8, // knocking and asking around before a crew gives up
   sameSpotKm: 0.06, // a second family this close is noticed by the crew
+  callBackMinutes: 10, // after a rescue every caller of the case is asked whether everybody is safe
 };
 export type Trip = { crew: string; case: string; from: Point; to: Point; leaves: number; arrives: number; ends: number; found: string[]; people: number };
 export type Outcome = { trips: Trip[]; reached: Map<string, number>; wasted: number; wastedMinutes: number; missed: string[] };
 /** Groups the calls known so far. It gets them in the order they came in. */
 export type Reader = (known: Call[]) => string[][];
 
-export function drill(calls: Call[], truth: Map<string, string>, homes: Map<string, Home>, crews: Crew[], shelters: Point[], read: Reader, known: (c: Call) => "pin" | "area" | "nothing"): Outcome {
+export function drill(calls: Call[], truth: Map<string, string>, homes: Map<string, Home>, crews: Crew[], shelters: Point[], read: Reader, known: (c: Call) => "pin" | "area" | "nothing", callBack = false): Outcome {
   const minute = (c: Call) => (c.at - calls[0].at) / 60_000, list = [...calls].sort((a, b) => a.at - b.at), left = new Map([...homes].map(([f, h]) => [f, h.size]));
   const free = crews.map((c) => ({ ...c, at: c.base, from: 0 })), closed = new Set<string>(), trips: Trip[] = [], reached = new Map<string, number>(), byId = new Map(list.map((c) => [c.id, c]));
   const best = (ids: string[]) => ids.map((id) => known(byId.get(id)!)).sort((a, b) => rules.findMinutes[a] - rules.findMinutes[b])[0], severe = (ids: string[]) => ids.some((id) => { const c = byId.get(id)!; return c.depth === "chest" || c.vulnerable; });
   const near = (p: Point, all: Point[]) => all.reduce((a, b) => (haversineKm(p, b) < haversineKm(p, a) ? b : a)), drive = (a: Point, b: Point) => (haversineKm(a, b) * 1.35 / rules.kmPerHour) * 60;
+  // Callers who say "no, we are still here" get a case of their own, whatever the reading thought.
+  const asked = new Map<string, number>(), alone = new Set<string>();
   let last = "", groups: string[][] = [];
-  for (let t = 0; t < 60 * 24; ) {
-    const heard = list.filter((c) => minute(c) + rules.askMinutes <= t), key = heard.length + ":" + closed.size;
+  for (let t = 0; t < 60 * 24 * 4; ) {
+    for (const [id, at] of asked) if (at <= t) { asked.delete(id); if (left.get(truth.get(id)!)! > 0) { alone.add(id); closed.delete(id); } }
+    const heard = list.filter((c) => minute(c) + rules.askMinutes <= t), key = heard.length + ":" + closed.size + ":" + alone.size;
     // A late call about people who are already safe belongs to their finished case, if the reading notices it.
-    if (key !== last) { last = key; groups = heard.length ? read(heard).filter((g) => !g.some((id) => closed.has(id))) : []; }
+    if (key !== last) { last = key; groups = [];
+      for (const g of heard.length ? read(heard.filter((c) => !alone.has(c.id))) : []) {
+        if (!g.some((id) => closed.has(id))) groups.push(g);
+        else if (callBack) for (const id of g) if (!closed.has(id)) { closed.add(id); asked.set(id, t + rules.callBackMinutes); }
+      }
+      // Several callers of one family who all say no are still one case.
+      for (const f of new Set([...alone].filter((id) => !closed.has(id)).map((id) => truth.get(id)!))) groups.push([...alone].filter((id) => !closed.has(id) && truth.get(id) === f)); }
     const crew = free.filter((c) => c.from <= t).sort((a, b) => a.from - b.from)[0], open = groups.map((g) => g.filter((id) => !closed.has(id))).filter((g) => g.length);
     if (!crew || !open.length) {
-      const next = [...list.map((c) => minute(c) + rules.askMinutes), ...free.map((c) => c.from)].filter((x) => x > t);
+      const next = [...list.map((c) => minute(c) + rules.askMinutes), ...free.map((c) => c.from), ...asked.values()].filter((x) => x > t);
       if (!next.length) break;
       t = Math.min(...next);
-      if (!open.length && !list.some((c) => minute(c) + rules.askMinutes >= t)) break;
+      if (!open.length && !asked.size && !list.some((c) => minute(c) + rules.askMinutes >= t)) break;
       continue;
     }
     // The most urgent and longest waiting first, a near one before a far one. Every way of reading uses this same rule.
@@ -47,7 +57,7 @@ export function drill(calls: Call[], truth: Map<string, string>, homes: Map<stri
     const shelter = near(target.point, shelters), ends = people ? arrives + people * rules.boardMinutes + drive(target.point, shelter) + rules.landMinutes : arrives + rules.nobodyMinutes;
     trips.push({ crew: crew.id, case: job[0], from: crew.at, to: target.point, leaves: t, arrives, ends, found, people });
     // The case is closed when the crew has everybody it found. If some had to stay behind, it goes again.
-    if (!here.some((f) => left.get(f)! > 0)) for (const id of job) closed.add(id);
+    if (!here.some((f) => left.get(f)! > 0)) for (const id of job) { closed.add(id); if (callBack) asked.set(id, ends + rules.callBackMinutes); }
     crew.at = people ? shelter : target.point; crew.from = ends;
   }
   const empty = trips.filter((x) => !x.people);

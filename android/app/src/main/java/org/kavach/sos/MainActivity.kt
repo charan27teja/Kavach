@@ -234,7 +234,7 @@ class MainActivity : Activity() {
         val view: View = run {
                 field.apply { addView(look.column {
                     setPadding(dp(20), dp(if (short) 4 else 12), dp(20), dp(if (short) 36 else 44))
-                    addView(look.row(8) { minimumHeight = dp(40); addView(ImageView(context).apply { setImageResource(R.drawable.pehara); layoutParams = LinearLayout.LayoutParams(dp(30), dp(32)) }); addView(look.words("Kavach", 19, 850, R.color.on), look.fill(1f)); addView(look.words(getString(R.string.code, hub.relay.mine?.sos?.code ?: ""), 17, 700, R.color.on)) })
+                    addView(look.row(8) { minimumHeight = dp(40); addView(ImageView(context).apply { setImageResource(R.drawable.pehara); layoutParams = LinearLayout.LayoutParams(dp(30), dp(32)) }); addView(look.words("Pehara", 19, 850, R.color.on), look.fill(1f)); addView(look.words(getString(R.string.code, hub.relay.mine?.sos?.code ?: ""), 17, 700, R.color.on)) })
                     addView(journey, LinearLayout.LayoutParams(MATCH, dp(if (short) 74 else 114)))
                     addView(title.apply { minLines = 1; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE; if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true })
                     addView(sub.apply { setPadding(0, dp(6), 0, 0); accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE })
@@ -265,9 +265,10 @@ class MainActivity : Activity() {
             journey.show(Journey.State(helpers, h.answer == Answer.NONE && (web() || r.sms == Reach.Sms.SENT), h.answer, s.safe), first)
             val good = h.answer != Answer.NONE || s.safe
             field.turn(good, journey.left + journey.deskX, journey.top + journey.deskY, first) { bars(if (good) R.color.calm else R.color.alarm, false) }
-            say(title, getString(if (s.safe && h.answer != Answer.SAFE) R.string.safe_sent else SosService.title(h.answer)))
+            val doubt = h.answer == Answer.SAFE && !s.safe // only the desk says so
+            say(title, getString(if (doubt) R.string.all_safe_q else if (s.safe && h.answer != Answer.SAFE) R.string.safe_sent else SosService.title(h.answer)))
             say(sub, when {
-                s.safe -> getString(R.string.safe_why); h.answer == Answer.SENT -> getString(R.string.sub_sent); h.answer != Answer.NONE -> getString(R.string.sub_received)
+                doubt -> getString(R.string.all_safe_why); s.safe -> getString(R.string.safe_why); h.answer == Answer.SENT -> getString(R.string.sub_sent); h.answer != Answer.NONE -> getString(R.string.sub_received)
                 helpers > 0 -> resources.getQuantityString(R.plurals.heard_by, helpers, helpers); r.sms == Reach.Sms.SENT -> getString(R.string.sub_sms); web() -> getString(R.string.sub_internet)
                 !radio() -> getString(R.string.sub_off); else -> getString(R.string.sub_nobody) })
             if (s.safe || h.answer == Answer.SAFE) step = Step.DONE
@@ -301,7 +302,10 @@ class MainActivity : Activity() {
             }
         }
         private fun fillFoot(s: Sos, h: Relay.Held) { foot.removeAllViews()
-            if (s.safe || h.answer == Answer.SAFE) foot.addView(look.button(getString(R.string.done), null, Look.Kind.MAIN) { beacon.stop(); hub.close(); go(Page.HOME, -1) }, look.fill(1f))
+            if (h.answer == Answer.SAFE && !s.safe) {
+                foot.addView(look.button(getString(R.string.yes_all), R.drawable.i_check, Look.Kind.SAFE, 60) { beacon.stop(); hub.safe(); update() }, look.fill(1.1f))
+                foot.addView(look.button(getString(R.string.still_here), R.drawable.i_help, Look.Kind.MAIN, 60) { hub.stillHere(); built = null; step = Step.DONE; update() }, look.fill(1f))
+            } else if (s.safe) foot.addView(look.button(getString(R.string.done), null, Look.Kind.MAIN) { beacon.stop(); hub.close(); go(Page.HOME, -1) }, look.fill(1f))
             else { foot.addView(look.button(getString(R.string.we_are_safe), R.drawable.i_check, Look.Kind.SAFE, 54) { sure() }, look.fill(1.35f)); foot.addView(look.button("112", R.drawable.i_call, Look.Kind.LINE, 54) { phone("112") }.apply { contentDescription = getString(R.string.call_112) }, look.fill(1f)) } }
         private fun sure() { AlertDialog.Builder(this@MainActivity).setTitle(R.string.sure_safe).setPositiveButton(R.string.yes) { _, _ -> beacon.stop(); hub.safe(); update() }.setNegativeButton(R.string.no, null).show() }
 

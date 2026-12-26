@@ -85,6 +85,10 @@
     <string name="st_tap_send">Tap to send it yourself</string>
     <string name="st_no_number">No number set</string>
     <string name="st_no_desk">No address set</string>
+    <string name="all_safe_q">Are all of you safe?</string>
+    <string name="all_safe_why">The desk was told that you were brought to safety.</string>
+    <string name="yes_all">Yes, all safe</string>
+    <string name="still_here">No, still here</string>
     <string name="we_are_safe">We are safe</string>
     <string name="sure_safe">Is everyone with you safe?</string>
     <string name="yes">Yes, all safe</string>

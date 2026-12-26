@@ -85,6 +85,10 @@
     <string name="st_tap_send">खुद भेजने के लिए छुएँ</string>
     <string name="st_no_number">नंबर नहीं है</string>
     <string name="st_no_desk">पता नहीं है</string>
+    <string name="all_safe_q">क्या आप सब सुरक्षित हैं?</string>
+    <string name="all_safe_why">डेस्क को बताया गया है कि आपको सुरक्षित जगह पहुँचा दिया गया।</string>
+    <string name="yes_all">हाँ, सब सुरक्षित</string>
+    <string name="still_here">नहीं, यहीं हैं</string>
     <string name="we_are_safe">हम सुरक्षित हैं</string>
     <string name="sure_safe">क्या आपके साथ सब सुरक्षित हैं?</string>
     <string name="yes">हाँ, सब सुरक्षित</string>

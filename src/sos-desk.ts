@@ -66,10 +66,13 @@ export function sosDesk(store: SqliteIncidents, options: { cities: City[]; place
     if (!s || now() - s.writtenAt > OLD) return { result: "refused" };
     const h = news(s.id, way, from), old = find(s.id);
     if (!old) {
+      // The highest four signs count how often a phone had to call again after somebody marked its people as safe.
+      const again = Array.from({ length: s.id >>> 28 }, (_, k) => find(((k << 28) | (s.id & 0x0fffffff)) >>> 0)).filter((i) => !!i).at(-1);
       // Full protection against a flood of made-up calls needs a real sign-in. Until then the desk stays usable.
       if ([...heard.values()].filter((x) => now() - x.last < 60_000).length > 60 * AHEAD) return { result: "refused" };
       const region = cityFor(s), item = practiceReport({ clientReportId: receipt(s), region, hazard: s.hazard, channel: "relay", landmark: nearest(s, region), ...facts(s) }, new Date(now()).toISOString());
-      item.sos = { code: codeOf(s.id), writtenAt: new Date(s.writtenAt).toISOString(), ways: [way], ...clean(s) };
+      if (again) Object.assign(item.report, { priority: "critical", details: ("Still there after the rescue. " + item.report.details).slice(0, 1000) });
+      item.sos = { ...(again ? { again: again.id } : {}), code: codeOf(s.id), writtenAt: new Date(s.writtenAt).toISOString(), ways: [way], ...clean(s) };
       item.resident = { grade: grade(s) };
       const done = store.insert(OWNER, item);
       if (!done.ok) return { result: "refused" };

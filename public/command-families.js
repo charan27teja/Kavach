@@ -18,15 +18,24 @@ export function kin({ request, changed, quote, inspect, act, report }) {
       catch { /* The desk itself says when it is offline. */ } finally { asking = false; }
     },
     clear() { now = null; asked = ""; },
+    /** Until the suggestions are there, the desk only compares the written places. */
+    ready: () => !!now,
     /** The other reports that may be the same people. */
     others: (id) => fresh(of(id))?.filter((i) => i.id !== id) ?? [],
-    key: () => JSON.stringify([now?.reports, now?.families, now?.suggestions]),
+    key: () => JSON.stringify([now?.reports, now?.families, now?.suggestions, now?.late]),
     /** How many families are behind the open reports, once that differs from the number of reports. */
     behind: () => now && now.families < now.reports ? now.families : null,
     strip() {
       const n = list();
       return n.length ? h("button", { type: "button", class: "kin-strip", "data-k": "kin", onclick: () => inspect(n[0].lead) }, h("i", {}, icon("merge", 20)),
         h("span", {}, h("strong", {}, now.reports + " reports, about " + now.families + " families"), h("small", {}, n.length === 1 ? "1 group to check" : n.length + " groups to check")), icon("next", 18)) : null;
+    },
+    /** Shown on a call that looks like people who are already safe, or like somebody who was left behind. */
+    late(i) {
+      const l = now?.late?.find((x) => x.report === i.id);
+      if (!l || i.sos?.again) return null;
+      return h("div", { class: "alarm-note " + (l.again ? "" : "wait") }, icon(l.again ? "alarm" : "ask", 20), h("span", {}, h("strong", {}, l.again ? "The same phone calls again after the rescue" : "These people may already be safe"),
+        h("small", {}, l.again ? "Somebody may have been left behind." : (l.good.length ? l.good.join(". ") + ". " : "") + "Call back before you send a crew.")), h("button", { type: "button", class: "link", "data-k": "late", onclick: () => inspect(l.safe) }, "Show rescue"));
     },
     /** The question on a report. Null when nothing looks alike. */
     ask(i) {

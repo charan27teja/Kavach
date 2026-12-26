@@ -82,6 +82,14 @@ export function compare(a: Facts, b: Facts, { rare, alike }: Sense): Record<Clue
   c.meaning = alike(a, b); c.strongMeaning = Math.max(0, c.meaning - 2);
   return c;
 }
+/** Pins that are kilometres apart need no closer look. The same phone may have moved, so it always gets one. */
+function elsewhere(a: Facts, b: Facts): boolean {
+  if (a.call.sender && a.call.sender === b.call.sender) return false;
+  const p = a.point ?? a.area, q = b.point ?? b.area;
+  if (!p || !q) return false;
+  const far = 2.5 + ((a.point ? 0 : a.area!.radius) + (b.point ? 0 : b.area!.radius)) / 1000, up = Math.abs(p.lat - q.lat) * 111.2, side = Math.abs(p.lng - q.lng) * 106.2;
+  return up > far || side > far || up * up + side * side > far * far;
+}
 export type Model = { weights: Record<string, number>; join: number; rarity: Rarity; trained: string };
 export const scoreOf = (c: Record<string, number>, weights: Record<string, number>) => clues.reduce((n, k) => n + c[k] * (weights[k] ?? 0), 0);
 
@@ -92,17 +100,23 @@ export type Family = { calls: string[]; /** How sure the weakest member is, 0 to
  */
 export function families(facts: Facts[], model: Model, decided: { yes?: [string, string][]; no?: [string, string][] } = {}): Family[] {
   const what = sense(facts, model.rarity), n = facts.length, at = new Map(facts.map((f, i) => [f.call.id, i])), S = new Float64Array(n * n);
-  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) S[i * n + j] = S[j * n + i] = scoreOf(compare(facts[i], facts[j], what), model.weights);
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) S[i * n + j] = S[j * n + i] = elsewhere(facts[i], facts[j]) ? -12 : scoreOf(compare(facts[i], facts[j], what), model.weights);
   const put = (list: [string, string][] | undefined, v: number) => { for (const [p, q] of list ?? []) { const i = at.get(p), j = at.get(q); if (i !== undefined && j !== undefined) S[i * n + j] = S[j * n + i] = v; } };
   put(decided.no, -1e6); put(decided.yes, 1e6);
-  const groups: number[][] = facts.map((_, i) => [i]), sum = S.slice(), alive = new Set(groups.keys());
+  const groups: number[][] = facts.map((_, i) => [i]), sum = S.slice(), alive = new Set(groups.keys()), mean = (i: number, j: number) => sum[i * n + j] / (groups[i].length * groups[j].length);
+  // Every group remembers its best partner, so a join only touches the groups that it concerns.
+  const partner = new Int32Array(n).fill(-1), value = new Float64Array(n).fill(-Infinity);
+  const seek = (i: number) => { partner[i] = -1; value[i] = model.join; for (const j of alive) if (j !== i) { const v = mean(i, j); if (v > value[i]) { value[i] = v; partner[i] = j; } } };
+  for (const i of alive) seek(i);
   for (;;) {
-    let best = model.join, pair: [number, number] | null = null;
-    for (const i of alive) for (const j of alive) if (i < j) { const mean = sum[i * n + j] / (groups[i].length * groups[j].length); if (mean > best) { best = mean; pair = [i, j]; } }
-    if (!pair) break;
-    const [i, j] = pair;
+    let i = -1;
+    for (const k of alive) if (partner[k] >= 0 && (i < 0 || value[k] > value[i])) i = k;
+    if (i < 0) break;
+    const j = partner[i];
     for (const k of alive) if (k !== i && k !== j) sum[i * n + k] = sum[k * n + i] = sum[i * n + k] + sum[j * n + k];
     groups[i].push(...groups[j]); alive.delete(j);
+    seek(i);
+    for (const k of alive) if (k !== i) { if (partner[k] === i || partner[k] === j) seek(k); else { const v = mean(k, i); if (v > value[k]) { value[k] = v; partner[k] = i; } } }
   }
   return [...alive].map((g) => {
     const m = groups[g], fit = m.map((i) => m.filter((j) => j !== i).reduce((s, j) => s + S[i * n + j], 0) / (m.length - 1));

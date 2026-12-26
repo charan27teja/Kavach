@@ -78,9 +78,11 @@ if (import.meta.main && process.argv[2] === "train") {
   // Checked on areas the weights have not seen, so the choice of the limit does not flatter itself.
   const folds = [0, 1, 2, 3].map((k) => { const out = new Set(areas.filter((_, i) => i % 4 === k)), rest = set.facts.filter((f) => !out.has(area(f.call.id))); return { ids: new Set(set.calls.filter((c) => out.has(area(c.id))).map((c) => c.id)), weights: fit(rest, set.truth), rarity: seen(rest) }; });
   console.log(header);
-  let best = { join: 0, value: -1 };
+  // A wrong join can leave somebody behind, a missed one only costs a trip. So the limit has to be safe first.
+  const SAFE = 0.88;
+  let best = { join: 1, value: -1 };
   for (const join of [-2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2]) {
-    const all = folds.flatMap((f) => run(set, { weights: f.weights, rarity: f.rarity, join, trained: "" }, f.ids)), s = judge(all, set.truth), value = s.f - 0.01 * s.hidden;
+    const all = folds.flatMap((f) => run(set, { weights: f.weights, rarity: f.rarity, join, trained: "" }, f.ids)), s = judge(all, set.truth), value = s.hidden || s.pairsRight < SAFE ? -1 : s.pairsFound;
     console.log(line("areas not seen, limit " + join, s));
     if (value > best.value) best = { join, value };
   }

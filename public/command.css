@@ -519,6 +519,10 @@ dd{font-weight:680}
 .kin{display:grid;gap:4px}
 .kin .quote+.quote,.kin+.kin{padding-top:12px;border-top:1px solid #102b4318}
 .kin .link{justify-self:start;margin-left:50px;font-size:14px}
+.alarm-note{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:11px;align-items:center;padding:12px 14px;border-radius:14px;background:var(--critical-wash);color:var(--ink)}
+.alarm-note>.i{color:var(--critical)}.alarm-note span{display:grid;gap:1px}.alarm-note small{color:var(--muted);font-size:13.5px;line-height:1.35}
+.alarm-note.fine{background:var(--safe-wash)}.alarm-note.fine>.i{color:var(--safe)}
+.alarm-note.wait{background:var(--urgent-wash)}.alarm-note.wait>.i{color:var(--urgent)}
 .kin-strip{display:grid;grid-template-columns:42px minmax(0,1fr) auto;gap:13px;align-items:center;width:100%;padding:12px 14px;border:0;border-radius:16px;background:var(--tint);color:inherit;text-align:left;cursor:pointer}
 .kin-strip:hover{background:color-mix(in srgb,var(--hue) 16%,#fff)}
 .kin-strip>i{display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:#fff;color:var(--hue)}

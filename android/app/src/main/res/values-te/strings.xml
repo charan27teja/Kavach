@@ -85,6 +85,10 @@
     <string name="st_tap_send">మీరే పంపడానికి నొక్కండి</string>
     <string name="st_no_number">నంబర్ లేదు</string>
     <string name="st_no_desk">చిరునామా లేదు</string>
+    <string name="all_safe_q">మీరందరూ క్షేమంగా ఉన్నారా?</string>
+    <string name="all_safe_why">మిమ్మల్ని సురక్షిత ప్రదేశానికి చేర్చారని డెస్క్‌కు చెప్పారు.</string>
+    <string name="yes_all">అవును, అందరం క్షేమం</string>
+    <string name="still_here">లేదు, ఇక్కడే ఉన్నాం</string>
     <string name="we_are_safe">మేము క్షేమం</string>
     <string name="sure_safe">మీతో ఉన్న అందరూ క్షేమమేనా?</string>
     <string name="yes">అవును, అందరూ క్షేమం</string>

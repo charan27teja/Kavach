@@ -36,6 +36,8 @@ Run `npm run pehara` and open [the control room](http://127.0.0.1:3215/admin). O
 
 The Android app in `android` sends an SOS through the internet, by SMS or from phone to phone by Bluetooth, and the control room counts it once. See the [offline SOS guide](docs/offline-sos.md).
 
+The control room suggests which reports are about the same family, across languages and channels, and marks flooded areas that nobody calls from. See [how it works and what it measured](docs/matching.md).
+
 ## Monitor public environmental data
 
 Run `npm run monitor` for the [monitoring drill](http://127.0.0.1:3102/exercise). For optional Gemini voice, run `npm run monitor -- <path-to-private-env-file>`. The three environmental sources require no key. The separate exercise command keeps the public feeds off. Use fictional reports.

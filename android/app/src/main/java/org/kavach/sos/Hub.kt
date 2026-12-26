@@ -38,10 +38,16 @@ class Hub private constructor(val ctx: Context) {
     // ---- My own call ----
     fun call(hazard: Hazard) {
         if (relay.mine != null) return
-        val r = SecureRandom()
-        var id = 0
-        while (id == 0) id = r.nextInt()
-        relay.mine = Relay.Held(Sos(id, System.currentTimeMillis(), hazard = hazard), System.currentTimeMillis())
+        relay.mine = Relay.Held(Sos(number(), System.currentTimeMillis(), hazard = hazard), System.currentTimeMillis())
+        reach.fresh(); SosService.start(ctx); changed(true)
+    }
+    /** The highest four signs stay free. They count how often this phone had to call again after a rescue. */
+    private fun number(): Int { val r = SecureRandom(); var id = 0; while (id == 0) id = r.nextInt() and 0x0FFFFFFF; return id }
+    /** The desk thinks that we are safe, but we are not. The new call keeps what is known and shows that it is the same phone again. */
+    fun stillHere() {
+        val old = relay.mine ?: return
+        val again = (old.sos.id ushr 28) + 1; val now = System.currentTimeMillis()
+        relay.mine = Relay.Held(old.sos.copy(id = if (again > 15) number() else (old.sos.id and 0x0FFFFFFF) or (again shl 28), writtenAt = now, safe = false, update = 0, hops = 0), now)
         reach.fresh(); SosService.start(ctx); changed(true)
     }
     /** Adds or corrects something. Every change gets its own number: the last version may already be in the air, and an older one must never win. */
