@@ -291,7 +291,7 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
   }
   /** Says what the desk has now and asks for the one thing it needs most. `before` is what it had understood until now. */
   async function reply(key: string, i: Incident, first: boolean, exact = false, before = "") {
-    const sent = await answered(key, i, first, exact, before), t = thread(key)!, text = known(i.id)?.guess ? null : precautions(i.report.hazard, t.lang);
+    const sent = await answered(key, i, first, exact, before), t = thread(key)!, text = known(i.id)?.guess ? null : precautions(i.report.hazard, t.lang, t.via === "sms");
     // Then the precautions, in a message of their own. Not on a call, and not again and again.
     if (!text || (t.via !== "sms" && t.via !== "telegram") || i.unitId || db.prepare("SELECT 1 FROM message_log WHERE thread=? AND who='pehara' AND text=? AND at>?").get(key, text, now() - 10 * 60_000)) return sent;
     // This message comes last, so the buttons of the question before it have to be on it too.
@@ -387,12 +387,17 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
     // A short answer to our own question needs no model.
     const asked = thread(key)!.asked;
     if (open && !clip) {
-      const n = asked === "people" || /^\W*\d{1,4}\W*$/.test(words) ? headcount(words) : null, kind = asked === "hazard" && words.length < 40 ? hazardOf(words) : null;
+      // On a call our own question stands before the answer. Without it a number or a water level is clear at once, and no model has to be asked.
+      const plain = words.replace(/^\(Asked:.*?\)\s*/s, ""), level = plain !== words && plain.length < 60 && /^\(Asked: How deep/.test(words) ? depthOf(plain) : "unknown";
+      const n = asked === "people" || /^\W*\d{1,4}\W*$/.test(plain) ? headcount(plain) : null, kind = asked === "hazard" && words.length < 40 ? hazardOf(words) : null;
       const had = heardOf(open, thread(key)!.lang);
+      if (level !== "unknown") return void await reply(key, add(open, words, { depth: level, ...(level === "chest" ? { priority: "critical" as const } : {}) }), false, false, had);
       if (n) return void await reply(key, add(open, words, { people: n }), false, false, had);
       if (kind) return void await reply(key, add(open, words, { hazard: kind, priority: (await read(open.report.details + "\n" + words)).priority }), false, false, had);
     }
-    const [alone, whole] = await Promise.all([early ?? read(words), open ? read(open.report.details + "\n" + words) : null]);
+    const [alone, whole] = (await Promise.all([early ?? read(words), open ? read(open.report.details + "\n" + words) : null]));
+    // "I am at the bridge" on the phone is not a headcount. Only somebody who says that they are alone is one person.
+    if (m.via === "call" && !/\b(alone|only me|just me|myself|by myself|one person|1 person|1 people)\b|अकेल|ఒక్క|ఒంటరి/i.test(words + "\n" + (open?.report.details ?? ""))) for (const f of [alone, whole]) if (f?.people === 1) f.people = null;
     if (words.replace(/[^\p{L}]/gu, "").length > 5) set(key, { lang: langOf(alone.language, words) }); // a word or a number says nothing about the language
     if (alone.english && !/^english$/i.test(alone.language)) db.prepare("UPDATE message_log SET english=? WHERE id=?").run(alone.english.slice(0, 600), id);
     const had = open ? heardOf(open, thread(key)!.lang) : "", empty = !alone.people && !alone.place && !alone.hazard && alone.depth === "unknown" && !m.point && !clip;
@@ -487,6 +492,8 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
       if (!i || !info || info.guess) return ["again"];
       return [!i.report.point && "place", i.report.people === null && "people", i.report.hazard === "flood" && (i.report.depth ?? "unknown") === "unknown" && "depth", info.radius > 300 && "landmark"].filter((x): x is "place" => !!x);
     },
+    /** What the desk has understood of a call, to be read back at its end. */
+    summary(via: Via, from: string): string { const key = digest(via + ":" + from), i = current(thread(key)); return i ? heardOf(i, thread(key)!.lang) : ""; },
     /** A call with nothing understood still shows on the desk. */
     missed(via: Via, id: string, from: string) {
       const key = digest(via + ":" + from), row = digest(via + ":missed:" + id);

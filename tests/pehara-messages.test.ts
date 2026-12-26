@@ -240,7 +240,7 @@ test("a call that rings back asks only for what is missing and ends as one repor
   assert.match(await step({ Digits: "4" }), /How deep is the water/);
   assert.equal(d.all()[0].report.depth, "unknown", "the levels in our own question are not an answer");
   assert.match(await step({ Digits: "2" }), /landmark/);
-  assert.match(await step({ SpeechResult: "I do not know" }), /rescue desk has your report[\s\S]*1 1 2/);
+  assert.match(await step({ SpeechResult: "I do not know" }), /I have noted: 4 people, flood, water to the knees, Attapur\.[\s\S]*with the rescue desk[\s\S]*1 1 2/);
   const [i] = d.all();
   assert.deepEqual([d.all().length, i.report.channel, i.report.people, i.report.depth, i.report.hazard], [1, "voice", 4, "knee", "flood"]);
   assert.equal(d.sent.length, 0, "a caller hears the answers and gets no texts");
@@ -294,7 +294,7 @@ test("the answers say what was understood, how things stand and what to do, and 
   assert.equal(d.all()[0].revision, revision, "questions change nothing in the report");
   await d.say("v", "no, 6 people");
   assert.equal(d.all()[0].report.people, 6);
-  assert.match(last(d.sent).text, /^PEHARA EMERGENCY DESK\nYour emergency report is updated: 6 people/);
+  assert.match(last(d.sent).text, /^PEHARA EMERGENCY DESK\nYour report is updated: 6 people/);
 });
 
 test("the officer reads a foreign message in English, and the demo phone can be rung from the desk", async (t) => {
@@ -403,4 +403,26 @@ test("a complete call for help gets two messages: how it stands, then the precau
   assert.doesNotMatch(d.sent.map((m) => m.text).join(), /thank you|crew is coming/i);
   await sms("+919800000012", "b1", "fire in our building in Uppal, 2 people");
   assert.match(d.sent.at(-1)!.text, /^PRECAUTIONS[^]*by the stairs/);
+});
+
+test("a badly heard call is understood, and nobody is asked twice where they are", async (t) => {
+  const d = await desk(t, [[/sreenidhi institute[^]*(three|3) people/i, { place: "Sreenidhi Institute of Science and Technology", people: 3, priority: "urgent", english: "Three people at Sreenidhi Institute of Science and Technology, water up to the waist." }],
+    [/sreenidhi institute/i, { place: "Sreenidhi Institute of Science and Technology", people: 1, priority: "urgent", english: "I am at Sreenidhi Institute of Science and Technology, water is coming up to our waist level." }],
+    [/nowhere/i, { place: "Nowhere", people: 2, english: "Two people in flood water at Nowhere." }], [/ghatkesar/i, { place: "Ghatkesar", people: null, english: "They are in Ghatkesar." }]]);
+  const phone = (sid: string) => { const c = new Calls(d.inbox, true); return (b: object = {}) => c.step({ CallSid: sid, Direction: "outbound-api", To: "+919811122233", ...b }, "https://pehara.example/next"); };
+  let step = phone("CA" + "b".repeat(32));
+  await step(); await step({ Digits: "1" });
+  // Word for word what the telephone made of a real call on 26 December 2026.
+  const people = await step({ SpeechResult: "I am at Srinivi Institute of Science and Technology There's there's some water coming up up to our base level. And" });
+  assert.match(people, /How many people/, "I am is not a headcount, and the place and the depth are known");
+  const end = await step({ SpeechResult: "three people" });
+  assert.match(end, /I have noted: 3 people, flood, water to the waist, Sreenidhi Institute of Science and Technology\.[^]*Hangup/);
+  const [i] = d.all();
+  assert.deepEqual([i.report.people, i.report.depth, !!i.report.point], [3, "waist", true]);
+  step = phone("CA" + "c".repeat(32));
+  await step(); await step({ Digits: "1" });
+  assert.match(await step({ SpeechResult: "2 people in flood water at Nowhere" }), /Where are you\?/);
+  assert.match(await step({ SpeechResult: "nowhere I said" }), /I did not find that place\. Say only the name of your area/);
+  assert.match(await step({ SpeechResult: "Got Kesar" }), /How deep/, "found, so no street and no landmark is asked for");
+  assert.doesNotMatch(await step({ Digits: "2" }), /landmark|Where are you/);
 });

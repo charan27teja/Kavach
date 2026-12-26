@@ -20,6 +20,7 @@ import { startMobile } from "./mobile-access.ts";
 import { practiceReaders } from "./ai/practice-readers.ts";
 import { followModel } from "./ai/text-model.ts";
 import { cable } from "./cable.ts";
+import { CONFIG } from "./config.ts";
 import { familiesDesk } from "./families-desk.ts";
 import { messages, type Place } from "./messages.ts";
 import { openLines } from "./message-lines.ts";
@@ -336,7 +337,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   // Both are optional and come from .env: Gemini reads the posts, and an account on Bluesky or X receives them.
   const gemini = process.env.GEMINI_API_KEY?.trim(), reader = gemini ? hedged(createLiveGateway(24), 4000) : null;
   // The suggestions have a call budget of their own, so a busy desk never delays reading a message.
-  const adviser = gemini ? createLiveGateway() : null;
+  const adviser = gemini ? createLiveGateway(2, [...CONFIG.MODELS].reverse().filter((m) => m !== CONFIG.MODELS[0])) : null; // never the model that reads the calls for help
   const app = pehara({ environment, storms, ground, practiceReaders: readers, hear: listener(process.env), backup: backupReader(process.env), everywhere: process.env.PEHARA_CITIES?.trim() === "all", reader, adviser, voice: gemini ? { key: gemini } : null, answers: "var/pehara-answers.json", file: "var/pehara-exercise.sqlite", key });
   const accounts = [BlueskyAccount.from(process.env, app.locals.tagged, "var/pehara-bluesky.json"), XAccount.from(process.env, app.locals.tagged, "var/pehara-x.json")];
   app.listen(port, "127.0.0.1", (error?: Error) => { // Express also calls this when the port cannot be opened

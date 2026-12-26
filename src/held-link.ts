@@ -1,0 +1,34 @@
+// The public link lives in a small program of its own (npm run hold-link), so that restarting the desk does not change it. The SMS app
+// on the phone keeps the old address for a while after every change, and texts are lost meanwhile. Without that program the desk opens a link itself.
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { openLink } from "./tunnel.ts";
+
+const FILE = fileURLToPath(new URL("../var/public-link.json", import.meta.url));
+/** The link that is held for this port right now, or null. */
+export function heldLink(port: number, file = FILE): string | null {
+  try {
+    const { url, pid, port: own } = JSON.parse(readFileSync(file, "utf8")) as { url: string; pid: number; port: number };
+    process.kill(pid, 0); // throws when that program has ended
+    return own === port && /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(url) ? url : null;
+  } catch { return null; }
+}
+/** Uses the held link and follows it when it changes. Opens an own one when nobody holds any. */
+export function publicLink(port: number, on: { ready(url: string): void; down(why: string): void }, file = FILE): () => void {
+  let now = heldLink(port, file), own: (() => void) | null = null;
+  if (!now) return openLink(port, on);
+  on.ready(now);
+  const look = setInterval(() => {
+    const next = heldLink(port, file);
+    if (own || next === now) return;
+    if (next) on.ready((now = next)); else if (!existsSync(file)) { clearInterval(look); own = openLink(port, on); }
+  }, 3000);
+  look.unref();
+  return () => { clearInterval(look); own?.(); };
+}
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const port = Number(process.argv[2] ?? 3100), forget = () => rmSync(FILE, { force: true });
+  openLink(port, { ready(url) { writeFileSync(FILE, JSON.stringify({ url, pid: process.pid, port })); console.log("The public link is open."); }, down(why) { console.log(why); } });
+  process.once("exit", forget); for (const s of ["SIGINT", "SIGTERM"] as const) process.once(s, () => process.exit());
+  setInterval(() => {}, 60_000);
+}

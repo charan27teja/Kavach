@@ -45,12 +45,12 @@ const lines: Record<Line, Record<Lang, string>> = {
   added: { en: "Your emergency report is updated. The rescue desk sees your message.", hi: "आपकी आपातकालीन रिपोर्ट अपडेट हो गई है। रेस्क्यू डेस्क को आपका संदेश दिख रहा है।", te: "మీ అత్యవసర రిపోర్ట్ అప్‌డేట్ అయింది. రెస్క్యూ డెస్క్‌కు మీ సందేశం కనిపిస్తోంది." },
   // The first answer to a call for help, and the one after new facts. They say what is known and what happens next, and never that a crew is coming.
   alert: {
-    en: "PEHARA EMERGENCY DESK\nYour emergency is registered: {place}.\nPriority: {level}.\n\nYour report is on the rescue map. A rescue officer checks it and decides which crew to send. You get a message here as soon as a crew is on its way.\n\nKeep this phone on. Reply at once if the water rises, somebody is hurt or you have to move.",
+    en: "PEHARA EMERGENCY DESK\nYour emergency is registered: {place}.\nPriority: {level}.\n\nA rescue officer checks your report and decides which crew to send. We write to you here when a crew is on its way. Keep this phone on, and reply at once if anything gets worse.",
     hi: "पहरा आपातकालीन डेस्क\nआपकी आपात स्थिति दर्ज है: {place}।\nप्राथमिकता: {level}।\n\nआपकी रिपोर्ट रेस्क्यू मैप पर है। एक अधिकारी इसे जाँचकर तय करेंगे कि कौन सी टीम भेजनी है। टीम निकलते ही आपको यहाँ संदेश मिलेगा।\n\nफ़ोन चालू रखें। हालत बिगड़े, कोई घायल हो या जगह बदलनी पड़े तो तुरंत लिखें।",
     te: "పెహరా అత్యవసర డెస్క్\nమీ అత్యవసర పరిస్థితి నమోదైంది: {place}.\nప్రాధాన్యత: {level}.\n\nమీ రిపోర్ట్ రెస్క్యూ మ్యాప్‌లో ఉంది. ఒక అధికారి దీన్ని పరిశీలించి ఏ బృందాన్ని పంపాలో నిర్ణయిస్తారు. బృందం బయలుదేరగానే మీకు ఇక్కడ సందేశం వస్తుంది.\n\nఫోన్ ఆన్‌లో ఉంచండి. పరిస్థితి విషమిస్తే, ఎవరైనా గాయపడితే లేదా మీరు చోటు మారితే వెంటనే రాయండి.",
   },
   update: {
-    en: "PEHARA EMERGENCY DESK\nYour emergency report is updated: {place}.\nPriority: {level}.\n\nThe rescue desk sees your message. You get a message here as soon as a crew is on its way.\n\nKeep this phone on. Reply at once if anything gets worse.",
+    en: "PEHARA EMERGENCY DESK\nYour report is updated: {place}.\nPriority: {level}.\n\nThe rescue desk sees your message. We write to you here when a crew is on its way. Keep this phone on, and reply at once if anything gets worse.",
     hi: "पहरा आपातकालीन डेस्क\nआपकी रिपोर्ट अपडेट हो गई है: {place}।\nप्राथमिकता: {level}।\n\nरेस्क्यू डेस्क को आपका संदेश दिख रहा है। टीम निकलते ही आपको यहाँ संदेश मिलेगा।\n\nफ़ोन चालू रखें। हालत बिगड़े तो तुरंत लिखें।",
     te: "పెహరా అత్యవసర డెస్క్\nమీ రిపోర్ట్ అప్‌డేట్ అయింది: {place}.\nప్రాధాన్యత: {level}.\n\nరెస్క్యూ డెస్క్‌కు మీ సందేశం కనిపిస్తోంది. బృందం బయలుదేరగానే మీకు ఇక్కడ సందేశం వస్తుంది.\n\nఫోన్ ఆన్‌లో ఉంచండి. పరిస్థితి విషమిస్తే వెంటనే రాయండి.",
   },
@@ -184,7 +184,13 @@ const care: Partial<Record<string, Record<Lang, string>>> = {
     te: "ఇప్పుడు ఇలా చేయండి:\n1. ఇంట్లోనే, కిటికీలకు దూరంగా లోపలి గదిలో ఉండండి.\n2. కరెంటు, గ్యాస్ ఆపేయండి.\n3. గాలి ఒక్కసారిగా ఆగితే బయటకు వెళ్లకండి. అది మళ్లీ వస్తుంది.\n4. తెగిన కరెంటు తీగలు, చెట్లకు దూరంగా ఉండండి.\n5. ఫోన్ బ్యాటరీ ఆదా చేయండి.",
   },
 };
-export const precautions = (hazard: string, lang: Lang): string | null => hazard === "flood" ? lines.tips[lang] : care[hazard]?.[lang] ?? null;
+const floodShort: Record<Lang, string> = {
+  en: "PRECAUTIONS - do this now:\n1. Go to the highest floor. Use the roof only if you must.\n2. Do not touch anything electric.\n3. Do not walk, swim or drive through the water.\n4. Do not drink flood water.\n5. Save your phone battery.",
+  hi: "अभी यह करें:\n1. सबसे ऊपर की मंज़िल पर जाएँ।\n2. बिजली की चीज़ न छुएँ।\n3. पानी में न चलें।\n4. बाढ़ का पानी न पिएँ।\n5. बैटरी बचाएँ।",
+  te: "ఇప్పుడు ఇలా చేయండి:\n1. పై అంతస్తుకు వెళ్లండి.\n2. కరెంటు వస్తువులు తాకకండి.\n3. నీటిలో నడవకండి.\n4. వరద నీరు తాగకండి.\n5. బ్యాటరీ ఆదా చేయండి.",
+};
+/** `short` is for text messages, which are cut into parts. Android stops an app that sends too many of them. */
+export const precautions = (hazard: string, lang: Lang, short = false): string | null => hazard === "flood" ? (short ? floodShort : lines.tips)[lang] : care[hazard]?.[lang] ?? null;
 
 const real = { en: "If life is in danger, call 112.", hi: "जान को खतरा हो तो 112 पर कॉल करें।", te: "ప్రాణాపాయం ఉంటే 112 కు కాల్ చేయండి." };
 // A public reply must not show where somebody is, or that their home is being emptied.
