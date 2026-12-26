@@ -8,6 +8,14 @@
   const frames = (n) => requestAnimationFrame(() => (n ? frames(n - 1) : host.postMessage("drawn")));
   const paint = new PerformanceObserver(() => { paint.disconnect(); frames(8); });
   paint.observe({ type: "paint", buffered: true });
+  // The start screen stands on a page of its own. It stays in front until the control room behind it is ready for its last wave.
+  const starting = location.hostname === "pehara.example", covered = location.hash === "#standing";
+  let lift = null;
+  if (covered) {
+    try { sessionStorage.peharaStanding = "1"; } catch { /* then the flag is raised once more */ }
+    history.replaceState(null, "", location.pathname + location.search);
+    window.peharaCover = () => new Promise((r) => { lift = r; host.postMessage("standing"); setTimeout(r, 7000); });
+  }
   const still = matchMedia("(prefers-reduced-motion:reduce)");
   const drawings = {
     min: "M5 12h14", window: "M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 9.5h16",
@@ -52,14 +60,14 @@
     .screen img{inset:calc(43% - 86px) auto auto 50%;width:min(620px,74vw);height:auto;translate:-50% 0}
     .now{position:absolute;top:calc(43% + min(620px,74vw)*.139 + clamp(20px,3.6vh,44px));left:50%;translate:-50% 0;width:min(560px,88vw);display:grid;justify-items:center;gap:7px;text-align:center}
     .now h2{margin:0;font-size:25px;font-weight:690;letter-spacing:-.03em;line-height:1.2;color:#0c213d}
-    .now p{margin:0;min-height:21px;font-size:15px;line-height:1.4;color:#45616b;font-variant-numeric:tabular-nums;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+    .now p{margin:0;min-height:21px;font:500 13.5px/1.5 "Cascadia Mono",Consolas,monospace;letter-spacing:-.01em;white-space:nowrap;color:#45616b;font-variant-numeric:tabular-nums;max-width:100%;overflow:hidden;text-overflow:ellipsis}
     .now h2.turn,.now p.turn{animation:turn .42s var(--out)}
     @keyframes turn{from{opacity:0;transform:translateY(10px)}}
     .track{position:relative;width:min(440px,80vw);height:14px;margin:13px 0 4px;border-radius:7px;background:#cfe2df;box-shadow:inset 1px 2px 4px #2b635640,inset -1px -1px 2px #fff}
     .track i{position:absolute;inset:0 auto 0 0;min-width:14px;border-radius:7px;overflow:hidden;background:linear-gradient(90deg,#14b0a3,#00837f 55%,#075273);box-shadow:inset 0 2px 3px #a9ffeb8a,inset 0 -2px 3px #05344f66}
     .track i::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 20%,#ffffff8c 50%,transparent 80%) 0 0/170px 100% no-repeat;animation:sheen 1.5s linear infinite}
     @keyframes sheen{from{background-position:-170px 0}to{background-position:460px 0}}
-    .now output{font-size:14px;font-weight:650;color:#17475b;font-variant-numeric:tabular-nums}
+    .now output{font-size:17px;font-weight:700;letter-spacing:-.02em;color:#0c213d;font-variant-numeric:tabular-nums}
     .parts{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:10px 0 0;padding:0;list-style:none;max-width:min(680px,90vw)}
     .parts li{display:flex;align-items:center;gap:8px;height:34px;padding:0 13px 0 9px;border-radius:12px;font-size:13.5px;font-weight:600;color:#3f5f6c;background:#ffffff8f;animation:turn .5s var(--out) backwards;animation-delay:calc(var(--n)*55ms);transition:background .3s,color .3s,box-shadow .3s}
     .parts li b{display:grid;place-items:center;width:19px;height:19px;border-radius:7px;background:#cfe2df;color:#fff;transition:background .3s}
@@ -128,7 +136,7 @@
   function begin(from) {
     if (screen) return;
     card.hidden = true;
-    const head = make("h2", {}, "Looking for the newest version"), words = make("p"), fill = make("i"), number = make("output", {}, "0 %"), list = make("ul", { className: "parts" });
+    const head = make("h2", {}, starting ? "Opening Pehara" : "Looking for the newest version"), words = make("p"), fill = make("i"), number = make("output", {}, "0 %"), list = make("ul", { className: "parts" });
     const now = make("div", { className: "now" }, head, words, make("div", { className: "track", role: "progressbar", ariaLabel: "Update", ariaValueMin: "0", ariaValueMax: "100" }, fill), number, list);
     const node = make("div", { className: "screen", role: "dialog", ariaLabel: "New version", tabIndex: -1 }, now);
     root.append(node);
@@ -138,29 +146,33 @@
     // Every step stays readable for a moment, however fast the computer is. The bar never runs ahead of the work.
     const steps = [], state = {}, begun = performance.now();
     let at = "", since = begun, shown = 0, files = [], parts = [], asked = false, over = false;
-    const share = () => (state.desk ? { download: [0, 0.45], files: [0.45, 0.7], install: [0.6, 0.7], desk: [0.7, 0.95], open: [1, 1] } : { download: [0, 0.6], files: [0.6, 0.95], install: [0.8, 0.95], open: [1, 1] });
+    // Which part of the bar belongs to which step, from 0 to 1.
+    const share = () => starting ? { look: [0, 0.14], download: [0.14, 0.38], files: [0.38, 0.48], install: [0.44, 0.48], desk: state.files ? [0.48, 0.7] : [0.14, 0.55], page: state.desk ? [0.7, 0.97] : state.files ? [0.48, 0.97] : [0.14, 0.97], open: [1, 1] }
+      : state.desk ? { look: [0, 0.08], download: [0.08, 0.45], files: [0.45, 0.7], install: [0.6, 0.7], desk: [0.7, 0.95], open: [1, 1] } : { look: [0, 0.1], download: [0.1, 0.6], files: [0.6, 0.95], install: [0.8, 0.95], open: [1, 1] };
     const say = (a, b) => { for (const [e, t] of [[head, a], [words, b]]) if (e.textContent !== t) { if (e === head) { e.classList.remove("turn"); void e.offsetWidth; e.classList.add("turn"); } e.textContent = t; } };
-    const least = { download: 800, files: 1100, install: 600, desk: 900, open: 450 };
+    const least = { look: 550, download: 800, files: 1000, install: 600, desk: 700, page: 450, open: starting ? 260 : 450 }, waits = { look: 1300, install: 3200, desk: 2400, page: 2200 };
     function look(time) {
       if (over) return;
       const s = state[at];
       if ((!at || time - since > least[at] && (at === "download" ? s.part >= 1 : true)) && steps.length) { at = steps.shift(); since = time; }
       if (at) {
         const [a, b] = share()[at] ?? [0, 0], here = state[at], age = time - since, live = here.words || (here.part > 0 && here.part < 1);
-        const part = at === "files" ? Math.min(age / least.files, 1) : at === "desk" || at === "install" ? 1 - Math.exp(-age / 3200) : here.part;
-        shown += (a + (b - a) * part - shown) * 0.13;
-        if (at === "download") say(live ? "Downloading the new version" : here.part >= 1 ? "The new version is here" : "Looking for the newest version", here.words || (parts.length ? "" : "Asking GitHub"));
-        if (at === "files") { const n = Math.min(files.length, Math.ceil(part * files.length)); say("Putting in the new version", files.length ? n + " of " + files.length + " files, " + files[Math.max(0, n - 1)] : ""); [...list.children].forEach((e, i) => e.classList.toggle("in", part * list.children.length > i)); }
+        const part = at === "files" ? Math.min(age / least.files, 1) : waits[at] ? 1 - Math.exp(-age / waits[at]) : here.part; // nobody can say how long these take, so the bar gets slower and never arrives early
+        shown += Math.max(0, a + (b - a) * part - shown) * 0.13;
+        if (at === "look") say("Looking for the newest version", here.words);
+        if (at === "download") say(live ? "Downloading the new version" : here.part >= 1 ? "The new version is here" : "Downloading the new version", here.words || (files.length ? files.length + " files" : ""));
+        if (at === "files") { const n = Math.min(files.length, Math.ceil(part * files.length)); say("Putting in the new version", files.length ? n + "/" + files.length + "  " + files[Math.max(0, n - 1)] : ""); [...list.children].forEach((e, i) => e.classList.toggle("in", part * list.children.length > i)); }
         if (at === "install") say("Installing a new part", "This needs internet");
-        if (at === "desk") say("Restarting the desk", "Messages and calls wait for a few seconds");
-        if (at === "open") { say("Pehara is up to date", "Opening the control room"); for (const e of list.children) e.classList.add("in"); }
+        if (at === "desk") say(starting ? "Starting the desk" : "Restarting the desk", starting ? here.words : "Messages and calls wait for a few seconds");
+        if (at === "page") say("Opening the control room", here.words);
+        if (at === "open") { say(starting ? "Ready" : "Pehara is up to date", starting ? "" : "Opening the control room"); for (const e of list.children) e.classList.add("in"); }
       }
       fill.style.width = (shown * 100).toFixed(2) + "%";
       const n = Math.round(shown * 100);
       number.textContent = n + " %"; fill.parentNode.ariaValueNow = n;
       if (at === "open" && shown > 0.992 && !asked && time - since > least.open) {
         asked = true;
-        try { sessionStorage.peharaStanding = "1"; } catch { /* then the flag is raised once more */ }
+        if (!starting) try { sessionStorage.peharaStanding = "1"; } catch { /* then the flag is raised once more */ }
         node.classList.add("leaving");
         setTimeout(() => host.postMessage("seen"), 260);
       }
@@ -236,6 +248,7 @@
       } else { if (!screen && m.at !== "stopped" && m.at !== "open") begin(null); screen?.hear(m); }
       return;
     }
+    if (data === "go") return lift?.();
     if (data === "full" || data === "window") { full = data === "full"; if (!full) show(false); }
     if (data === "screens" || data === "screen") other.style.display = data === "screens" ? "" : "none";
     if (data === "lost") bring(note);
@@ -249,6 +262,16 @@
   let typed = false;
   addEventListener("keydown", () => { typed = true; }, { capture: true, once: true });
   addEventListener("focusin", (e) => { if (!typed && e.target.closest?.("#top .brand")) e.target.blur(); }, true);
-  const add = () => { document.documentElement.append(box); host.postMessage("ready"); };
+  const add = () => {
+    document.documentElement.append(box);
+    if (starting) return begin(null);
+    if (covered) {
+      // What the page is doing stands on the start screen in front of it.
+      document.documentElement.classList.add("covered");
+      const loader = document.getElementById("loader"), hear = () => { const t = loader.querySelector("p")?.textContent; if (t) host.postMessage("loading:" + t); };
+      if (loader) { const o = new MutationObserver(() => (loader.hidden ? o.disconnect() : hear())); o.observe(loader, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["hidden"] }); hear(); }
+    }
+    host.postMessage("ready");
+  };
   document.readyState === "loading" ? addEventListener("DOMContentLoaded", add, { once: true }) : add();
 })();

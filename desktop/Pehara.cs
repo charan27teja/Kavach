@@ -304,6 +304,8 @@ sealed class Updates
         });
     }
 
+    public static string Branch() { return Git("symbolic-ref --short HEAD") ?? ""; }
+
     static string[] Between(string from, string to)
     {
         if (from == null || to == null || from == to) return new string[0];
@@ -531,10 +533,50 @@ sealed class ControlRoom : Pane
         StringBuilder t = new StringBuilder("update:{\"at\":\"" + at + "\",\"part\":" + part.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + ",\"words\":\"" + Plain(words) + "\"");
         if (files != null) { t.Append(",\"files\":["); for (int i = 0; i < files.Length && i < 600; i++) t.Append(i > 0 ? "," : "").Append('"').Append(Plain(files[i])).Append('"'); t.Append(']'); }
         string all = t.Append('}').ToString();
-        if (InvokeRequired) { try { BeginInvoke(new Action(() => Tell(all))); } catch (InvalidOperationException) { } } else Tell(all);
+        Action send = () => { if (first != null && first.CoreWebView2 != null && at != "coming" && at != "news") first.CoreWebView2.PostWebMessageAsString(all); else Tell(all); };
+        if (InvokeRequired) { try { BeginInvoke(send); } catch (InvalidOperationException) { } } else send();
     }
     static string Plain(string s) { StringBuilder b = new StringBuilder(); foreach (char c in s) if (c == '"' || c == '\\') b.Append('\\').Append(c); else if (c >= ' ') b.Append(c); return b.ToString(); }
     TaskCompletionSource<bool> seen; // the page has shown the last step
+
+    // ---------- The start screen ----------
+    WebView2 first; // the flag and the bar in front of the control room, until that is ready
+
+    /// <summary>Raises the flag. The page comes from the project folder, because no desk answers yet. Without it the plain cover stays.</summary>
+    async Task Raise()
+    {
+        Lower();
+        string pages = Program.Folder == null ? "" : Path.Combine(Program.Folder, "public");
+        if (!File.Exists(Path.Combine(pages, "pehara", "start.html"))) return;
+        WebView2 w = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = Cover.Ground };
+        Controls.Add(w); Controls.SetChildIndex(w, 1); // behind the cover, before the control room
+        await w.EnsureCoreWebView2Async(Engine);
+        CoreWebView2 core = w.CoreWebView2;
+        core.Profile.PreferredColorScheme = CoreWebView2PreferredColorScheme.Light;
+        core.Settings.IsStatusBarEnabled = false; core.Settings.AreDefaultContextMenusEnabled = false;
+        core.SetVirtualHostNameToFolderMapping("pehara.example", pages, CoreWebView2HostResourceAccessKind.Allow);
+        await core.AddScriptToExecuteOnDocumentCreatedAsync(Bar());
+        core.WebMessageReceived += (s, e) => { string what = e.TryGetWebMessageAsString(); if (first != w) return; if (what == "drawn") cover.Hide(); else if (what == "seen") Lower(); };
+        core.ProcessFailed += (s, e) => { if (first == w) BeginInvoke(new Action(Lower)); };
+        w.KeyDown += Keys_;
+        first = w;
+        core.Navigate("https://pehara.example/pehara/start.html");
+    }
+
+    /// <summary>Takes the start screen away, and the control room goes on with its last wave.</summary>
+    void Lower()
+    {
+        if (first == null) return;
+        WebView2 w = first; first = null;
+        Tell("go");
+        Controls.Remove(w); w.Dispose();
+        if (Web != null) Web.Focus();
+    }
+
+    static string Bar() { return new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("bar.js"), Encoding.UTF8).ReadToEnd(); }
+
+    /// <summary>What is being done now: on the start screen, on the page during an update, or on the plain cover.</summary>
+    void Now(string text, string at, string words = "") { if (first != null || seen != null) Step(at, 0, words); else cover.Say(text); }
 
     // ---------- Start ----------
     async Task Open(bool fresh = true)
@@ -543,20 +585,30 @@ sealed class ControlRoom : Pane
         busy = true;
         try
         {
-            cover.Say("Opening the control room");
+            if (!opened) cover.Say("");
             if (Engine == null)
             {
                 CoreWebView2EnvironmentOptions how = new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required " + Program.Flags);
                 try { Engine = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Program.Home, "web" + Program.Own), how); }
                 catch (WebView2RuntimeNotFoundException) { cover.Fail("A part of Windows is missing.\nInstall \"Microsoft Edge WebView2 Runtime\" from microsoft.com, then try again."); return; }
             }
+            if (!opened) await Raise();
             bool? there = await Desk.Answers();
             if (fresh && there != false)
             {
                 // Opening Pehara takes the newest version, unless a desk is at work that would have to restart for it.
-                cover.Say("Getting the newest version");
-                await Task.WhenAny(Task.Run(() => { Updates.Ask(5000, cover.Far); if (there == null || updates.Look(desk.Ours) != Updates.Kind.Desk) { string old = Updates.Here(); if (updates.Pull() == null && old != Updates.Here()) before = old; } }), Task.Delay(there == null ? 45000 : 6000));
-                cover.Say("Opening the control room");
+                Now("Getting the newest version", "look", "github.com, branch " + await Task.Run(() => Updates.Branch()));
+                bool shows = first != null;
+                await Task.WhenAny(Task.Run(() =>
+                {
+                    bool came = false;
+                    Updates.Ask(5000, (part, words) => { came = true; if (shows) Step("download", part, words); else cover.Far(part, words); });
+                    if (came && shows) Step("download", 1);
+                    if (there != null && updates.Look(desk.Ours) == Updates.Kind.Desk) return;
+                    string old = Updates.Here(); string[] files = Updates.Files();
+                    if (shows && files.Length > 0) Step("files", 0, "", files);
+                    if (updates.Pull((at, part) => { if (shows && files.Length > 0) Step(at, part); }) == null && old != Updates.Here()) before = old;
+                }), Task.Delay(there == null ? 45000 : 6000));
                 there = await Desk.Answers();
             }
             if (there == false) { cover.Fail("Another program uses the place of the desk (port " + Program.Port + ").\nClose it, then try again."); return; }
@@ -565,7 +617,7 @@ sealed class ControlRoom : Pane
                 updates.Desk = await Task.Run(() => Updates.Here());
                 string wrong = desk.Start();
                 if (wrong != null) { cover.Fail(wrong); return; }
-                cover.Say("Starting the desk");
+                Now("Starting the desk", "desk", "node src/pehara.ts, port " + Program.Port);
                 for (int i = 0; there != true; i++)
                 {
                     await Task.Delay(300);
@@ -580,19 +632,28 @@ sealed class ControlRoom : Pane
                 await Attach();
                 CoreWebView2 core = Web.CoreWebView2;
                 Web.KeyDown += Keys_;
-                await core.AddScriptToExecuteOnDocumentCreatedAsync(new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("bar.js"), Encoding.UTF8).ReadToEnd());
+                await core.AddScriptToExecuteOnDocumentCreatedAsync(Bar());
                 core.WebMessageReceived += (s, e) => { if (Own(e.Source)) Do(e.TryGetWebMessageAsString()); };
-                core.NavigationCompleted += (s, e) => { if (e.IsSuccess) { cover.Hide(); Web.Focus(); } };
+                core.NavigationCompleted += (s, e) => { if (e.IsSuccess && first == null) { cover.Hide(); Web.Focus(); } else if (!e.IsSuccess) Lower(); };
                 core.ProcessFailed += Broken;
             }
             updates.Page = await Task.Run(() => Updates.Here());
             if (seen != null) { Step("open", 1); await Task.WhenAny(seen.Task, Task.Delay(5000)); seen = null; }
-            if (opened) await Fresh(); else Web.CoreWebView2.Navigate(Desk.Address + "/admin");
+            if (opened) await Fresh();
+            else
+            {
+                if (first != null) Step("page", 0, Desk.Address.Replace("http://", "") + "/admin");
+                Web.CoreWebView2.Navigate(Desk.Address + "/admin" + (first != null ? "#standing" : ""));
+                Impatient(first);
+            }
             opened = true; lost = false; failed = 0; waiting = Updates.Kind.None;
         }
         catch (Exception e) { cover.Fail("Pehara could not open.\n" + e.Message, true); }
         finally { busy = false; }
     }
+
+    /// <summary>A page that never gets ready must not hide behind the start screen for ever.</summary>
+    async void Impatient(WebView2 shown) { await Task.Delay(30000); if (shown != null && first == shown) Lower(); }
 
     /// <summary>Loads the same page again, with nothing from the memory of the browser.</summary>
     Task Fresh() { return Web.CoreWebView2.CallDevToolsProtocolMethodAsync("Page.reload", "{\"ignoreCache\":true}"); }
@@ -627,7 +688,7 @@ sealed class ControlRoom : Pane
             wrong = await Task.Run(() =>
             {
                 old = updates.Running(desk.Ours) ?? Updates.Here();
-                Step("download");
+                Step("look", 0, "github.com, branch " + Updates.Branch());
                 Updates.Ask(15000, (part, words) => Step("download", part, words)); // something newer may have come since
                 Step("download", 1);
                 Step("files", 0, "", Updates.Files());
@@ -648,7 +709,9 @@ sealed class ControlRoom : Pane
 
     void Do(string what)
     {
-        if (what == "drawn") { if (!busy || opened) cover.Hide(); } // the page raises the flag now, nothing may cover it
+        if (what == "standing") { if (first != null) Step("open", 1); else Tell("go"); }
+        else if (what.StartsWith("loading:")) { if (first != null) Step("page", 0, what.Substring(8)); }
+        else if (what == "drawn") { if (first == null && (!busy || opened)) cover.Hide(); } // the page raises the flag now, nothing may cover it
         else if (what == "close") Close();
         else if (what == "min") WindowState = FormWindowState.Minimized;
         else if (what == "full") Full(!full);
@@ -728,7 +791,7 @@ sealed class Cover : Control
         back = Key("Version before", false, () => { if (Back != null) Back(); });
         details = Key("Show details", false, () => { try { Process.Start("notepad.exe", "\"" + Desk.Log + "\""); } catch (System.ComponentModel.Win32Exception) { } });
         close = Key("Close", false, () => FindForm().Close());
-        beat.Tick += (s, e) => { shown += (Math.Max(far, 0) - shown) * .12; Invalidate(new Rectangle(0, Height / 2 + U(54), Width, U(56))); };
+        beat.Tick += (s, e) => { shown += (Math.Max(far, 0) - shown) * .12; Invalidate(new Rectangle(0, Height / 2 + U(text == "" ? 16 : 54), Width, U(94))); };
     }
 
     int U(float n) { return (int)Math.Round(n * DeviceDpi / 96f); }
@@ -745,7 +808,7 @@ sealed class Cover : Control
     /// <summary>How much of the new version has arrived. May come from any thread.</summary>
     public void Far(double part, string words) { try { BeginInvoke(new Action(() => { if (wrong) return; if (far < 0) { shown = 0; text = "Downloading the newest version"; Invalidate(); } far = part; more = words; })); } catch (InvalidOperationException) { } }
 
-    public void Say(string what) { text = what; wrong = false; far = -1; more = ""; again.Visible = back.Visible = details.Visible = close.Visible = false; if (SystemInformation.UIEffectsEnabled) beat.Start(); Show(); Invalidate(); }
+    public void Say(string what) { text = what; wrong = false; far = -1; more = ""; again.Visible = back.Visible = details.Visible = close.Visible = false; if (what == "") clock.Restart(); if (SystemInformation.UIEffectsEnabled) beat.Start(); Show(); Invalidate(); }
 
     public void Fail(string what, bool log = false, bool older = false)
     {
@@ -777,10 +840,12 @@ sealed class Cover : Control
         g.SmoothingMode = SmoothingMode.AntiAlias; g.InterpolationMode = InterpolationMode.HighQualityBicubic;
         int mid = Height / 2, w = U(181), h = w * logo.Height / logo.Width;
         if (wrong) g.DrawImage(logo, new Rectangle((Width - w) / 2, mid + U(1) - h, w, h));
+        // The start screen with the flag follows in a moment. Only a slow computer sees a word before it.
+        if (text == "" && clock.ElapsedMilliseconds < 1600) return;
         const TextFormatFlags centre = TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix;
         int wide = Math.Min(Width - U(48), U(620));
-        using (Font small = new Font("Segoe UI", 11.5f)) TextRenderer.DrawText(g, text, small, new Rectangle((Width - wide) / 2, mid + U(22), wide, U(90)), wrong ? Ink : Muted, centre);
-        if (wrong) return;
+        using (Font small = new Font("Segoe UI", 11.5f)) TextRenderer.DrawText(g, text == "" ? "Opening Pehara" : text, small, new Rectangle((Width - wide) / 2, mid + U(22), wide, U(90)), wrong ? Ink : Muted, centre);
+        if (wrong || text == "") return;
         if (far >= 0)
         {
             float full = U(340), from = (Width - full) / 2f, at = mid + U(66), done = (float)Math.Max(.02, shown) * full;
