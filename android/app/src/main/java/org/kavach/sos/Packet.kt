@@ -61,7 +61,7 @@ object Packet {
         return b
     }
 
-    /** Null for anything that is not a complete Kavach SOS. Other apps may use the same test number. */
+    /** Null for anything that is not a complete Pehara SOS. Other apps may use the same test number. */
     fun decode(b: ByteArray, now: Long): Sos? {
         if (b.size != 20 || b[0] != MARK || b[1].toInt() != SOS || b.take(18, 2) != crc(b, 18, true) || b.take(2, 4) == 0) return null
         val f = b[15].toInt() and 0xFF
@@ -98,7 +98,8 @@ object Packet {
     fun bytes(hex: String) = ByteArray(hex.length / 2) { hex.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
 
     private const val LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
-    private val inSms = Regex("KAVACH SOS ([\\w-]{27})(?![\\w-])")
+    /** The second word is the old name. Phones with the first version still send it. */
+    private val inSms = Regex("\\b(?:PEHARA|KAVACH) SOS ([\\w-]{27})(?![\\w-])")
     /** The text message for a phone with signal but no internet. A person can read it, and the desk reads the code in it. */
     fun sms(s: Sos): String {
         val b = encode(s)
@@ -112,7 +113,7 @@ object Packet {
             s.people?.let { "$it " + if (it == 1) "person" else "people" }, s.where.takeIf { it != Where.UNKNOWN }?.name?.lowercase(Locale.ROOT),
             s.depth.takeIf { it != Depth.UNKNOWN }?.let { "water " + it.name.lowercase(Locale.ROOT) }, s.lat?.let { String.format(Locale.ROOT, "%.5f,%.5f", it, s.lng) },
         )
-        return "KAVACH SOS $code ${facts.joinToString(", ")}".trim()
+        return "PEHARA SOS $code ${facts.joinToString(", ")}".trim()
     }
     fun fromSms(text: String): ByteArray? {
         val code = inSms.find(text)?.groupValues?.get(1) ?: return null

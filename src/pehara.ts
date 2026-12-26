@@ -1,10 +1,11 @@
 // The Pehara practice desk. It opens without a passphrase, but only in a browser on this computer,
 // and only over the separate exercise database. Nothing here can reach a real rescue desk.
+import "./old-name.ts";
 import { cycloneMonitor } from "./cyclones.ts";
 import { environmentMonitor } from "./environment.ts";
 import express from "express";
 import { createHmac, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
@@ -220,6 +221,11 @@ function answerCalls(desk: number, keyFile: string): LineIn | undefined {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT ?? 3215), key = "var/pehara-exercise.key";
+  // The practice data and the key from before the new name are taken over once.
+  for (const end of [".key", ".sqlite", ".sqlite-wal", ".sqlite-shm"]) {
+    const from = "var/kavach-exercise" + end, to = "var/pehara-exercise" + end; // old name
+    if (existsSync(from) && !existsSync(to)) try { renameSync(from, to); } catch { console.warn("Close the other copy of Pehara first: " + from + " is in use."); }
+  }
   const locations = cities.map(({ id, center }: { id: string; center: { lat: number; lng: number } }) => ({ id, ...center }));
   const environment = environmentMonitor(fetch, Date.now, locations);
   const storms = cycloneMonitor();

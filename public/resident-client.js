@@ -1,7 +1,7 @@
 import { exerciseClient } from "./exercise-client.js";
 
 // Separate from the officer session, including in a second tab on this computer.
-const session = localStorage.peharaReporter ||= crypto.randomUUID().replaceAll("-", "");
+const session = localStorage.peharaReporter ||= localStorage.kavachReporter || crypto.randomUUID().replaceAll("-", ""); // old name: reports sent before stay theirs
 const headers = { "x-session-id": session, "content-type": "application/json" };
 export async function request(path, body) {
   const response = await fetch("/api/" + path, {
@@ -23,7 +23,7 @@ export async function listen(id) {
 // confirmed. Replaying an interrupted request cannot create a second case.
 function saved(mode, operation) {
   return new Promise((resolve, reject) => {
-    const open = indexedDB.open("pehara-outbox", 1);
+    const open = indexedDB.open("kavach-outbox", 1); // old name, it can hold a report that is not sent yet
     open.onupgradeneeded = () => open.result.createObjectStore("outgoing", { keyPath: "id" });
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {

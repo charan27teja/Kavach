@@ -23,7 +23,7 @@ const urgency = [["critical", "Critical · immediate danger"], ["urgent", "High 
 const state = { delivered: "Received by the desk", acknowledged: "Reviewed by the desk", assigned: "Crew assigned",
   accepted: "Crew accepted", in_progress: "Rescue in progress", rescued: "Rescue complete" };
 const query = new URLSearchParams(location.search);
-let key = [query.get("pehara"), localStorage.residentShield].find(k => shields.includes(k)) || "jal";
+let key = [query.get("pehara"), query.get("kavach") /* old name, in saved links and in the first app */, localStorage.residentShield].find(k => shields.includes(k)) || "jal";
 let city = cityOf(query.get("city")) || cityOf(localStorage.residentCity) || cityOf("hyderabad");
 let point = null, accuracy, nearbyText = "", page, clip, controller, sending = false, locating = false, locationTicket = 0;
 let reports = [], outbox = [], disconnected = false, messageTimer, retrying = false;

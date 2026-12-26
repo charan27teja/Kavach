@@ -10,7 +10,8 @@ import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 
 const file = process.env.PEHARA_ENV_FILE || fileURLToPath(new URL("../.env", import.meta.url));
-const parse = (text) => Object.fromEntries(text.split(/\r?\n/).filter((l) => /^[A-Z_]+=/.test(l)).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1).trim()]));
+const own = (name) => name.replace(/^KAVACH_/, "PEHARA_"); // old name
+const parse = (text) => Object.fromEntries(text.split(/\r?\n/).filter((l) => /^[A-Z_]+=/.test(l)).map((l) => [own(l.slice(0, l.indexOf("="))), l.slice(l.indexOf("=") + 1).trim()]));
 const now = () => (existsSync(file) ? readFileSync(file, "utf8") : "");
 /** Changes single lines and leaves the rest of the file exactly as it is. */
 function save(values) {

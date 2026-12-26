@@ -135,7 +135,7 @@ class SmsIn : BroadcastReceiver() {
         val parts = android.provider.Telephony.Sms.Intents.getMessagesFromIntent(i) ?: return
         val from = parts.firstOrNull()?.originatingAddress ?: return
         val text = parts.joinToString("") { it.messageBody ?: "" }
-        if (!text.contains("KAVACH ")) return
+        if (!text.contains("PEHARA ") && !text.contains("KAVACH ")) return // the second is the old name
         val hub = Hub.of(ctx)
         ANSWER.find(text)?.let { m ->
             val id = m.groupValues[1].toLong(16).toInt()
@@ -144,10 +144,10 @@ class SmsIn : BroadcastReceiver() {
         }
         if (!hub.prefs.getBoolean("deskPhone", false)) return
         val b = Packet.fromSms(text) ?: return
-        if (hub.relay.hear(b, "sms", 0) != Relay.News.NOTHING) { Packet.decode(b, System.currentTimeMillis())?.let { hub.texters[it.id] = from }; SosService.start(ctx); hub.changed(true) }
+        if (hub.relay.hear(b, "sms", 0) != Relay.News.NOTHING) { Packet.decode(b, System.currentTimeMillis())?.let { hub.texters[it.id] = from; if (text.contains("KAVACH SOS")) hub.oldTexters += it.id else hub.oldTexters -= it.id }; SosService.start(ctx); hub.changed(true) }
     }
     companion object {
-        val ANSWER = Regex("KAVACH OK ([0-9A-F]{8}) ([1-3])")
-        fun answer(id: Int, a: Answer) = "KAVACH OK %08X %d. ".format(id, a.ordinal) + when (a) { Answer.SENT -> "A crew is on the way."; Answer.SAFE -> "The desk has noted that you are safe."; else -> "The desk has your SOS." }
+        val ANSWER = Regex("\\b(?:PEHARA|KAVACH) OK ([0-9A-F]{8}) ([1-3])") // the second is the old name
+        fun answer(id: Int, a: Answer, old: Boolean = false) = (if (old) "KAVACH" else "PEHARA") + " OK %08X %d. ".format(id, a.ordinal) + when (a) { Answer.SENT -> "A crew is on the way."; Answer.SAFE -> "The desk has noted that you are safe."; else -> "The desk has your SOS." }
     }
 }

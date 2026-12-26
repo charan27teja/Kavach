@@ -1,6 +1,7 @@
 // Reads text reports with an open model of our own: Gemma 4 26B on Kaggle's GPUs, or any model on this computer that
 // speaks the same chat format. The instructions and settings are the ones measured in docs/gemma.md, so do not change
 // them without running that comparison again.
+import "../old-name.ts";
 import { readFileSync } from "node:fs";
 import { z } from "zod";
 import type { PracticeReaders } from "../report-queue.ts";
