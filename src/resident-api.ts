@@ -1,13 +1,16 @@
 import express from "express";
-import { randomUUID } from "node:crypto";
+import { practiceReport } from "./practice-report.ts";
 import { z } from "zod";
 import { point, reportInput, type Incident } from "./shared/contracts.ts";
 import type { SqliteIncidents } from "./shared/sqlite-incidents.ts";
 // @ts-expect-error Shared browser directory.
 import { cityOf } from "../public/command-cities.js";
 
+function residentView(item: Incident) {
+  return { ...item, events: item.events.map(({ decisionBy, ...event }) => event) };
+}
 const submission = z.strictObject({
-  report: reportInput.extend({
+  report: reportInput.safeExtend({
     region: reportInput.shape.region.refine(id => !!cityOf(id)),
     hazard: z.enum(["flood", "fire", "earthquake"]),
     channel: z.enum(["app", "voice"]),
@@ -35,16 +38,11 @@ export function residentApi(store: SqliteIncidents, desk: string) {
     if (!!audio !== (report.channel === "voice")) return res.status(400).json({ error: "Check your recording." });
     const attachment = audio && { mime: audio.mime, clip: Buffer.from(audio.data, "base64") };
     if (attachment && attachment.clip.length > 2097152) return res.status(413).json({ error: "Record a shorter message." });
-    const at = new Date().toISOString();
-    const item: Incident = {
-      id: randomUUID(), exercise: true, report, receivedAt: at, revision: 1, status: "delivered",
-      verifiedPoint: null, unitId: null, lastPosition: null, rescued: 0, outstanding: report.people, accessBlocked: false,
-      resident: { grade, phone, recording: !!audio },
-      events: [{ at, actor: "resident", status: "delivered", revision: 1, rescued: 0, accessBlocked: false }],
-    };
+    const item = practiceReport(report);
+    item.resident = { grade, phone, recording: !!audio };
     const result = store.insert(res.locals.owner, item, attachment);
     if (!result.ok) return res.status(409).json({ error: result.error });
-    res.status(result.created ? 201 : 200).json(result.incident);
+    res.status(result.created ? 201 : 200).json(residentView(result.incident));
   });
   router.get("/:id/audio", (req, res) => {
     const entry = store.get(req.params.id), staff = res.locals.staff;
@@ -74,10 +72,10 @@ export function residentApi(store: SqliteIncidents, desk: string) {
       } else record.withdrawnAt = at;
     }
     const revision = item.revision++;
-    item.events.push({ ...item.events.at(-1)!, actor: "resident", at, revision: item.revision });
+    item.events.push({ ...item.events.at(-1)!, actor: "resident", action: update.action, decisionBy: undefined, at, revision: item.revision });
     const written = store.commit(revision, item, update.action);
     if (!written.ok) return res.status(409).json({ error: written.error });
-    res.json(written.incident);
+    res.json(residentView(written.incident));
   });
   return router;
 }

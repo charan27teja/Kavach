@@ -53,7 +53,7 @@ export async function connectDialog(api, notify) {
   };
   const box = h("dialog", { id: "pair-devices", "aria-labelledby": "pair-title" },
     div("row", h("h2", { id: "pair-title" }, "Send a message"), h("button", { type: "button", class: "link", "aria-label": "Close", onclick: () => box.close() }, icon("close"))),
-    codes.length > 0 && h("p", {}, "Scan, then say where you are, how many people and how deep the water is."),
+    codes.length > 0 && h("p", {}, "Scan, then say what happened, where and how many need help."),
     codes.length > 0 && div("pair-grid" + (codes.length === 1 ? " single" : ""), codes.map((l) => h("section", {}, h("h3", {}, VIA[l.via][0]),
       h("img", { src: l.qr, alt: "QR code for " + VIA[l.via][0], width: 198, height: 198 }),
       h("a", { href: l.url, target: "_blank", rel: "noopener" }, l.url.replace(/^(https:\/\/|sms:|tel:)|\?.*$/g, "")), h("small", {}, l.via === "sms" && l.url.includes("body=") ? "Start with " + decodeURIComponent(l.url.split("body=")[1]).trim() : l.via === "call" ? "Verified phones only" : LINK[l.state])))),

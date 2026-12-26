@@ -1,3 +1,4 @@
+import { hazardName } from "./voice-report.js";
 import { h, icon } from "./dom.js";
 import { categories, urgency } from "./emergency-data.js";
 import { VIA } from "./messages.js";
@@ -36,7 +37,7 @@ export function reportAlerts(open, operator = false) {
     const { label, symbol } = categories[band];
     const source = VIA[c.via]?.[0] || (c.via === "call" ? "Call" : c.device ? "Phone" : c.demo ? "Demo" : "Report");
     const count = h("span", { class: "alert-count" }, queue.length ? "+" + queue.length + " more" : "");
-    const meta = [c.atLeast ? "Headcount unknown" : c.people ? c.people + (c.people === 1 ? " person" : " people") : "Flood report",
+    const meta = [hazardName(c.hazard), c.atLeast ? "Headcount unknown" : c.people ? c.people + (c.people === 1 ? " person" : " people") : "Observation",
       c.depth && c.depth !== "unknown" && "Water: " + c.depth, "#" + c.id.slice(0, 6).toUpperCase()].filter(Boolean);
     const detail = (c.details || reading?.summary || "").trim();
     const card = h("div", { class: "report-alert band-" + band },

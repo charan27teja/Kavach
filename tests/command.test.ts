@@ -51,6 +51,8 @@ test("exercise recovers cases, witnesses, receipts, unit locks and the officer d
   await resident("command/link",pair,401);
   await admin("command/link",pair);
   await admin("command/link",pair,409);
+  const pending = (await admin("v1/inbox")).sos.map((entry: { incidentId: string }) => entry.incidentId);
+  assert.deepEqual(new Set(pending), new Set([a.id, c.id]), "linked witnesses do not trigger separate escalation");
   const ack = (revision:number) => ({revision,command:{action:"acknowledge"}});
   await admin(path(b),ack(2),409);
   await admin(path(a),ack(1),409);

@@ -179,6 +179,9 @@ test("residents get their own receipts and the same practice desk receives all t
     const created = await api("v1/resident/reports", payload);
     assert.equal(created.status, 201);
     const id = created.data.id;
+    const inInbox = async () => (await api("v1/inbox", undefined, staff)).data.sos
+      .some((entry: { incidentId: string }) => entry.incidentId === id);
+    assert.ok(await inInbox());
     assert.equal((await api("v1/resident/reports", payload)).data.id, id);
     assert.equal((await api("v1/resident/reports", { ...payload, grade: 3 })).status, 409);
     assert.equal((await api("v1/incidents/" + id, undefined, other)).status, 404);
@@ -193,6 +196,7 @@ test("residents get their own receipts and the same practice desk receives all t
     assert.equal(entry.resident.grade, 2);
     assert.ok(entry.resident.remindedAt);
     assert.equal((await api(endpoint, { action: "withdraw" })).status, 200);
+    assert.equal(await inInbox(), false, "withdrawn reports stop escalating");
     assert.ok(!(await desk()).some((i: any) => i.id === id));
     assert.equal((await api("v1/incidents/" + id + "/events",
       {revision: entry.revision + 1, command: { action: "acknowledge" }}, staff)).status, 409);
@@ -217,4 +221,22 @@ test("a voice attachment is saved once and only available to its resident and de
   const auth = "Bearer " + (await api("practice/open", {})).data.token;
   assert.equal((await fetch(url, { headers: { ...other, authorization: auth } })).status, 200);
   assert.equal((await api("v1/resident/reports", { ...payload, audio: { ...payload.audio, data:"YWJj" } })).status,409);
+});
+
+test("monitoring is officer-only and all four cards open hazard-specific reports",async()=>{
+  assert.equal((await api("command/watch/hyderabad")).status,401);
+  const auth = {authorization:"Bearer "+(await api("practice/open",{})).data.token};
+  assert.equal((await api("command/watch/unknown",undefined,auth)).status,404);
+  const {data}=await api("command/watch/hyderabad",undefined,auth);
+  assert.equal(data.history,4);
+  assert.deepEqual(data.tracks.map((t:any)=>t.key),["jal","bhu","cyclone","landslide"]);
+  for(const kavach of ["jal","bhu","cyclone","landslide"]) {
+    const response=await api("practice/fill",{city:"hyderabad",kavach},auth);
+    assert.equal(response.status,200,JSON.stringify(response.data));
+  }
+  const desk=(await api("command",undefined,auth)).data;
+  for(const hazard of ["flood","earthquake","cyclone","landslide"]) {
+    assert.ok(desk.incidents.some((i:any)=>i.report.region==="hyderabad" && i.report.hazard===hazard),hazard);
+  }
+  assert.equal((await api("command/replay/hyderabad",undefined,auth)).data.frames.length,4);
 });

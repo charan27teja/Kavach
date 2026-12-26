@@ -4,7 +4,7 @@
 
 Kavach is a proposed 24/7 disaster monitoring and response platform for India. It builds on JalKavach, a flood rescue coordination project, to help district officers anticipate hazards, detect unexpected incidents and coordinate rescue teams.
 
-**Project status** — This repository includes the JalKavach flood app, a local exercise API and the [master plan (PDF)](Kavach-Master.pdf). The existing screens still use the flood workflow. Kavach is not an operational emergency service.
+**Project status** — This repository includes the JalKavach flood app, a local exercise API and the [master plan (PDF)](Kavach-Master.pdf). The resident and desk screens accept multi-hazard reports. The original planning engine remains flood-specific. Kavach is not an operational emergency service.
 
 ## JalKavach baseline
 
@@ -25,6 +25,36 @@ npm run test:contracts
 The example uses three synthetic cases and independent resident, officer and crew sessions. No credentials or external services are required. Run `npm run exercise` for a local API at http://127.0.0.1:3100 or `npm run desk` for the original flood app. Run `npm run check` and `npm test` before integration.
 
 Read the [API guide](docs/shared-api.md), [shared types](src/shared/contracts.ts), [storage interface](src/shared/incident-store.ts) and [browser client](public/exercise-client.js).
+
+## Monitor public environmental data
+
+Run `npm run monitor` for the [monitoring drill](http://127.0.0.1:3102/exercise). For optional Gemini voice, run `npm run monitor -- <path-to-private-env-file>`. The three environmental sources require no key. The separate exercise command keeps the public feeds off. Use fictional reports.
+
+Select Hyderabad, Alappuzha or Guwahati. The server retrieves data for fixed city coordinates independently of citizen reports. GET `/api/v1/environment/:region` uses the [same session headers](docs/shared-api.md). The response distinguishes fresh, cached, loading and unavailable data. Browser refreshes read the server cache.
+
+| Provider | What the display means |
+| --- | --- |
+| [Open-Meteo weather](https://open-meteo.com/en/docs) | Current model conditions and the sum of 24 hourly precipitation estimates. |
+| [Open-Meteo and GloFAS](https://open-meteo.com/en/docs/flood-api) | Modeled river flow in m³/s by UTC date. The grid may select another river. It cannot confirm local flooding or gauge height. |
+| [USGS earthquakes](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php) | Catalog entries from the previous 24 hours within 250 km of the selected city. Events may be missing or revised. |
+
+Use the [Open-Meteo free service](https://open-meteo.com/en/terms) for non-commercial exercises only. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) applies to the data. Keep attribution when redistributing. For commercial use review [licensing](https://open-meteo.com/en/pricing). The displayed feeds are informational. They never create incidents, issue public warnings or dispatch crews.
+
+## Run the integrated reporting drill
+
+Run `npm run exercise` and open [the reporting drill](http://127.0.0.1:3100/exercise). The written form works offline from Gemini. To enable voice, start the same server with `npm run exercise -- <path-to-private-env-file>`. Keep that file outside Git. Voice uses Google Gemini Live and may incur usage charges.
+
+Set up an exercise desk password, submit a fictional urgent report, then acknowledge it from the officer inbox. The inbox shows alert provenance and routes unanswered SOS reports to the backup and command queues. These are local exercise states. No external officer notifications, public warnings or dispatches are sent. See the [shared API guide](docs/shared-api.md) for reservation and crew commands.
+
+## Try the Kavach voice agent
+
+Use Node 24.22+ and run `npm run voice:demo` with a local GEMINI_API_KEY. To reuse a private configuration file without copying it, run `npm run voice:demo -- <path-to-env-file>`. The launcher reads only the Gemini key and optional GEMINI_LIVE_MODEL from that file. Keep the file outside version control.
+
+Open [the resident view](http://127.0.0.1:3101/resident), select **Speak to report**, choose English, Hindi or Telugu and allow microphone access. Open [the exercise desk](http://127.0.0.1:3101/admin) to review reports. Use fictional examples. The server binds to loopback, stores exercise cases in memory and starts no messaging connectors. Gemini receives the voice session and may charge for usage. The browser receives a short-lived pass.
+
+Try a building fire with three people trapped, switch to a different location and name a landmark. Confirm the hazard and location on the desk. Only floods should show depth. With no microphone, use the written form. The agent records reports for review and cannot dispatch crews. All medical workflows remain waitlisted.
+
+The original resident demo uses /api/voice and /api/reports. The integrated drill reuses the same microphone and Gemini session with /api/v1/reports. Both desks keep their own records. The shared hazard IDs cover floods, fire (building or forest), earthquakes, tsunamis, cyclones, landslides, heatwaves, industrial accidents and an other category. A missing hazard on an older flood record still means flood.
 
 ## What happens when a forecast misses a disaster?
 
@@ -111,7 +141,7 @@ Estimated shares of the remaining work for the first integrated rescue exercise.
 | [Zaraar](https://github.com/charan27teja/Kavach/issues/4) | 35% | Hyderabad 3D terrain, buildings, schools and infrastructure 16%, database 8%, command centre and dispatch 7%, integration and deployment 4% |
 | [Sriram](https://github.com/charan27teja/Kavach/issues/5) | 30% | Resident intake and voice controls 8%, responder screens 7%, regional exercises 5%, mobile testing and rehearsal 5%, backend reliability and testing 5% |
 
-The imported JalKavach application is included here. Keep the existing voice session and microphone. Adapt the flood-specific greeting and server prompt for other hazards. All medical features remain waitlisted and excluded from these estimates.
+Kavach reuses the JalKavach microphone and Gemini Live session for multi-hazard reporting. All medical features remain waitlisted and excluded from these estimates.
 
 ## Team workflow
 

@@ -9,6 +9,7 @@
   "scripts": {
     "command": "node src/command.ts",
     "exercise": "node src/exercise.ts",
+    "monitor": "node src/exercise.ts --monitor",
     "test:contracts": "node --test tests/exercise.test.ts",
     "preview": "npm start",
     "start": "node --env-file-if-exists=.env src/start.ts",
@@ -22,6 +23,7 @@
     "warm-cache": "node --env-file-if-exists=.env scripts/warm-cache.ts",
     "eval": "node --env-file-if-exists=.env scripts/eval.ts",
     "example": "node scripts/exercise-example.mjs",
+    "voice:demo": "node --env-file-if-exists=.env scripts/voice-demo.ts",
     "build:vercel": "npx -y esbuild@0.25 app.ts --bundle --platform=node --format=esm --target=node24 --packages=external --outfile=api/index.mjs"
   },
   "dependencies": {

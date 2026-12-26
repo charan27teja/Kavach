@@ -37,6 +37,7 @@ try {
   for (const sample of samples) await resident.submit(sample);
   assert.equal((await desk.queue()).incidents.length, 3);
   const { incidents: [fire] } = await desk.queue({ region: "hyderabad", hazard: "fire" });
+  assert.equal((await desk.inbox()).sos.length, 2);
   const ack = await desk.update(fire, { action: "acknowledge" });
   await desk.update(ack, { action: "dispatch", unitId, verifiedPoint: fire.report.point });
   const { incidents: [assignment] } = await crew.queue();
@@ -44,7 +45,11 @@ try {
   await crew.update(accepted, { action: "progress", rescued: 3, accessBlocked: true });
   const result = await resident.get(fire.id);
   assert.equal(result.outstanding, 2);
-  assert.deepEqual(result, await desk.get(fire.id));
+  const reviewed = await desk.get(fire.id);
+  assert.ok(reviewed.events[2].decisionBy);
+  assert.deepEqual(result.events.map(e => e.status), reviewed.events.map(e => e.status));
+  assert.equal(result.events.some(e => e.decisionBy), false);
+  assert.equal((await desk.inbox()).sos.length, 1);
   console.log(JSON.stringify(result, null, 2));
 } finally {
   server.close();

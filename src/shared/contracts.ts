@@ -18,10 +18,11 @@ export const reportInput = z.strictObject({
   details: z.string().trim().min(1).max(1000),
   priority: z.enum(["standard", "urgent", "critical"]),
   people: z.int().positive().max(1000000).nullable(),
+  depth: z.enum(["unknown", "ankle", "knee", "waist", "chest"]).optional(),
   landmark: z.string().trim().min(1).max(160).optional(),
   // Omit coordinates unless the resident has consented.
   point: point.optional(),
-});
+}).refine(r => !r.depth || r.hazard === "flood", "Depth is only valid for a flood.");
 export const command = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("acknowledge") }),
   z.strictObject({ action: z.literal("dispatch"), unitId: z.string().min(1).max(100), verifiedPoint: point }),
@@ -42,10 +43,19 @@ export interface IncidentEvent {
   status: IncidentStatus;
   at: string;
   actor: "resident" | "admin" | "operator";
+  action: "submit" | "locate" | "remind" | "withdraw" | "link" | UpdateInput["command"]["action"];
+  unitId: string | null;
+  // Random per-login reference, removed from resident and crew responses.
+  decisionBy?: string;
   rescued: number;
   accessBlocked: boolean;
 }
 export interface Incident {
+  /** Fictional adapter metadata. The original text is kept in report.details. */
+  simulation?: {
+    channel: "sms" | "telegram" | "phone"; deliveryId: string;
+    call?: { interrupted: boolean; seconds: number };
+  };
   /** Optional practice-only follow-up. The originally submitted report is immutable. */
   resident?: {
     grade: number; phone?: string; recording?: boolean; addedPoint?: Point;

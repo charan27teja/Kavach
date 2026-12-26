@@ -1,7 +1,14 @@
+import { hazard } from "./shared/contracts.ts";
 import express from "express";
+import { SqliteIncidentStore } from "./shared/sqlite-incident-store.ts";
+import type { AlertFeed, Escalation } from "./shared/alerts.ts";
 import { exerciseApi } from "./exercise-api.ts";
 import { commandApi } from "./command-api.ts";
 import { residentApi } from "./resident-api.ts";
+import { practiceIntake } from "./practice-intake.ts";
+import { coordination } from "./coordination.ts";
+import { reviewBlocks } from "./rescue-review.ts";
+import { reportQueue, type PracticeReaders } from "./report-queue.ts";
 import { commandDatabase, decisionActor, SqliteIncidents } from "./shared/sqlite-incidents.ts";
 import { region } from "./shared/contracts.ts";
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from "node:crypto";
@@ -33,7 +40,9 @@ const name = z.string().trim().min(1).max(80);
 const note = z.string().trim().max(480);
 const password = z.string().min(12).max(128);
 const severity = z.enum(["critical", "urgent", "standard"]);
+const isFlood = (c: { hazard?: string }) => !c.hazard || c.hazard === "flood";
 const report = z.strictObject({
+  hazard: hazard.optional(),
   point: fix.optional(), // someone who does not know where they are can still ask for help
   city: name.optional(), // which desk receives a report without a point
   place: name,
@@ -133,7 +142,7 @@ export type State = {
   cities: City[];
   demo?: { on: boolean; next: number };
 };
-type Role = { role: "super" | "admin" | "operator"; city: string; unitId?: string; until: number };
+type Role = { auditId: string; role: "super" | "admin" | "operator"; city: string; unitId?: string; until: number };
 const DEMO_CITY = "hyderabad";
 // Public rehearsal codes. These are valid only for the in-memory showcase.
 const DESK_CODE = "4826", BOAT_CODE = "2718", PHONE_BOAT = "Boat 7";
@@ -154,10 +163,10 @@ function check(ok: unknown, message: string, status = 409): asserts ok {
 }
 
 // Single server, serialized synchronous mutations. Persist before making any write visible.
-export function operations(options: { file: string; exercise?: boolean; commandFile?: string; adminKey?: string; localSetup?: boolean; ai?: AiGateway | null; reader?: AiGateway | null; voice?: { key: string; get?: typeof fetch } | null; random?: () => number; showcase?: { phoneOrigin: string | null }; remoteAdmin?: boolean; shared?: Share }) {
-  if (options.commandFile && (!options.exercise || options.shared || options.adminKey || options.remoteAdmin || options.voice || options.ai || options.reader))
+export function operations(options: { file: string; exercise?: boolean; commandFile?: string; practiceReaders?: PracticeReaders; environment?: (region: string) => object | null; alerts?: AlertFeed; escalation?: Escalation; adminKey?: string; localSetup?: boolean; ai?: AiGateway | null; reader?: AiGateway | null; exerciseReader?: AiGateway | null; voice?: { key: string; get?: typeof fetch } | null; random?: () => number; showcase?: { phoneOrigin: string | null }; remoteAdmin?: boolean; shared?: Share }) {
+  if (options.commandFile && (!options.exercise || options.shared || options.adminKey || options.remoteAdmin || options.voice || options.ai || options.reader || options.exerciseReader))
     throw Error("Command storage is for isolated exercises only.");
-  if (options.exercise && (options.file !== ":memory:" || options.showcase))
+  if (options.exercise && (options.file !== ":memory:" || options.showcase || options.shared))
     throw Error("Exercise routes require a separate in-memory desk.");
   const showcase = options.showcase;
   if (showcase && (options.file !== ":memory:" || options.adminKey || options.localSetup))
@@ -212,7 +221,11 @@ export function operations(options: { file: string; exercise?: boolean; commandF
   const app = express();
   app.disable("x-powered-by");
   app.locals.demo = () => demo;
+  let processing: ReturnType<typeof reportQueue> | undefined;
+  let desks: ReturnType<typeof coordination> | undefined;
   app.locals.close = () => {
+    desks?.close();
+    processing?.close();
     demo.stop();
     db.close();
   };
@@ -247,6 +260,8 @@ export function operations(options: { file: string; exercise?: boolean; commandF
     "/vendor/maplibre",
     express.static(fileURLToPath(new URL("../node_modules/maplibre-gl/dist/", import.meta.url))),
   );
+  if (options.exercise) app.get("/exercise", (_req, res) =>
+    res.sendFile(fileURLToPath(new URL("../public/exercise.html", import.meta.url))));
   const shell = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   if (options.commandFile) {
     app.get(["/resident", "/resident/"], (_req,res) =>
@@ -255,15 +270,15 @@ export function operations(options: { file: string; exercise?: boolean; commandF
       res.sendFile(fileURLToPath(new URL("../public/command.html", import.meta.url))));
   }
   for (const [role, title] of [
-    ["resident", "Flood assistance"],
+    ["resident", "Disaster assistance"],
     ["operator", "Crew operations"],
     ["admin", "Rescue desk"],
     ["super", "Cities"],
   ]) {
     const html = shell
       .replace('data-role="resident"', 'data-role="' + role + '"' + (showcase ? ' data-showcase="true"' : ""))
-      .replace("<title>JalKavach · Flood response</title>", "<title>" + title + " · JalKavach</title>")
-      .replace('class="brand"', 'class="brand" aria-label="JalKavach · ' + title + '"')
+      .replace("<title>Kavach · Disaster response</title>", "<title>" + title + " · Kavach</title>")
+      .replace('class="brand"', 'class="brand" aria-label="Kavach · ' + title + '"')
       .replace(
         'href="/" class="brand"',
         'href="' + (role === "resident" ? "/" : "/" + role) + '" class="brand"',
@@ -349,19 +364,39 @@ export function operations(options: { file: string; exercise?: boolean; commandF
     next();
   });
 
+  const incidents = options.exercise && !options.commandFile ? new SqliteIncidentStore(db) : null;
   if (options.exercise) {
     const crew = (id: string) => state.units.find(u => u.city === home.id && u.id === id);
-    const store = options.commandFile ? new SqliteIncidents(db,crew) : undefined;
+    // Called inside the same BEGIN IMMEDIATE transaction as a dispatch reservation.
+    const store = options.commandFile ? new SqliteIncidents(db, id =>
+      db.prepare("SELECT 1 FROM practice_loans WHERE unit=?").get(id) ? undefined : crew(id)) : undefined;
     if (store) {
       api.use((req,res,next) => {
         if (!/^\/(access|login|logout|desk|units|command|v1)(\/|$)/.test(req.path))
           return res.status(404).json({error:"Unavailable in the command exercise."});
         decisionActor.run(res.locals.staff ? res.locals.token : res.locals.owner, next);
       });
-      api.use("/command", commandApi(store,home.id,()=>state));
+      processing = reportQueue(store, options.practiceReaders);
+      const command = commandApi(store,home.id,()=>state,options.environment);
+      desks = coordination(store, () => state, home.id, token => (sessions.get(token)?.until ?? 0) > Date.now());
+      store.canDispatch = (item, unit) => !reviewBlocks(store, item.id, item.revision, unit);
+      command.use("/coordination", desks.router);
+      command.use("/intake", practiceIntake(store, processing));
+      api.use("/command", command);
       api.use("/v1/resident", residentApi(store,home.id));
     }
-    api.use("/v1", exerciseApi(home.id, id => !!crew(id), store));
+    if (options.environment) {
+      const snapshot = options.environment;
+      api.get("/v1/environment/:region", (req, res) => {
+        const result = snapshot(req.params.region);
+        if (!result) return res.status(404).json({ error: "Unknown monitoring region." });
+        res.json(result);
+      });
+    }
+    api.use("/v1", exerciseApi(home.id, id => {
+      const u = crew(id);
+      return !!u && !u.paused && !u.stops.length && !u.aboard.length && !u.demo;
+    }, store ?? incidents ?? undefined, options.alerts, options.escalation, Date.now, options.exerciseReader ?? null));
   }
   function staff(res: express.Response, admin = false): Role {
     const role = res.locals.staff as Role | undefined;
@@ -389,7 +424,7 @@ export function operations(options: { file: string; exercise?: boolean; commandF
   function look(city: string) {
     desk.touch(city, (): DeskInput => ({
       now: Date.now(),
-      cases: state.cases.filter((c) => c.city === city && (!c.closed || c.same)),
+      cases: state.cases.filter((c) => isFlood(c) && c.city === city && (!c.closed || c.same)),
       units: state.units.filter((u) => u.city === city),
       relief: state.landmarks.filter((l) => l.city === city && l.kind === "relief"),
       localities: city === home.id ? home.localities : [{ id: city, ...state.cities.find((c) => c.id === city)!.center, name: state.cities.find((c) => c.id === city)!.name, aliases: [] }],
@@ -536,7 +571,7 @@ export function operations(options: { file: string; exercise?: boolean; commandF
   for (const c of state.cities) look(c.id);
 
   api.get("/access", (req, res) =>
-    res.json({ setup: canSetup(req), configured: !!(envAdmin || state.admin || state.cities.some((c) => c.auth)), cities: openCities(),
+    res.json({ ...(options.exercise && options.environment ? { monitoring: true } : {}), setup: canSetup(req), configured: !!(envAdmin || state.admin || state.cities.some((c) => c.auth)), cities: openCities(),
       ...(showcase ? { boats: boats().map(u => ({ name: u.name, manual: manual(u) })) } : {}),
       ...(showcase && (localHost(req) || options.remoteAdmin) ? { quickCode: DESK_CODE } : {}) }),
   );
@@ -646,7 +681,7 @@ export function operations(options: { file: string; exercise?: boolean; commandF
     }
     if (showcase && b.role === "admin" && !state.demo) setDemo("start");
     const token = id() + id();
-    sessions.set(digest("Bearer " + token), { role: b.role, city: u?.city ?? city.id, unitId: u?.id, until: Date.now() + (showcase && u ? lease : 8 * 3600000) });
+    sessions.set(digest("Bearer " + token), { auditId: id(), role: b.role, city: u?.city ?? city.id, unitId: u?.id, until: Date.now() + (showcase && u ? lease : 8 * 3600000) });
     res.json({ token });
   });
   api.post("/logout", (_req, res) => {
@@ -657,11 +692,11 @@ export function operations(options: { file: string; exercise?: boolean; commandF
   // Forwarded rumours stay on the desk for checking. They never colour the public map.
   // Neither does a report that only names an area: the colour would fall on the wrong street.
   const rumour = (c: Case) => c.approx || !c.reviewed && !!desk.brief(c.city)?.cases[c.id]?.forwarded;
-  api.get("/flood-map", (_req, res) => res.json({ ...reportMap(state.cases.filter((c) => !rumour(c))), ...(demoOn(home.id) ? { demo: true } : {}) }));
+  api.get("/flood-map", (_req, res) => res.json({ ...reportMap(state.cases.filter((c) => isFlood(c) && !rumour(c))), ...(demoOn(home.id) ? { demo: true } : {}) }));
   api.post("/nearby", (req, res) => {
     const p = point.parse(req.body);
     const now = Date.now();
-    const close = state.cases.filter((c) => !rumour(c) && recent(c, now) && !!c.point && haversineKm(c.point, p) <= 1);
+    const close = state.cases.filter((c) => isFlood(c) && !rumour(c) && recent(c, now) && !!c.point && haversineKm(c.point, p) <= 1);
     res.json({ count: close.length, ...(close.some((c) => c.demo) ? { demo: true } : {}) });
   });
   api.get("/mine", (_req, res) => {
@@ -680,15 +715,17 @@ export function operations(options: { file: string; exercise?: boolean; commandF
   });
   api.post("/reports", (req, res) => {
     const b = report.parse(req.body);
+    check(isFlood(b) || b.depth === undefined, "Depth is only valid for a flood.", 400);
     const owner = res.locals.owner,
       now = Date.now(),
       ref = id(),
       city = b.point ? cityAt(b.point) : state.cities.find((c) => c.id === b.city) ?? (state.cities.length === 1 ? state.cities[0] : undefined);
-    check(city, b.point ? "JalKavach has no rescue desk near this place yet. In India, call 112." : "Choose a city or set a pin. In India, call 112 for immediate help.", 422);
+    check(city, b.point ? "Kavach has no rescue desk near this place yet. In India, call 112." : "Choose a city or set a pin. In India, call 112 for immediate help.", 422);
     check(
       !state.cases.some(
         (c) =>
           c.owner === owner &&
+          (c.hazard ?? "flood") === (b.hazard ?? "flood") &&
           !c.closed &&
           now - c.created < 30000 &&
           c.people === b.people &&
@@ -698,7 +735,7 @@ export function operations(options: { file: string; exercise?: boolean; commandF
     );
     change("Resident", city.id, (d) => {
       d.cases.push({ ...b, ...(showcase ? { device: true, demo: true, phone: "" } : {}), owner, id: ref, city: city.id, picked: 0, safe: 0, created: now, updated: now });
-      return "Received " + (b.people ? "rescue request" : "flood report") + " · " + ref.slice(0, 6);
+      return "Received " + (b.people ? "rescue request" : (b.hazard ?? "flood") + " report") + " · " + ref.slice(0, 6);
     });
     res.status(201).json({ id: ref });
   });
@@ -714,7 +751,7 @@ export function operations(options: { file: string; exercise?: boolean; commandF
     check(mine.length < 6 && all < 40, "Voice is busy. Use the form, or try again in a few minutes.", 429);
     calls.set(res.locals.owner, [...mine, now]);
     const near = b.point && cityAt(b.point) ? places.beside(b.point) : null;
-    const pass = await voicePass(options.voice.key, b.language, near, !!showcase, places, options.voice.get, b.retry ? "gemini-4-live" : undefined).catch((error) => {
+    const pass = await voicePass(options.voice.key, b.language, near, !!showcase || !!options.exercise, places, options.voice.get, b.retry ? "gemini-4-live" : undefined).catch((error) => {
       console.error((error as Error).message);
       throw new Problem(503, "Voice is not available right now. Use the form.");
     });
@@ -898,6 +935,7 @@ export function operations(options: { file: string; exercise?: boolean; commandF
     change("Administrator", city, (d) => {
       const c = d.cases.find((c) => c.id === req.params.id && c.city === city), to = d.cases.find((c) => c.id === b.into && c.city === city);
       check(c && to && c !== to && !c.closed && !to.closed, "One of these reports was just closed. Check again.");
+      check((c.hazard ?? "flood") === (to.hazard ?? "flood"), "Keep different hazards separate.");
       check(c.device === to.device, "Keep device and scenario reports separate.");
       check(!assigned(d, c).length && !c.picked, "A crew is already on this report.");
       for (const other of d.cases) if (other.same === c.id) other.same = to.id;
@@ -989,6 +1027,7 @@ export function operations(options: { file: string; exercise?: boolean; commandF
     const who = staff(res);
     check(who.role === "admin" || who.unitId === req.params.id, "This boat belongs to another crew.", 403);
     const b = action.parse(req.body);
+    check(!incidents?.reserved(req.params.id), "Unit reserved by the exercise desk.");
     const admin = who.role === "admin";
     if (["assign", "next", "remove", "route"].includes(b.action))
       check(admin, "Administrator access required.", 403);

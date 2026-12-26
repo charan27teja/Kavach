@@ -1,7 +1,7 @@
 import { h } from "./dom.js";
 import { brand, face, icon, picture, wear } from "./command-art.js";
 import { cityOf, cities } from "./command-cities.js";
-import { kavachs, shields, shieldFor } from "./hazards.js";
+import { kavachs, shields as allShields, shieldFor } from "./hazards.js";
 import { vessel } from "./vessel.js";
 import { metres } from "./command-route.js";
 import { residentMap } from "./resident-map.js";
@@ -9,6 +9,7 @@ import { voiceNote } from "./resident-voice.js";
 import { client, deliver, discard, listen, pending, request } from "./resident-client.js";
 
 const $ = id => document.getElementById(id);
+const shields = allShields.filter(key => key !== "agni");
 const btn = (text, symbol, onclick, cls = "soft") => h("button", { type: "button", class: cls, onclick }, symbol && icon(symbol), text);
 const heading = text => h("h1", { tabindex: "-1" }, text);
 const pair = (...children) => h("div", { class: "pair" }, ...children);
@@ -39,8 +40,8 @@ const atlas = residentMap({ notify, changeCity, onPin: setPoint, nearby: message
   if ($("nearby")) $("nearby").textContent = message;
 } });
 const logo = brand(key);
-document.querySelector(".emergency").prepend(icon("call", 18));
-document.querySelector(".end .plain").prepend(icon("shield", 19));
+document.querySelector(".emergency")?.prepend(icon("call", 18));
+document.querySelector(".end .plain")?.prepend(icon("shield", 19));
 function header() {
   document.body.dataset.kavach = key;
   document.title = kavachs[key].prefix + "Kavach · " + words[key][0];
@@ -75,7 +76,8 @@ function render(next, ...children) {
   links.clear();
   atlas.collapse();
   page = next;
-  $("resident").replaceChildren(...children.flat().filter(Boolean));
+  $("resident").replaceChildren(connection, ...children.flat().filter(Boolean));
+  status();
   $("panel").scrollTop = 0;
   $("resident").querySelector("h1")?.focus({ preventScroll: true });
 }
@@ -242,25 +244,76 @@ function reportForm(rescue, voice = false) {
 }
 
 // Report receipts and progress belong to this resident browser only.
-async function refresh() {
-  const old = JSON.stringify([reports, outbox.map(o => o.id), disconnected]);
-  try { outbox = await pending(); } catch { outbox = []; }
+const connection = h("div", { id: "connection", role: "status" });
+let offlineKit = "Preparing offline access…", offlineUnavailable = false, storageError = false, generation = 0;
+function status() {
+  const offline = disconnected || !navigator.onLine;
+  const failed = outbox.filter(row => row.failed).length;
+  const attention = offline || storageError || outbox.length > 0 || offlineUnavailable;
+  connection.hidden = !attention && page !== "mine";
+  connection.classList.toggle("attention", attention);
+  connection.textContent = [
+    offline && "Desk offline. Live updates unavailable.",
+    storageError ? "Cannot read saved reports." : offlineKit,
+    outbox.length && (outbox.length + " unconfirmed on this device."),
+    failed && (failed + " need review in My reports."),
+    outbox.length > failed && "Keep this page open or reopen it online to retry.",
+  ].filter(Boolean).join(" ");
+}
+async function prepare() {
   try {
+    const registration = await navigator.serviceWorker.register("/resident-sw.js", { scope: "/resident" });
+    const worker = registration.installing || registration.waiting;
+    if (worker) await new Promise((resolve, reject) => {
+      function check() {
+        if (worker.state === "activated") resolve();
+        if (worker.state === "redundant") reject();
+      }
+      worker.addEventListener("statechange", check);
+      check();
+    });
+    offlineKit = "Offline access ready";
+  } catch {
+    offlineUnavailable = true;
+    offlineKit = "Offline reopening unavailable. Keep this page open.";
+  }
+  status();
+}
+async function refresh() {
+  const ticket = ++generation;
+  const snapshot = () => JSON.stringify([reports, outbox.map(o => [o.id, o.failed]), disconnected]);
+  const old = snapshot();
+  try {
+    const rows = await pending();
+    if (ticket !== generation) return;
+    outbox = rows;
+    storageError = false;
+  } catch { storageError = true; }
+  status();
+  try {
+    if (!navigator.onLine) throw Error();
     const { incidents } = await client.queue();
+    if (ticket !== generation) return;
     reports = incidents.reverse();
     disconnected = false;
-  } catch { disconnected = true; }
-  if (old !== JSON.stringify([reports, outbox.map(o => o.id), disconnected])) {
+  } catch { if (ticket !== generation) return; disconnected = true; }
+  status();
+  if (old !== snapshot()) {
     refreshLink();
     if (page === "mine") refreshList();
   }
 }
-async function retry() {
-  if (retrying || sending || !navigator.onLine) return;
+async function retry(id) {
+  if (!navigator.onLine) {
+    if (id) notify("Offline. Reconnect to retry.", true);
+    return;
+  }
+  if (retrying || sending) return;
   retrying = true;
   try {
     for (const row of await pending()) {
-      if (!await deliver(row.payload)) break;
+      if (id ? row.id !== id : row.failed) continue;
+      if (await deliver(row.payload, true) === null) break;
     }
   } catch (error) { notify(error.message, true); }
   finally { retrying = false; await refresh(); }
@@ -276,9 +329,8 @@ function refreshList() {
   const box = $("receipts");
   if (!box) return;
   const entries = [];
-  if (disconnected) entries.push(h("small", { role: "status" }, "Desk offline. Updates may be delayed."));
-  for (const row of outbox) entries.push(h("article", {}, h("strong", {}, "Saved locally · not yet confirmed"),
-    h("p", {}, row.payload.report.details), pair(btn("Retry", "update", retry),
+  for (const row of outbox) entries.push(h("article", {}, h("strong", {}, row.failed ? "Desk rejected this report" : "Saved locally · not yet confirmed"),
+    h("p", {}, row.payload.report.details), row.failed && h("p", {}, row.failed), pair(btn("Retry", "update", () => retry(row.id)),
       btn("Remove", "close", async () => {
         if (!retrying && confirm("Remove this unsent request from this device?")) { await discard(row.id); await refresh(); }
       }))));
@@ -344,7 +396,7 @@ function receipt(item) {
         return h("li", { class: n <= stage ? "reached" : "", "aria-current": n === stage ? "step" : null },
           h("i", {}, n <= stage && icon("check", 12)), label);
       })),
-    report.people && h("p", {}, report.people + " requested · " + item.rescued + " rescued"),
+    report.people && h("p", {}, report.people + " requested · " + item.rescued + " rescued · " + item.outstanding + " remaining"),
     item.accessBlocked && h("strong", {}, "Crew access blocked"),
     h("p", {}, report.details),
     resident?.recording && btn("Play recording", "play", async e => {
@@ -361,12 +413,15 @@ function receipt(item) {
 }
 header();
 home();
+status();
+void prepare();
 void refresh().then(() => { if (outbox.length) void retry(); });
-window.addEventListener("online", retry);
+window.addEventListener("online", () => retry());
+window.addEventListener("offline", refresh);
 window.addEventListener("pagehide", () => links.forEach(url => URL.revokeObjectURL(url)));
 setInterval(() => {
   if (!document.hidden && !sending && !retrying) {
-    if (outbox.length && navigator.onLine) void retry();
+    if (outbox.some(row => !row.failed) && navigator.onLine) void retry();
     else void refresh();
   }
 }, 6000);
