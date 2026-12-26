@@ -2,20 +2,20 @@
   {
     "clientReportId": "a54cd888-22f0-4325-b351-cac79ac7e201",
     "region": "hyderabad", "hazard": "fire", "channel": "voice",
-    "details": "Exercise: five people on the fourth floor.", "people": 5,
-    "priority": "critical", "landmark": "Exercise Tower",
+    "details": "Five people on the fourth floor.", "people": 5,
+    "priority": "critical", "landmark": "Lake Tower",
     "point": { "lat": 17.385, "lng": 78.4867 }
   },
   {
     "clientReportId": "a54cd888-22f0-4325-b351-cac79ac7e202",
     "region": "alappuzha", "hazard": "flood", "channel": "app",
-    "details": "Exercise: residents stranded near a jetty.", "people": 4,
+    "details": "Residents stranded near a jetty.", "people": 4,
     "priority": "urgent", "point": { "lat": 9.4981, "lng": 76.3388 }
   },
   {
     "clientReportId": "a54cd888-22f0-4325-b351-cac79ac7e203",
     "region": "guwahati", "hazard": "earthquake", "channel": "field",
-    "details": "Exercise: debris blocks a road. Location unconfirmed.", "people": null,
+    "details": "Debris blocks a road. Location unconfirmed.", "people": null,
     "priority": "standard"
   }
 ]

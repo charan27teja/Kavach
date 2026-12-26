@@ -69,7 +69,7 @@ export function pehara(options: { file: string; key: string; practiceReaders?: P
       headers: { "content-type": "application/json", "x-session-id": session, ...(token ? { authorization: "Bearer " + token } : {}) },
     });
     const data = await response.json() as any;
-    if (!response.ok) throw Object.assign(Error(data.error ?? "The practice desk did not answer."), { status: response.status });
+    if (!response.ok) throw Object.assign(Error(data.error ?? "The desk did not answer."), { status: response.status });
     return data;
   }
   async function officerToken(req: express.Request) {
@@ -83,7 +83,7 @@ export function pehara(options: { file: string; key: string; practiceReaders?: P
     res.set("Cache-Control", "no-store");
     const origin = req.get("origin");
     const here = local.includes(req.socket.remoteAddress ?? "") && ["localhost", "127.0.0.1"].includes(req.hostname) && !req.get("x-forwarded-for");
-    if (!here || (origin && origin !== "http://" + req.get("host"))) return res.status(403).json({ error: "The practice desk opens only on this computer." });
+    if (!here || (origin && origin !== "http://" + req.get("host"))) return res.status(403).json({ error: "The desk opens only on this computer." });
     if (!/^[a-f0-9]{32,64}$/.test(req.get("x-session-id") ?? "")) return res.status(400).json({ error: "Open a new browser session." });
     if (req.method !== "POST" || !req.is("application/json")) return res.status(405).json({ error: "Use a JSON request." });
     next();
@@ -93,13 +93,13 @@ export function pehara(options: { file: string; key: string; practiceReaders?: P
     const { crew: name } = ask.parse(req.body);
     if (!name) return void res.json({ token: await officerToken(req) });
     const desk = await call(req, "command", undefined, await officerToken(req));
-    if (!desk.units.some((u: any) => u.name === name)) return void res.status(404).json({ error: "That is not a practice crew." });
+    if (!desk.units.some((u: any) => u.name === name)) return void res.status(404).json({ error: "That crew does not exist." });
     res.json(await call(req, "login", { role: "operator", name, password: secret("crew:" + name) }));
   });
   // Only the loopback rehearsal may register a crew for sign-in through practice/open.
   app.post("/api/practice/unit", async (req, res) => {
     const token = req.get("authorization")?.replace(/^Bearer /, "");
-    if (!token || token !== officer) return res.status(403).json({ error: "Practice officer access required." });
+    if (!token || token !== officer) return res.status(403).json({ error: "Officer access required." });
     const input = z.strictObject({ kind: z.enum(["boat","team"]), region }).parse(req.body);
     const name = input.region + " " + input.kind + " " + randomBytes(3).toString("hex");
     await call(req, "units", { ...input, name, capacity: 8, point: cityOf("hyderabad").center,

@@ -34,8 +34,8 @@ type Track = Pick<ReturnType<typeof drill>[number], "key" | "name" | "level" | "
 export function loadWatch(store: DeskStore, city: string, tracks: Track[]) {
   store.incidents.transact(() => {
     for (const row of tracks) {
-      if (row.alert && row.alert.region !== city) throw new DeskError(400, "Wrong exercise region.");
-      const fields = { id: row.key, region: city, at: new Date(row.at).toISOString(), revision: row.at, source: "Pehara drill · " + row.name };
+      if (row.alert && row.alert.region !== city) throw new DeskError(400, "Wrong region.");
+      const fields = { id: row.key, region: city, at: new Date(row.at).toISOString(), revision: row.at, source: "Pehara · " + row.name };
       store.record({ ...fields, kind: "reading", data: { unit: row.unit, value: row.value } });
       store.record({ ...fields, kind: "warning", data: { active: !!row.alert, level: row.level, alert: row.alert?.id ?? null } });
     }
@@ -102,7 +102,7 @@ export function supportDesk(incidents: SqliteIncidents, resident: () => string |
   });
   api.use((req, res, next) => {
     const s = sessions.get(req.get("authorization")?.match(/^Bearer ([a-f0-9]{64})$/)?.[1] ?? "");
-    if (!s || s.owner !== digest(session(req)) || s.until < Date.now()) return res.status(401).json({ error: "Reopen the practice desk." });
+    if (!s || s.owner !== digest(session(req)) || s.until < Date.now()) return res.status(401).json({ error: "Reopen the desk." });
     res.locals.desk = s.desk;
     decisionActor.run(s.desk + "-" + s.owner.slice(0, 12), next);
   });
@@ -113,7 +113,7 @@ export function supportDesk(incidents: SqliteIncidents, resident: () => string |
   });
   api.post("/watch", (req, res) => {
     const city = res.locals.desk;
-    if (!cities.has(city)) throw new DeskError(403, "Only a city desk can operate its drill.");
+    if (!cities.has(city)) throw new DeskError(403, "Only a city desk can follow its warnings.");
     set.run(city, Number(follow.parse(req.body).enabled));
     res.json(view(city));
   });
@@ -122,7 +122,7 @@ export function supportDesk(incidents: SqliteIncidents, resident: () => string |
     if (!cities.has(city)) throw new DeskError(403, "Only the city duty officer can acknowledge.");
     const { id } = ack.parse(req.body), at = clock();
     if (!db.prepare("SELECT 1 FROM coordination_watch WHERE region=? AND enabled=1").get(city) || !drill(city, at).some((t) => t.alert?.id === id))
-      throw new DeskError(409, "This drill episode has ended. Refresh the desk.");
+      throw new DeskError(409, "This warning has ended. Refresh the desk.");
     db.prepare("INSERT OR IGNORE INTO drill_ack(id,acknowledged) VALUES(?,?)").run(id, at);
     res.json(view(city));
   });

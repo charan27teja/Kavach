@@ -21,7 +21,7 @@
     <string name="need_bluetooth">బ్లూటూత్ లేకుండా ఇతర ఫోన్లు మీ SOS వినలేవు.</string>
     <string name="talk">వాయిస్ ఏజెంట్</string>
     <string name="call_112">112కు కాల్</string>
-    <string name="practice">ఇది ప్రాక్టీస్. నిజమైన అత్యవసరంలో 112 కు కాల్ చేయండి.</string>
+    <string name="practice">ప్రాణాపాయం ఉంటే 112 కు కాల్ చేయండి.</string>
     <string name="calling">సహాయం కోసం పిలుస్తోంది</string>
     <string name="desk_has_it">డెస్క్‌కు మీ SOS అందింది</string>
     <string name="crew_coming">రక్షణ బృందం వస్తోంది</string>

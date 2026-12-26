@@ -134,6 +134,6 @@ function make(city, key, real, hand) {
   ];
   const closures = [at(1), at(3)].map((s, n) => ({ id: id + ":c" + n, name: s[3] || s[0], why: tale.shut, point: { lat: s[1] + 0.0011, lng: s[2] + 0.0009 } }));
   const turn = roll() * Math.PI * 2, off = 0.035 + roll() * 0.03;
-  const quakes = key === "bhu" ? [{ id: id + ":q", name: "Practice earthquake", magnitude: +(5.7 + roll() * 0.9).toFixed(1), depthKm: between(9, 24), point: { lat: city.center.lat + Math.sin(turn) * off, lng: city.center.lng + Math.cos(turn) * off } }] : [];
+  const quakes = key === "bhu" ? [{ id: id + ":q", name: "Earthquake", magnitude: +(5.7 + roll() * 0.9).toFixed(1), depthKm: between(9, 24), point: { lat: city.center.lat + Math.sin(turn) * off, lng: city.center.lng + Math.cos(turn) * off } }] : [];
   return { reports, crews, places, closures, quakes };
 }

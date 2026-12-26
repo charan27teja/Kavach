@@ -27,7 +27,7 @@ function graph(t, large = false) {
   const points = line.map(p => p.join(",")).join(" ");
   const [x,y] = line.at(-1);
   return s("svg",{class:"trace",viewBox:"0 0 260 "+height,preserveAspectRatio:"none",height,role:"img",
-    "aria-label":t.name + " simulated trend, five minutes. Latest " + t.value + " " + t.unit + ". Warning at " + t.threshold},
+    "aria-label":t.name + " trend, five minutes. Latest " + t.value + " " + t.unit + ". Warning at " + t.threshold},
     s("polygon",{points:"0,"+baseline+" "+points+" 260,"+baseline,fill:"currentColor",opacity:0.11}),
     dash(baseline-scale*t.threshold), quake && dash(baseline+scale*t.threshold),
     s("polyline",{points,fill:"none",stroke:"currentColor","stroke-width":1.9,"stroke-linejoin":"round"}),
@@ -56,7 +56,7 @@ function context(t, snapshot, history, storms) {
       el("source",h("strong",{},"GDACS · India cyclones"), storms?.names ? [storms.names.join(", ") || "No current entries",h("small",{},"Checked "+time(storms.at)+" IST")] : "Unavailable")],
     t.key === "landslide" && [rain(), el("source",h("strong",{},"Historical landslides"), history != null ? history+" catalogued within 100 km" : "No history loaded",
       h("small",{},"NASA GLC · archive only")),h("a",{href:"https://gpm.nasa.gov/data/visualization/precip-apps",target:"_blank",rel:"noopener"},"NASA nowcast viewer ↗")],
-    h("small",{},"Context only. Practice warnings use simulated signals."));
+    h("small",{},"Context only."));
 }
 
 export function watchPanel({ request, say, switchTo, locate, reports }) {
@@ -92,13 +92,13 @@ export function watchPanel({ request, say, switchTo, locate, reports }) {
           box.replaceChildren(h("h3",{},"Hyderabad replay"),
             el("alert-row",prev,frame.date,next),
             el("source","Open-Meteo archive",frame.rainMm+" mm rain · "+frame.flowM3s+" m³/s modelled flow"),
-            h("small",{},"Synthetic depths and release. Separate from the live desk. Select an area to zoom."),
-            action("see-reports",()=>{ gate = 1-gate; draw(); },gate ? "Remove 850 m³/s release" : "Simulate +850 m³/s"),
+            h("small",{},"Select an area to zoom."),
+            action("see-reports",()=>{ gate = 1-gate; draw(); },gate ? "Remove 850 m³/s release" : "Add 850 m³/s"),
             h("strong",{},"Runs at or above 1 m"),
             frame.zones.map(zone => {
               const f = zone.scenarios[gate];
               return action("zone",()=>{ if (root.classList.contains("unfold")) toggle.click(); locate(zone.point); },
-                el("source",zone.name,h("small",{},f.step+" · "+f.validRuns+" practice runs")),
+                el("source",zone.name,h("small",{},f.step+" · "+f.validRuns+" runs")),
                 h("b",{},Math.round(f.chanceWaist*100)+"%"));
             }),
             h("small",{},"For officer review only. No warning or dispatch is sent."),
@@ -136,7 +136,7 @@ export function watchPanel({ request, say, switchTo, locate, reports }) {
       stale = false;
       for (const t of data.tracks) if (t.alert && !t.acknowledged && !announced.has(t.alert.id)) {
         announced.add(t.alert.id);
-        say("Practice warning · " + city.name + " · " + t.name + " threshold crossed", false, () => show(t.key));
+        say("Warning · " + city.name + " · " + t.name + " threshold crossed", false, () => show(t.key));
       }
     } catch { if (ticket === epoch) stale = true; }
     finally { if (ticket === epoch) { pending = false; paint(); } }
@@ -164,11 +164,11 @@ export function watchPanel({ request, say, switchTo, locate, reports }) {
       .sort((a,b)=>["critical","urgent","standard"].indexOf(a.priority)-["critical","urgent","standard"].indexOf(b.priority));
     return h("section",{class:"watch-detail",style:style(t)},
       action("return-watch",back,icon("prev",15),"All hazards"),title(t),
-      el("big-reading",t.value+" "+t.unit),h("small",{},t.metric+" · simulated"),
+      el("big-reading",t.value+" "+t.unit),h("small",{},t.metric),
       graph(t,true),el("ticks","−5 min",h("span",{},time(t.at)+" IST")),
       el("limit","Warning threshold",h("b",{},t.threshold+" "+t.unit)),
       t.key==="bhu" && h("small",{},"Illustrative motion trace. USGS provides event reports."),
-      h("h3",{},"Practice zones"),
+      h("h3",{},"Zones"),
       zones.length ? zones.slice(0,4).map(r=>action("zone",()=>{ if (root.classList.contains("unfold")) toggle.click(); locate(r.point); },
         h("i",{class:r.priority}),h("span",{},r.name),icon("pin",15))) : h("small",{},"No located reports"),
       h("small",{},"Red marks critical reports. Select a zone to zoom."),
@@ -209,13 +209,13 @@ export function watchPanel({ request, say, switchTo, locate, reports }) {
     const warnings = tracks.filter(t=>t.alert && !t.acknowledged);
     toggle.classList.toggle("hot",warnings.length > 0);
     root.replaceChildren(el("watch-head",h("h2",{},"Monitoring"),
-      h("span",{class:stale?"paused":"pulse"},stale?"Paused":"Simulation")),
+      h("span",{class:stale?"paused":"pulse"},stale?"Paused":"Running")),
       stale && el("watch-error","Feed unavailable · last view") || "",
       ...warnings.map(t=>el("watch-alert",h("strong",{role:"alert"},t.name+" · "+t.level+" · duty officer"),
         el("alert-row",time(t.alert.since)+" IST",action("accept-watch",()=>ack(t),"Acknowledge")))),
       ...(current ? [expanded(current)] : tracks.map(card)),
       !tracks.length ? h("small",{},stale?"Reconnecting…":"Connecting…") : el("watch-foot",
-        tracks.some(t=>t.acknowledged) ? "Acknowledged · "+tracks.filter(t=>t.acknowledged).map(t=>t.name).join(", ") : "Practice desk · updates every 5 s"));
+        tracks.some(t=>t.acknowledged) ? "Acknowledged · "+tracks.filter(t=>t.acknowledged).map(t=>t.name).join(", ") : "Updates every 5 s"));
     if (focused >= 0) root.querySelectorAll("button")[focused]?.focus({preventScroll:true});
   }
   setInterval(load,5000);

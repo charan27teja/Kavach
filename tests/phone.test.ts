@@ -75,7 +75,7 @@ test("one full answer is enough: the report is on the desk and nothing more is a
   await c.hears(lines.what.te);
   c.says();
   await c.hears(lines.saved.te);
-  await c.hears(lines.practice.te);
+  await c.hears(lines.danger.te);
   await c.ends();
   assert.equal(c.reports.length, 1);
   const { clientReportId, ...r } = c.reports[0];

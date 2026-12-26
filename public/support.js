@@ -159,12 +159,12 @@ function episode(s) {
   const city=level==="City" && s.region===data.desk;
   return h("div",{class:"episode"},h("div",{},
     h("b",{},label(s.region)+" · "+s.source+" · "+s.data.level),
-    h("small",{},format(s.at)+" · Simulation"),
+    h("small",{},format(s.at)),
     s.data.alert&&h("small",{},s.data.alert)),
     ack?h("small",{},"Acknowledged "+format(ack)):
       city&&btn("Acknowledge",()=>run(async()=>{
         data=await request("support/ack",{id:s.data.alert});
-        draw();notice("Practice warning acknowledged.");
+        draw();notice("Warning acknowledged.");
       })));
 }
 function summary() {
@@ -185,7 +185,7 @@ function summary() {
     h("div",{},h("h3",{},"Reserve units"),...["teams","boats"].map(k=>{
       const pool=reserve.filter(u=>u.kind===k),free=pool.filter(u=>!u.booking).length;
       return h("div",{class:"reserve"},h("strong",{},free+" of "+pool.length+" "+k+" available"),h("meter",{min:0,max:pool.length,value:String(free)}));
-    }),h("h3",{},"Practice warnings"),...(data.signals.length?data.signals.map(episode):[h("p",{},"No active warnings.")]))));
+    }),h("h3",{},"Warnings"),...(data.signals.length?data.signals.map(episode):[h("p",{},"No active warnings.")]))));
 }
 function draw() {
   const city=level==="City";
@@ -203,7 +203,7 @@ function draw() {
   const pending=data.requests.filter(({request:r})=>r.status==="asked"&&(city||r.to===data.desk));
   const metrics=[["Open cases",sum(data.totals,c=>c.open)],["People waiting",sum(data.totals,c=>c.waiting)+(data.totals.some(c=>c.unknown)?" + ?":"")],
     [city?"Free crews":"Free reserve units",city?data.totals[0].free:data.units.filter(u=>u.home===data.desk&&!u.booking).length],
-    ["Drill warnings",warnings.length],["Pending requests",pending.length]];
+    ["Warnings",warnings.length],["Pending requests",pending.length]];
   $("metrics").replaceChildren(...metrics.map(([name,n])=>h("div",{},h("strong",{},String(n)),h("small",{},name))));
   $("city").hidden=$("ask").hidden=!city;
   $("queue").replaceChildren(...(data.requests.length?data.requests.map(row):[h("p",{},"No support requests yet.")]));
@@ -220,15 +220,15 @@ function draw() {
     for(const item of $("review").querySelectorAll("details")) {
       if(expanded.has(item.firstChild.textContent)) item.open=true;
     }
-    const fill=btn("Load practice reports",()=>run(async()=>{
+    const fill=btn("Load reports",()=>run(async()=>{
       await request("practice/fill",{city:data.desk,pehara:codes[kind]});
       data=await request("support/view");draw();
     }));
-    const alert=btn(data.watching?"Stop following drill":"Follow city drill",()=>run(async()=>{
+    const alert=btn(data.watching?"Stop following":"Follow the city",()=>run(async()=>{
       data=await request("support/watch",{enabled:!data.watching});draw();
     }));
     $("summary").append(h("div",{class:"bar compact"},h("div",{class:"controls"},fill,alert),
-      h("small",{},"Four simulated signals · Replay is independent of the drill.")),
+      h("small",{},"Four signals.")),
       ...warnings.map(episode));
   } else {
     closeMap();

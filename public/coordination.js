@@ -5,7 +5,7 @@ const url = "command/coordination";
 const dialog = $("request-dialog");
 let devices;
 function entry(address, qr) {
-  return h("div", {}, qr && h("img", { src:qr, alt:"Scan to open the practice page", width:210, height:210 }),
+  return h("div", {}, qr && h("img", { src:qr, alt:"Scan to open the page", width:210, height:210 }),
     h("p", {}, h("a",{ href:address, target:"_blank", rel:"noopener noreferrer" }, qr ? "Open secure link" : "Open local preview")),
     !qr && h("p", {}, "This computer only. Phone QR codes require a trusted HTTPS address."));
 }
@@ -40,7 +40,7 @@ async function api(path, body) {
       return refreshAfterLogin();
     }
     const data = await r.json().catch(() => ({}));
-    throw Error(data.error || "Check your practice desk and try again.");
+    throw Error(data.error || "Check the desk and try again.");
   }
   return r.json();
 }
@@ -151,7 +151,7 @@ $("delivery").onsubmit = event => {
   perform(() => {
     const channel = $("channel").value;
     const details = $("original").value.trim();
-    if (!details) throw Error("Enter a fictional message or transcript.");
+    if (!details) throw Error("Enter a message or transcript.");
     const clientReportId = crypto.randomUUID();
     lastDelivery = { channel, details, simulated:true, clientReportId, deliveryId:"test-" + clientReportId,
       region:"hyderabad", hazard:"flood", priority:"urgent", people:$("count").valueAsNumber || null,
@@ -186,7 +186,7 @@ function suggestionRow(item) {
     h("h3", {}, (item.people === 1 ? "1 person" : (item.people ?? "Unknown number of") + " people") + " · " + (item.landmark || "Landmark unconfirmed")),
     h("p", {}, item.details), h("p", {}, item.reason));
   const evidence = item.simulation;
-  if (evidence) row.prepend(h("p", {}, "Simulated " + channelLabel[evidence.channel] + " · #" + item.id.slice(0,8),
+  if (evidence) row.prepend(h("p", {}, "By " + channelLabel[evidence.channel] + " · #" + item.id.slice(0,8),
     evidence.call && (evidence.call.interrupted ? " · Interrupted after " : " · Duration ") + evidence.call.seconds + " s"));
   if (item.status === "delivered") {
     row.append(processing(item.id));
@@ -249,11 +249,11 @@ function paint() {
       h("p", {}, r.blocked ? "Route blocked" : "Assignment " + r.status.replaceAll("_", " ")),
       h("div", { class:"line" }, h("a", { href: "/crew-practice.html?name=" + encodeURIComponent(r.name), target: "_blank", rel: "noopener" }, "Open crew view"),
         devices && button("Pair crew device", () => pairCrew(r.name))))),
-    !active.length && !snapshot.recommendations.length && h("p", { class: "empty" }, "No open rescues. Submit a practice report with a pin from the resident view."),
+    !active.length && !snapshot.recommendations.length && h("p", { class: "empty" }, "No open rescues. Submit a report with a pin from the resident view."),
   ]);
   const empty = text => h("p", { class: "empty" }, text);
   mount($("alerts"), JSON.stringify(snapshot.warnings), () => snapshot.warnings.length
-    ? snapshot.warnings.map(alertRow) : empty("No practice warnings. The duty officer can start a flood alert."));
+    ? snapshot.warnings.map(alertRow) : empty("No warnings. The duty officer can start a flood alert."));
   mount($("requests"), JSON.stringify([snapshot.requests, snapshot.available]), () => snapshot.requests.length
     ? snapshot.requests.map(requestRow) : snapshot.reserves?.requests.length ? [] : empty(city ? "No requests yet. Create one to allocate units or ask the state for help." : "No requests have reached this desk."));
   if (snapshot.reserves) mount($("reserves"), JSON.stringify(snapshot.reserves), () => snapshot.reserves.requests.map(reserveRow));

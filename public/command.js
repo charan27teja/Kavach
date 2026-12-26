@@ -63,7 +63,7 @@ const monitor = commandMonitor({
   },
 });
 async function request(path, body, again = true) {
-  if (!simulation && !switching) throw Error("Practice is off.");
+  if (!simulation && !switching) throw Error("The rescue desk is off.");
   const epoch = modeEpoch;
   const headers = { "x-session-id": session, "content-type": "application/json", ...(token ? { authorization: "Bearer " + token } : {}) };
   const response = await fetch("/api/" + path, { method: body ? "POST" : "GET", headers, signal: AbortSignal.timeout(12000), body: body ? JSON.stringify(body) : undefined });
@@ -276,7 +276,7 @@ const pages = {
         origins((key) => { via = via === key ? "" : key; render(); }, cases().filter(scopes[scope][1]), via)]);
       list.fill(rows.map(stamp), (_, n) => card(rows[n]), () => nothing(pehara.tale.at(-1), term || level || ring || via ? "No report matches." : "Nobody is waiting for help.",
         (term || level || ring || via || scope !== "open") && button("soft", null, "Show open reports", () => show({}))));
-      mount(more, String(left() > 0), () => left() > 0 ? [button("link", "add", "Let the next practice report come in", () => another())] : []);
+      mount(more, String(left() > 0), () => left() > 0 ? [button("link", "add", "Let the next report come in", () => another())] : []);
     } };
   },
   messages() {
@@ -610,7 +610,7 @@ const gauged = () => city?.id === "hyderabad" && shield === "jal";
 
 // ---------- Riding along ----------
 let riding = null;
-const turn = banner(), left_ = eta(), who = h("button", { type: "button", class: "who", title: "Open the report" }), speed = h("button", { type: "button", class: "tool", title: "Speed of the practice", onclick: () => { nextPace(); tempo(); rideTick(); } });
+const turn = banner(), left_ = eta(), who = h("button", { type: "button", class: "who", title: "Open the report" }), speed = h("button", { type: "button", class: "tool", title: "Speed", onclick: () => { nextPace(); tempo(); rideTick(); } });
 const card_ = h("div", { class: "trip" }, who, left_.node, speed,
   h("button", { type: "button", class: "tool", title: "Open the driver's screen", "aria-label": "Open the driver's screen", onclick: () => { const u = data.units.find((x) => x.id === riding?.unit); if (u) window.open("/drive.html#" + encodeURIComponent(u.name), "pehara-drive", "popup,width=430,height=860"); } }, icon("wheel", 23)),
   h("button", { type: "button", class: "tool quiet", title: "Stop following", "aria-label": "Stop following", onclick: () => leave() }, icon("close", 19)));
@@ -685,7 +685,7 @@ function overlays() {
   if (!simulation) return;
   const items = [["heat", m.layer, m.icon], ["crews", pehara.fleet, kit[pehara.crew].icon], ...own.filter((k) => k !== "crews").map((k) => [k, layers[k].label, layers[k].icon])];
   menu.replaceChildren(h("summary", {}, icon(m.icon, 21), m.name, icon("map-chevron", 16)), h("div", { class: "drop" }, items.map(([key, name, sign]) => h("button", { type: "button", "aria-pressed": String(on.has(key)), onclick: (e) => { on.has(key) ? on.delete(key) : on.add(key); e.currentTarget.setAttribute("aria-pressed", String(on.has(key))); $("legend").classList.toggle("nokey", !on.has("heat")); draw(); } }, icon(sign, 21), name, h("i", {}, icon("check", 14))))));
-  $("legend").replaceChildren(h("span", { class: "chip" }, icon("info", 15), "Simulated reports"), h("span", { class: "grade", role: "group", "aria-label": "Show one level on the map" }, levels.map((k) => h("button", { type: "button", "aria-pressed": "false", title: "Show only " + priorities[k].label, onclick: (e) => { only = only === k ? "" : k; for (const b of e.currentTarget.parentNode.children) b.setAttribute("aria-pressed", String(b === e.currentTarget && !!only)); draw(); } }, ping(k, 14), priorities[k].label))),
+  $("legend").replaceChildren(h("span", { class: "chip" }, icon("info", 15), "Reports"), h("span", { class: "grade", role: "group", "aria-label": "Show one level on the map" }, levels.map((k) => h("button", { type: "button", "aria-pressed": "false", title: "Show only " + priorities[k].label, onclick: (e) => { only = only === k ? "" : k; for (const b of e.currentTarget.parentNode.children) b.setAttribute("aria-pressed", String(b === e.currentTarget && !!only)); draw(); } }, ping(k, 14), priorities[k].label))),
     h("span", { class: "key" },
       h("strong", {}, icon(m.icon, 19), m.key),
       m.steps.map((label, n) => h("span", {},
@@ -767,7 +767,7 @@ function enter(id, key) {
   document.body.dataset.pehara = key;
   document.body.dataset.view = "desk";
   document.body.dataset.city = id;
-  document.title = (simulation ? "Simulation · " : "") + pehara.danger + " · " + city.name + " | Pehara";
+  document.title = pehara.danger + " · " + city.name + " | Pehara";
   document.querySelector("link[rel=icon]").href = face(original[key] ? key : "bhu");
   $("directory").replaceChildren();
   $("workspace").textContent = city.name + " · " + pehara.danger;
@@ -805,8 +805,8 @@ function choose() {
 }
 function restart() {
   const box = $("modal"), version = data.version;
-  const form = h("form", { method: "dialog" }, h("h2", { id: "ask" }, "Restart the practice?"), h("p", {}, "Every practice report in every city goes back to the beginning."), h("div", { class: "pair" }, h("button", { class: "soft" }, "Keep going"), h("button", { class: "go", value: "yes" }, "Restart")));
-  form.onsubmit = (e) => { if (e.submitter?.value === "yes") void act(async () => { await request("command/clear", { confirm: "CLEAR", version }); forget(); landed.clear(); known = null; selected = ""; await request("practice/fill", { city: city.id, pehara: shield }); }, "The practice starts again.").then(() => { render(); frame(); rehearse(); }); };
+  const form = h("form", { method: "dialog" }, h("h2", { id: "ask" }, "Start over?"), h("p", {}, "Every report goes back to the beginning."), h("div", { class: "pair" }, h("button", { class: "soft" }, "Keep going"), h("button", { class: "go", value: "yes" }, "Restart")));
+  form.onsubmit = (e) => { if (e.submitter?.value === "yes") void act(async () => { await request("command/clear", { confirm: "CLEAR", version }); forget(); landed.clear(); known = null; selected = ""; await request("practice/fill", { city: city.id, pehara: shield }); }, "Everything starts again.").then(() => { render(); frame(); rehearse(); }); };
   box.replaceChildren(form);
   box.showModal();
 }
@@ -861,7 +861,7 @@ document.documentElement.addEventListener("pointerleave", () => { if (document.b
 $("link").append(icon("warning", 16), "Offline, last saved view");
 $("citiesButton").append(icon("cities", 19), h("span", {}, "All cities"));
 $("citiesButton").onclick = choose;
-$("again").append(icon("again", 18), h("span", {}, "Restart practice"));
+$("again").append(icon("again", 18), h("span", {}, "Start over"));
 $("again").onclick = restart;
 const mapTool = (sign, name, onclick) => h("button", {
   type: "button", "aria-label": name, onclick,
@@ -942,7 +942,7 @@ $("simulation").onclick = async () => {
     simulation = next;
   } catch (error) {
     simulation = false;
-    say("Simulation could not start. " + error.message, true);
+    say("The rescue desk could not start. " + error.message, true);
   } finally {
     if (!simulation) {
       data = emptyDesk();

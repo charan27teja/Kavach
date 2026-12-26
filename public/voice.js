@@ -71,7 +71,7 @@ class Call {
     if (m.setupComplete) {
       this.ready = true;
       this.on.ready();
-      this.send({ realtimeInput: { text: "(The caller just connected. In one short sentence, introduce the automated Pehara disaster line and ask what happened. Follow the session language and practice rules.)" } });
+      this.send({ realtimeInput: { text: "(The caller just connected. In one short sentence, introduce the automated Pehara disaster line and ask what happened. Follow the session language and rules.)" } });
     }
     const c = m.serverContent;
     if (c?.interrupted) this.hush();
@@ -148,7 +148,7 @@ export function talk(api, { where, city, done, form, notify, demo, submit }) {
       h("h2", { id: "voice-title" }, "Tell us what is happening"),
       div("voice-languages", ...Object.entries(WORDS).map(([k, w]) => h("button", { type: "button", lang: k, onclick: () => begin(k) }, icon("microphone", 22), w.hello))),
       button("Use the written form", "list", openForm, "soft"),
-      h("small", {}, (demo ? "Practice only. " : "") + "Google Gemini listens and answers. In danger, call ", h("a", { href: "tel:112" }, "112"), "."));
+      h("small", {}, "Google Gemini listens and answers. In danger, call ", h("a", { href: "tel:112" }, "112"), "."));
   }
   async function begin(k, again = false) {
     if (starting) return;

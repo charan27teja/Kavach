@@ -65,7 +65,7 @@ function show(id, cards, empty) {
 function card(item, target) {
   const review = h("p", {role:"status"});
   const read = h("button", {type:"button",onclick:async()=>{
-    const sharePracticeText = confirm("Send this fictional report text to Gemini if configured? Cancel for local review. Never send personal information.");
+    const sharePracticeText = confirm("Send this report text to Gemini if configured? Cancel for local review. Never send personal information.");
     read.disabled = true;
     review.textContent = "Reviewing…";
     try {

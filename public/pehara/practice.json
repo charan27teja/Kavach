@@ -995,7 +995,7 @@
    "quakes": [
     {
      "id": "bq1",
-     "name": "Practice earthquake",
+     "name": "Earthquake",
      "magnitude": 6.1,
      "depthKm": 16,
      "point": {

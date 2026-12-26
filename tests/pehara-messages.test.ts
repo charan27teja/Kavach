@@ -52,7 +52,7 @@ test("the first message is on the desk at once, and only what is missing is aske
   let [i] = d.all();
   assert.deepEqual([i.report.channel, i.report.hazard, i.report.region, i.report.priority, i.report.depth, i.report.people, i.resident!.grade], ["telegram", "flood", "hyderabad", "critical", "chest", null, 4]);
   assert.ok(i.report.point && i.status === "delivered" && !i.unitId, "nobody is sent by itself");
-  assert.match(d.sent[0].text, /Chaderghat[\s\S]*How many people[\s\S]*simulation[\s\S]*112/);
+  assert.match(d.sent[0].text, /Chaderghat[\s\S]*How many people[\s\S]*112/);
   assert.ok(typeof d.sent[0].ask === "object" && d.sent[0].ask.pin && d.sent[0].ask.keys);
   const asked = d.read.length;
   await d.say("a", "5");
@@ -62,7 +62,7 @@ test("the first message is on the desk at once, and only what is missing is aske
   await d.say("a", "", { point: { lat: 17.3771, lng: 78.4912 } });
   [i] = d.all();
   assert.deepEqual(i.report.point, { lat: 17.3771, lng: 78.4912 });
-  assert.doesNotMatch(last(d.sent).text, /simulation/, "the practice line is not repeated in every answer");
+  assert.doesNotMatch(last(d.sent).text, /112/, "the line about 112 is not repeated in every answer");
   assert.equal(d.all().length, 1);
   assert.equal(d.store.db.prepare("SELECT count(*) n FROM decisions WHERE incident=?").get(i.id)!.n, 3, "every earlier version is kept");
 });
@@ -144,7 +144,7 @@ test("greetings and questions never become reports, but a question waits for a p
   const { body } = await d.call("command/messages");
   assert.deepEqual(body.waiting.map((w: any) => w.text), ["is the metro running?"]);
   assert.equal((await d.call("command/messages", { to: body.waiting[0].id, text: "Yes, but not between Uppal and Nagole." })).status, 200);
-  assert.match(last(d.sent).text, /^Pehara practice desk: Yes/);
+  assert.match(last(d.sent).text, /^Pehara desk: Yes/);
   assert.equal((await d.call("command/messages")).body.waiting.length, 0);
 });
 
@@ -186,7 +186,7 @@ test("a voice note is written down, read like a text and kept for the officer", 
   await d.say("l", "", { media });
   const [i] = d.all();
   assert.deepEqual([i.report.people, i.resident!.recording, i.report.channel], [5, true, "telegram"]);
-  assert.match(d.sent[0].text, /రిపోర్ట్/, "answered in Telugu");
+  assert.match(d.sent[0].text, /మాకు అర్థమైంది/, "answered in Telugu");
   assert.equal(Buffer.from(d.store.db.prepare("SELECT clip FROM resident_audio WHERE incident=?").get(i.id)!.clip as Uint8Array).toString(), "sound");
   const silent = await desk(t, []);
   await silent.say("m", "", { media });
@@ -209,7 +209,7 @@ test("the sender hears when a crew is coming and when everybody is safe, once ea
   d.store.db.prepare("UPDATE incidents SET snapshot=json_set(snapshot,'$.status','accepted') WHERE id=?").run(id);
   await d.inbox.follow();
   await d.inbox.follow();
-  assert.match(last(d.sent).text, new RegExp(unit.name + " is on the way[\\s\\S]*simulation"));
+  assert.match(last(d.sent).text, new RegExp(unit.name + " is on the way[\\s\\S]*112"));
   assert.equal(d.sent.length, before + 1);
   d.store.db.prepare("UPDATE incidents SET snapshot=json_set(snapshot,'$.status','rescued') WHERE id=?").run(id);
   await d.inbox.follow();
@@ -228,7 +228,7 @@ test("only the officer sees the talk, and nobody sees the address of the sender"
   assert.deepEqual((await d.call("command/messages")).body.talks[id].map((m: any) => m.who), ["resident", "pehara", "resident", "pehara"]);
   assert.doesNotMatch(JSON.stringify(body) + JSON.stringify((await d.call("command")).body), /9811122233/);
   assert.equal((await d.call("command/messages", { to: id, text: "Stay on the roof." })).status, 200);
-  assert.deepEqual([last(d.sent).to, last(d.sent).text], ["+919811122233", "Pehara practice desk: Stay on the roof."]);
+  assert.deepEqual([last(d.sent).to, last(d.sent).text], ["+919811122233", "Pehara desk: Stay on the roof."]);
 });
 
 test("a call that rings back asks only for what is missing and ends as one report", async (t) => {
@@ -240,7 +240,7 @@ test("a call that rings back asks only for what is missing and ends as one repor
   assert.match(await step({ Digits: "4" }), /How deep is the water/);
   assert.equal(d.all()[0].report.depth, "unknown", "the levels in our own question are not an answer");
   assert.match(await step({ Digits: "2" }), /landmark/);
-  assert.match(await step({ SpeechResult: "I do not know" }), /rescue desk has your report[\s\S]*simulation/);
+  assert.match(await step({ SpeechResult: "I do not know" }), /rescue desk has your report[\s\S]*1 1 2/);
   const [i] = d.all();
   assert.deepEqual([d.all().length, i.report.channel, i.report.people, i.report.depth, i.report.hazard], [1, "voice", 4, "knee", "flood"]);
   assert.equal(d.sent.length, 0, "a caller hears the answers and gets no texts");

@@ -3,7 +3,7 @@ import {cityOf} from "./command-cities.js";
 
 export const hazards = {
   flood:["Flood","#1059b6","Median depth · metres"],
-  earthquake:["Earthquake","#a14e12","Impact rings · simulated ground motion"],
+  earthquake:["Earthquake","#a14e12","Impact rings · ground motion"],
   cyclone:["Cyclone","#6538a7","Track · wind speed by hour"],
   landslide:["Landslide","#986300","Slope zones · movement per hour"]
 };
@@ -15,7 +15,7 @@ const sample={
 export function model(data,kind,at) {
   if(data.desk!=="hyderabad") return [];
   if(kind!=="flood") return sample[kind].map(([name,lat,lng,value,buildings],i)=>({
-    id:kind+i,name,point:{lat,lng},value,detail:buildings+" buildings in the drill"
+    id:kind+i,name,point:{lat,lng},value,detail:buildings+" buildings"
   }));
   return data.signals.filter(s=>s.kind==="forecast" && s.at===at).map(({data:{name,point,forecast:f}})=>{
     const runs=f.runs.filter(r=>r!==null).sort((a,b)=>a-b);
@@ -59,7 +59,7 @@ export async function renderMap(data,kind,at,failed) {
     ...zones.map(z=>h("button",{class:"zone","data-area":z.id,onclick:()=>focus(z.point)},
       h("span",{},z.name,h("small",{},z.detail)),h("strong",{},z.value))),
     ...(!zones.length?[h("p",{},"No exercise zones for this city.")]:[]),
-    h("small",{},zones.length?(kind==="flood"?"Synthetic depth scenarios · Hyderabad replay · illustrative boundaries":"Pehara simulation · illustrative zones and exposure"):"Showing confirmed and reported pins only."),
+    h("small",{},zones.length?(kind==="flood"?"Depth scenarios · Hyderabad":"Zones and exposure"):"Showing confirmed and reported pins only."),
     h("div",{class:"pin-key"},h("b",{},located.length+" report pins")," · ",h("b",{},crews.length+" crews")),
     h("small",{},(reports.length-located.length)+" reports without a pin"));
   if(!ready) ready=import("./map.js").then(({createMap})=>createMap(document.querySelector("#map"),{mode(){},pick(){},select(){}}));

@@ -54,8 +54,8 @@ async function checkTelegram(token) {
   const call = async (method, body = {}) => (await get("https://api.telegram.org/bot" + token + "/" + method, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
   const me = await call("getMe");
   if (!me.ok) throw Error("Telegram did not accept this token.");
-  await call("setMyDescription", { description: "Pehara, a practice disaster desk for Hyderabad. Write or say what happened, where, and how many people need help. This is a simulation: no real rescue team will come. In a real emergency, call 112." });
-  await call("setMyShortDescription", { short_description: "Practice disaster desk. In a real emergency, call 112." });
+  await call("setMyDescription", { description: "Pehara, a disaster desk for Hyderabad. Write or say what happened, where, and how many people need help. Student project for a hackathon. If life is in danger, call 112." });
+  await call("setMyShortDescription", { short_description: "Disaster desk for Hyderabad. Hackathon project. If life is in danger, call 112." });
   return me.result;
 }
 async function checkSms(user, password) {

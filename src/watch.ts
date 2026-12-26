@@ -64,7 +64,7 @@ export function watchRoutes(router: Router, db: DatabaseSync, environment?: (reg
     const region = req.params.region;
     const id = req.body?.id;
     if (!cityOf(region) || !id || !drill(region, Date.now()).some(t => t.alert?.id === id))
-      return res.status(409).json({error: "This practice warning is no longer active."});
+      return res.status(409).json({error: "This warning is no longer active."});
     db.prepare("INSERT OR IGNORE INTO drill_ack VALUES (?,?)").run(id, Date.now());
     res.json(receipt.get(id));
   });

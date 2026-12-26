@@ -280,11 +280,11 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
   }
   /** Says what the desk has now and asks for the one thing it needs most. `before` is what it had understood until now. */
   function reply(key: string, i: Incident, first: boolean, exact = false, before = "") {
-    const t = thread(key)!, info = known(i.id)!, r = i.report, place = r.landmark ?? "", now = heardOf(i, t.lang), heard = now !== before ? now : "", bare = !first, lead: Line = first ? "got" : exact ? "exact" : "added", ask = (asked: string | null) => set(key, { asked });
+    const t = thread(key)!, info = known(i.id)!, r = i.report, place = r.landmark ?? "", now = heardOf(i, t.lang), heard = now !== before ? now : "", bare = !first, lead: Line = first ? (heard ? "noted" : "got") : exact ? "exact" : "added", ask = (asked: string | null) => set(key, { asked });
     if (i.unitId) return tell(key, "added", { bare: true, heard });
     if (!r.point) { ask("place"); return tell(key, "where", { bare, heard }, { pin: true }); }
     if (info.guess) { ask("hazard"); return tell(key, lead, { place, bare, heard, then: "kind" }, { keys: kinds[t.lang] }); }
-    if (info.radius > 300 && !info.hinted) { mark(i.id, { hinted: 1 }); ask(r.people === null ? "people" : "place"); return tell(key, "closer", { place, bare, heard, ...(r.people === null ? { then: "many" as const } : {}) }, { pin: true, ...(r.people === null ? { keys: counting } : {}) }); }
+    if (info.radius > 300 && !info.hinted) { mark(i.id, { hinted: 1 }); ask(r.people === null ? "people" : "place"); return tell(key, heard ? "exactly" : "closer", { place, bare, heard, ...(r.people === null ? { then: "many" as const } : {}) }, { pin: true, ...(r.people === null ? { keys: counting } : {}) }); }
     if (r.people === null) { ask("people"); return tell(key, lead, { place, bare, heard, then: "many" }, { keys: counting }); }
     ask(null);
     return tell(key, lead, { place, bare, heard });
@@ -440,7 +440,7 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
   router.post("/", async (req, res) => {
     const { to, text } = answer.parse(req.body), row = db.prepare("SELECT thread FROM message_cases WHERE incident=? UNION SELECT thread FROM message_log WHERE id=? AND waits=1").get(to, to), t = row && thread(String(row.thread));
     if (!t || !senders.has(t.via)) return res.status(409).json({ error: "This person cannot be answered from here." });
-    if (!await send(t, "Pehara practice desk: " + text, false, "officer", false, known(to) ? to : null)) return res.status(502).json({ error: VIAS[t.via] + " did not take the message." });
+    if (!await send(t, "Pehara desk: " + text, false, "officer", false, known(to) ? to : null)) return res.status(502).json({ error: VIAS[t.via] + " did not take the message." });
     db.prepare("UPDATE message_log SET waits=0 WHERE id=?").run(to);
     res.json({ ok: true });
   });

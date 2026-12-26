@@ -106,7 +106,7 @@ export function commandMonitor({ read, render, getMap }) {
     return {node, update() {
       if (tab !== "dashboard") {
         node.replaceChildren(h("h1",{},name),h("p",{}, "No operational " + name.toLowerCase() + " feed is connected for " + city.name + "."),
-          h("p",{}, "Switch to Simulation to work with practice data."));
+          h("p",{}, "Switch to Rescue to work with reports and crews."));
         return;
       }
       const row = reader.feeds[key];

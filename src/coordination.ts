@@ -45,13 +45,13 @@ export function coordination(store: SqliteIncidents, state: () => State, city: s
     const body = z.strictObject({ seat }).parse(req.body);
     const id = key(res);
     const prior = seats.get(id);
-    if (prior && prior.seat !== body.seat) return res.status(409).json({ error: "Open a separate practice session." });
+    if (prior && prior.seat !== body.seat) return res.status(409).json({ error: "Open a separate session." });
     seats.set(id, { seat: body.seat, expires: res.locals.staff.until });
     res.json({ exercise: true, seat: body.seat });
   });
   router.use((_req, res, next) => {
     const selected = seats.get(key(res))?.seat;
-    if (!selected) return res.status(403).json({ error: "Open a practice seat first." });
+    if (!selected) return res.status(403).json({ error: "Open a seat first." });
     res.locals.seat = selected;
     res.locals.desk = selected === "state" ? province : selected === "national" ? "india" : city;
     next();
@@ -117,7 +117,7 @@ export function coordination(store: SqliteIncidents, state: () => State, city: s
       for (const [id, entry] of seats) if (entry.expires <= Date.now()) seats.delete(id);
       alerts.tick();
       for (const push of subscribers) push();
-    } catch { console.error("Practice coordination refresh failed. Retrying."); }
+    } catch { console.error("Coordination refresh failed. Retrying."); }
   }, 500);
   timer.unref();
   return { router, close() { clearInterval(timer); for (const stream of streams) stream.end(); } };

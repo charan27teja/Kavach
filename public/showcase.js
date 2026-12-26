@@ -67,7 +67,7 @@ export async function pairDevices(api, notify) {
       div("pair-grid",
         card("resident", "Resident", "/", "Set a pin, then request a rescue."),
         card("operator", "Operator", "/operator", "Select any available boat.")),
-      h("small", {}, pair.origin.startsWith("https:") ? "Simulation. Use fictional details. Voice and location work on this link." : "Simulation. Use fictional details and a map pin. Voice and GPS need the secure link: start with npm run share. If a link won’t open, check that the network allows devices to reach each other."),
+      h("small", {}, pair.origin.startsWith("https:") ? "Voice and location work on this link." : "Use a map pin. Voice and GPS need the secure link: start with npm run share. If a link won’t open, check that the network allows devices to reach each other."),
     ] : [line("No private network is available. Connect to Wi-Fi or a hotspot and restart the app."),
       line("Open / and /operator in separate tabs. Select any available boat.")]);
   document.body.append(box);

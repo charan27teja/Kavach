@@ -18,7 +18,7 @@ S = {
 "turn_on": ("Turn on Bluetooth", "ब्लूटूथ चालू करें", "బ్లూటూత్ ఆన్ చేయండి"),
 "need_bluetooth": ("Without Bluetooth, other phones cannot hear your SOS.", "ब्लूटूथ के बिना दूसरे फ़ोन आपका SOS नहीं सुन सकते।", "బ్లూటూత్ లేకుండా ఇతర ఫోన్లు మీ SOS వినలేవు."),
 "talk": ("Voice agent", "वॉइस एजेंट", "వాయిస్ ఏజెంట్"), "call_112": ("Call 112", "112 पर कॉल", "112కు కాల్"),
-"practice": ("Practice. In a real emergency, call 112.", "यह अभ्यास है। असली आपातकाल में 112 पर कॉल करें।", "ఇది ప్రాక్టీస్. నిజమైన అత్యవసరంలో 112 కు కాల్ చేయండి."),
+"practice": ("If life is in danger, call 112.", "जान को खतरा हो तो 112 पर कॉल करें।", "ప్రాణాపాయం ఉంటే 112 కు కాల్ చేయండి."),
 "calling": ("Calling for help", "मदद के लिए पुकार रहे हैं", "సహాయం కోసం పిలుస్తోంది"),
 "desk_has_it": ("The desk has your SOS", "डेस्क को आपका SOS मिल गया", "డెస్క్‌కు మీ SOS అందింది"),
 "crew_coming": ("A crew is on the way", "बचाव दल रास्ते में है", "రక్షణ బృందం వస్తోంది"), "all_safe": ("Everyone is safe", "सब सुरक्षित हैं", "అందరూ క్షేమం"),

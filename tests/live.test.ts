@@ -13,7 +13,7 @@ test("monitoring is the default command page and exercises are explicit", async 
   const desk = await page("/admin");
   assert.match(desk, /src="\/command\.js"/);
   assert.match(desk, /data-mode="live"/);
-  assert.match(desk, /role="switch" aria-label="Simulation" aria-checked="false"/);
+  assert.match(desk, /role="switch" aria-label="Rescue desk" aria-checked="false"/);
   for (const url of ["/", "/command", "/admin?hazard=jal", "/admin?practice=1&hazard=cyclone"])
     assert.equal(await page(url), desk);
   assert.equal((await fetch(base + "/live.html")).status, 404);
