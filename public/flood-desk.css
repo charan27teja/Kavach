@@ -115,6 +115,7 @@ body[data-kavach] .dash {
   & [data-k="via-telegram"], & .via:has(use[href$="#plane"]) { --mark: url("/kavach/desk-icons.svg#telegram"); }
   & [data-k="via-app"], & .via:has(use[href$="#mobile"]) { --mark: url("/kavach/desk-icons.svg#app"); }
   & [data-k="via-field"], & .via:has(use[href$="#radio"]) { --mark: url("/kavach/desk-icons.svg#field"); }
+  & [data-k="via-relay"], & .via:has(use[href$="#signal"]) { --mark: url("/kavach/desk-icons.svg#relay"); }
 
   & .key li i, & .tile .ping, & .origins .origin i, & .origins .origin:hover i {
     background: transparent var(--mark) center / 88% no-repeat;
@@ -537,7 +538,7 @@ body[data-kavach] .dash {
 }
 
 /* The river level button stands beside Explore, and its board opens below both. */
-#atlas #gaugeButton {top:72px;left:247px;border-radius:11px;box-shadow:var(--panel-shadow, var(--shadow))}
+#atlas #gaugeButton {top:72px;left:272px;border-radius:11px;box-shadow:var(--panel-shadow, var(--shadow))}
 #atlas > .map-depth {border-radius:11px}
 #top #support {text-decoration:none}
 #top #support:hover {text-decoration:underline;text-underline-offset:4px}

@@ -56,6 +56,7 @@ export const sources = {
   telegram: { label: "Telegram", by: "on Telegram", icon: "plane" },
   app: { label: "App", by: "in the app", icon: "mobile" },
   field: { label: "Field radio", by: "by field radio", icon: "radio" },
+  relay: { label: "Offline SOS", by: "from a phone without internet", icon: "signal" },
 };
 export const kit = {
   boat: { label: "Rescue boat", model: "boat", icon: "boat" },

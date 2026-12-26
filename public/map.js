@@ -228,6 +228,7 @@ export async function createMap(box, on) {
     });
     map.on("movestart", (e) => e.originalEvent && collapse());
     map.on("moveend", moved);
+    map.on("zoomend", () => on.zoomed?.());
     map.addSource("past", { type: "geojson", data: collection([]) });
     map.addLayer({ id: "past", type: "fill", source: "past", paint: { "fill-color": "#2478c7", "fill-opacity": 0.2 } });
     map.addLayer({ id: "past-edge", type: "line", source: "past", paint: { "line-color": "#1b64ab", "line-width": 2, "line-dasharray": [2.5, 2] } });
@@ -637,6 +638,7 @@ export async function createMap(box, on) {
     },
     home: (quick = false) => (quick && GL ? map.jumpTo({ center: xy(city.center), zoom: cityZoom(), pitch: 0, bearing: 0 }) : focus(city.center, cityZoom())),
     river: () => focus(river, Math.min(14, Math.max(12.8, Math.log2((box.clientWidth * 360) / (512 * 0.047))))),
+    zoomed: () => map.getZoom(),
     zoom: (d) => {
       collapse();
       if (chase && !chase.free) return void (chase.zoom = Math.max(14.8, Math.min(18.8, chase.zoom + d / 2)));

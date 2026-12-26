@@ -9,19 +9,24 @@ import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { createLiveGateway, hedged } from "./ai/gateway.ts";
+import { listener } from "./ai/listener.ts";
+import type { LineIn } from "./channels.ts";
 import { loadCity } from "./city.ts";
 import { operations } from "./operations.ts";
 import { seismograph } from "./seismograph.ts";
 import { haversineKm } from "./geo.ts";
 import { startMobile } from "./mobile-access.ts";
 import { practiceReaders } from "./ai/practice-readers.ts";
+import { messages, type Place } from "./messages.ts";
+import { openLines } from "./message-lines.ts";
 import { phoneLine, type PhoneOptions } from "./phone.ts";
 import { voices } from "./phone-lines.ts";
 import { Places, sound } from "./places.ts";
 import type { PracticeReaders } from "./report-queue.ts";
 import { region, reportInput, type ReportInput } from "./shared/contracts.ts";
+import { sosDesk } from "./sos-desk.ts";
+import { startRadio } from "./sos-radio.ts";
 import { supportDesk } from "./support-desk.ts";
-import { openLink } from "./tunnel.ts";
 // The page and the server make the same practice scene from the same file, so it is never sent between them.
 // @ts-expect-error Browser code has no type file.
 import { cities, cityOf } from "../public/command-cities.js";
@@ -40,7 +45,7 @@ const test = z.strictObject({ city: region.refine((id) => cityOf(id), "There is 
 const since = z.number().optional(); // when the window started this test
 const fill = test.extend({ since, next: z.boolean().optional(), only: z.literal("crews").optional() });
 
-export function kavach(options: { regional?: boolean; ground?: ReturnType<typeof seismograph>; file: string; key: string; clock?: () => number; practiceClock?: () => number; alertPolicy?: typeof import("./duty-alerts.ts").defaultPolicy; practiceReaders?: PracticeReaders; environment?: ReturnType<typeof environmentMonitor>; storms?: ReturnType<typeof cycloneMonitor> }) {
+export function kavach(options: { regional?: boolean; ground?: ReturnType<typeof seismograph>; file: string; key: string; clock?: () => number; practiceClock?: () => number; alertPolicy?: typeof import("./duty-alerts.ts").defaultPolicy; practiceReaders?: PracticeReaders; hear?: Parameters<typeof messages>[1]["hear"]; everywhere?: boolean; environment?: ReturnType<typeof environmentMonitor>; storms?: ReturnType<typeof cycloneMonitor> }) {
   mkdirSync(dirname(options.file), { recursive: true });
   if (!existsSync(options.key)) writeFileSync(options.key, randomBytes(32).toString("hex"), { mode: 0o600 });
   const key = readFileSync(options.key, "utf8").trim();
@@ -166,6 +171,26 @@ export function kavach(options: { regional?: boolean; ground?: ReturnType<typeof
     app.locals.support = support.store;
     app.use(support.router);
   }
+  // Calls for help from phones without internet: by Bluetooth, by SMS, or brought by another phone.
+  const near = new Map<string, { name: string; point: { lat: number; lng: number } }[]>();
+  const sos = app.locals.sos = sosDesk(desk.locals.incidents, {
+    cities, clock: options.clock, home: cityOf(process.env.SOS_CITY?.trim() || "hyderabad")?.id,
+    places(city) {
+      if (!near.has(city)) near.set(city, [...(city === "hyderabad" ? loadCity().localities.map(({ name, lat, lng }) => ({ name, point: { lat, lng } })) : []),
+        ...((places[city]?.hoods ?? []) as [string, number, number][]).map(([name, lat, lng]) => ({ name, point: { lat, lng } }))]);
+      return near.get(city)!;
+    },
+  });
+  app.use(sos.router);
+  // Telegram, SMS and ring-back calls. They reach the desk only once src/message-lines.ts opens the services.
+  const finders = new Map<string, ReturnType<typeof placeFinder>>(), finder = (id: string) => finders.get(id) ?? finders.set(id, placeFinder(id)).get(id)!;
+  const inbox = app.locals.messages = messages(desk.locals.incidents, {
+    ...(options.everywhere ? {} : { served: { ids: ["hyderabad"], km: loadCity().radiusKm } }), // the other cities are future scope
+    cities, home: cityOf(process.env.MESSAGE_CITY?.trim() || "hyderabad")?.id ?? "hyderabad", usual: (id) => kavachs[cityOf(id).kavach].hazard,
+    find: (id, place, area) => finder(id).find(place, area), mention: (id, text) => finder(id).mention(text), beside: (id, point) => finder(id).beside(point),
+    sos, readers: options.practiceReaders, hear: options.hear, clock: options.clock, again: desk.locals.reading.retry, lines: () => app.locals.lines?.list() ?? [],
+  });
+  desk.locals.command.use("/messages", inbox.router);
   app.use(desk);
   return app;
 }
@@ -178,10 +203,13 @@ function oneSlip(a: string, b: string): boolean {
   return a !== b && (a.slice(i + 1) === b.slice(i) || a.slice(i + 1) === b.slice(i + 1));
 }
 /** Finds a spoken place in one city. Hyderabad has a full list, the other cities their well-known areas. */
-export function placeFinder(city: string): Pick<PhoneOptions, "find"> & { names: string[] } {
+export function placeFinder(city: string): Pick<PhoneOptions, "find"> & { names: string[]; mention(text: string): Place | null; beside(point: { lat: number; lng: number }): string } {
   if (city === "hyderabad") {
     const known = new Places(loadCity());
-    return { names: known.names, find(place, area) {
+    return { names: known.names, beside: (p) => known.beside(p), mention(text) {
+      const at = known.mention(text);
+      return at && { name: at.name, point: { lat: at.lat, lng: at.lng }, radius: at.radius };
+    }, find(place, area) {
       // The search forgives one wrong letter. On the phone that can be another real place: "Laad Bazaar" near Charminar
       // is not the Lal Bazaar 13 km away. So such a name counts only when an area the caller named confirms it.
       let at = known.find(place, area);
@@ -196,7 +224,14 @@ export function placeFinder(city: string): Pick<PhoneOptions, "find"> & { names:
   }
   const hoods = (places[city]?.hoods ?? []) as [string, number, number][], bySound = new Map<string, typeof hoods>();
   for (const h of hoods) bySound.set(sound(h[0]), [...(bySound.get(sound(h[0])) ?? []), h]);
-  return { names: hoods.map(([name]) => name), find(place, area) {
+  const spot = ([name, lat, lng]: [string, number, number]) => ({ name, point: { lat, lng }, radius: 1000 });
+  return { names: hoods.map(([name]) => name), mention(text) {
+    const said = hoods.filter(([name]) => new RegExp("(?<![\\p{L}\\p{N}])" + name.replace(/[^\p{L}\p{N} ]/gu, ".") + "(?![\\p{L}\\p{N}])", "iu").test(text));
+    return said.length === 1 ? spot(said[0]) : null;
+  }, beside(p) {
+    const near = hoods.map((h) => ({ h, km: haversineKm(p, spot(h).point) })).sort((a, b) => a.km - b.km)[0];
+    return near && near.km < 2 ? "Near " + near.h[0] : "Shared location";
+  }, find(place, area) {
     for (const part of [place, ...area.split(",")]) {
       const same = bySound.get(sound(part)) ?? [];
       if (same.length === 1) return { name: same[0][0], point: { lat: same[0][1], lng: same[0][2] }, radius: 1000 }; // two places with one name are never guessed between
@@ -205,15 +240,15 @@ export function placeFinder(city: string): Pick<PhoneOptions, "find"> & { names:
   } };
 }
 
-/** Answers phone calls from Exotel and puts each one on the practice desk. See docs/phone-line.md. */
-function answerCalls(desk: number, keyFile: string) {
+/** Answers phone calls from Exotel and puts each one on the practice desk. It shares the public link of the messages. See docs/phone-line.md. */
+function answerCalls(desk: number, keyFile: string): LineIn | undefined {
   const gemini = process.env.GEMINI_API_KEY?.trim(), city = cityOf(process.env.PHONE_CITY?.trim() || "hyderabad");
-  if (!gemini) return console.warn("Phone: add GEMINI_API_KEY to .env. The line needs it to listen.");
-  if (!city) return console.warn("Phone: PHONE_CITY is not one of the cities of the control room.");
+  if (!gemini) return void console.warn("Phone: add GEMINI_API_KEY to .env. The line needs it to listen.");
+  if (!city) return void console.warn("Phone: PHONE_CITY is not one of the cities of the control room.");
   // The address must survive a restart, because it is pasted into Exotel. It comes from a key only this computer holds.
   const secret = createHmac("sha256", readFileSync(keyFile, "utf8").trim()).update("phone line").digest("hex").slice(0, 48);
-  const speech = voices(new URL("../data/phone-lines", import.meta.url)), port = Number(process.env.PHONE_PORT ?? 3110);
-  if (speech.missing.length) return console.warn("Phone: " + speech.missing.length + " sentences have no recording. Run npm run phone:voice first.");
+  const speech = voices(new URL("../data/phone-lines", import.meta.url));
+  if (speech.missing.length) return void console.warn("Phone: " + speech.missing.length + " sentences have no recording. Run npm run phone:voice first.");
   const report = async (r: ReportInput) => {
     const res = await fetch("http://127.0.0.1:" + desk + "/api/v1/reports", { method: "POST", body: JSON.stringify(r), signal: AbortSignal.timeout(9000),
       headers: { "content-type": "application/json", "x-session-id": randomBytes(32).toString("hex") } });
@@ -221,11 +256,7 @@ function answerCalls(desk: number, keyFile: string) {
   };
   const line = phoneLine({ secret, city, usual: kavachs[city.kavach].hazard, ai: hedged(createLiveGateway(24), 5000), voices: speech, ...placeFinder(city.id), report });
   const ready = (url: string) => console.log("Phone: paste this address into the Voicebot applet in Exotel:\n  " + url.replace(/^http/, "ws").replace(/\/$/, "") + "/exotel/" + secret);
-  line.on("error", () => console.warn("Phone: port " + port + " is in use. Close the other copy, or set PHONE_PORT."));
-  line.listen(port, "127.0.0.1", () => {
-    if (process.env.PHONE_LINK) return ready(process.env.PHONE_LINK.trim());
-    openLink(port, { ready, down: (why) => console.warn("Phone: no public link. " + why) });
-  });
+  return { ready, down: (why: string) => console.warn("Phone: no public link. " + why), upgrade: (...call: Parameters<LineIn["upgrade"]>) => void line.emit("upgrade", ...call) };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -236,7 +267,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const ground = seismograph();
   let readers: PracticeReaders | undefined;
   try { readers = practiceReaders(process.env); } catch (error) { console.warn("Reports wait for an officer, no model reads them. " + (error as Error).message); }
-  const app = kavach({ environment, storms, ground, practiceReaders: readers, file: "var/kavach-exercise.sqlite", key });
+  const app = kavach({ environment, storms, ground, practiceReaders: readers, hear: listener(process.env), everywhere: process.env.KAVACH_CITIES?.trim() === "all", file: "var/kavach-exercise.sqlite", key });
   app.listen(port, "127.0.0.1", (error?: Error) => { // Express also calls this when the port cannot be opened
       if (error) {
         console.error((error as NodeJS.ErrnoException).code === "EADDRINUSE" ? "Port " + port + " is in use. Close the other copy of Kavach first, or set PORT." : error.message);
@@ -249,6 +280,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       if (readers?.local) console.log("Text reports are read by " + readers.local.model + (readers.local.location === "hosted" ? readers.canShare?.("", 0, false, "local") ? ", which is hosted" : ", but KAVACH_MODEL_SHARE is not yes, so nothing is sent" : ", on this computer"));
       // Residents get their own port. Officer pages do not exist there.
       try { startMobile(app, port, process.env).on("error", (e) => console.warn("The resident entry did not open: " + e.message)); } catch (e) { console.warn("The resident entry did not open: " + (e as Error).message); }
-      if (process.argv.includes("--phone")) answerCalls(port, key);
-    }).on("close", () => { environment.stop(); storms.stop(); ground.stop(); });
+      app.locals.lines = openLines(app.locals.messages, process.env, process.argv.includes("--phone") ? answerCalls(port, key) : undefined);
+      if (process.platform === "win32" && process.env.KAVACH_BLUETOOTH?.trim().toLowerCase() !== "off") app.locals.radio = startRadio(app.locals.sos);
+    }).on("close", () => { environment.stop(); storms.stop(); ground.stop(); app.locals.radio?.close(); });
 }

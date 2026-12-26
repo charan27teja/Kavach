@@ -6,14 +6,14 @@ This is source for a platform WebView app. It has two launcher entries, one for 
 
 The project targets API 35 and requires Android 9 or later with a current Android System WebView. The Android SDK, Gradle and Android Gradle Plugin are required for an APK. No wrapper, signing keys or certificates are included. Do not put credentials in the project. The default build has no destination and displays a configuration message.
 
-On an approved Android build machine with the required tooling already cached, set `practiceOrigin` in the ignored `android/gradle.properties` to the dedicated phone listener's HTTPS origin, including its port when nonstandard. Use a trusted certificate and a canonical lowercase hostname with no trailing slash, path or default port. Keep the officer listener private. Run `gradle --offline assembleDebug` from this directory. This build and installation have not been performed here.
+On an approved Android build machine with the required tooling already cached, set `practiceOrigin` in the ignored `android-web/gradle.properties` to the dedicated phone listener's HTTPS origin, including its port when nonstandard. Use a trusted certificate and a canonical lowercase hostname with no trailing slash, path or default port. Keep the officer listener private. Run `gradle --offline assembleDebug` from this directory. This build and installation have not been performed here.
 
 ## Host checks
 
 From the repository root, with an existing JDK, run the following to check only the pure Java origin and navigation rules.
 
 ```powershell
-javac -d tmp/android-check android/src/main/java/org/kavach/practice/MobileScope.java android/checks/ScopeTest.java
+javac -d tmp/android-check android-web/src/main/java/org/kavach/practice/MobileScope.java android-web/checks/ScopeTest.java
 java -cp tmp/android-check org.kavach.practice.ScopeTest
 ```
 

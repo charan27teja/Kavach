@@ -32,7 +32,11 @@ Read the [API guide](docs/shared-api.md), [shared types](src/shared/contracts.ts
 
 ## Open the Kavach control room
 
-Run `npm run kavach` and open [the control room](http://127.0.0.1:3215/admin). One server runs everything: the control room, the [city, state and national support desks](docs/support-desk.md), the [duty desk](docs/sriram-practice.md) and a separate port for residents. Text reports are read by [Gemma 4 26B](docs/gemma.md) once it is connected, and `npm run phone` adds the [phone line](docs/phone-line.md). Select a city and open Floods, Earthquakes, Cyclones or Landslides for a full map and time series. The [monitoring guide](docs/monitoring.md) explains data coverage and gaps. Use each hazard’s Test meter for a fictional exercise. The combined practice server runs with local data and external feeds disabled by default.
+Run `npm run kavach` and open [the control room](http://127.0.0.1:3215/admin). One server runs everything: the control room, the [city, state and national support desks](docs/support-desk.md), the [duty desk](docs/sriram-practice.md) and a separate port for residents. Text reports are read by [Gemma 4 26B](docs/gemma.md) once it is connected, and `npm run phone` adds the [phone line](docs/phone-line.md). Telegram, SMS and calls that ring back are connected with `npm run connect` ([guide](docs/messages.md)). Select a city and open Floods, Earthquakes, Cyclones or Landslides for a full map and time series. The [monitoring guide](docs/monitoring.md) explains data coverage and gaps. Use each hazard’s Test meter for a fictional exercise. The combined practice server runs with local data and external feeds disabled by default.
+
+## Call for help without a network
+
+The Android app in `android` sends an SOS through the internet, by SMS or from phone to phone by Bluetooth, and the control room counts it once. See the [offline SOS guide](docs/offline-sos.md).
 
 ## Monitor public environmental data
 

@@ -24,15 +24,16 @@ A number that stays after the trial needs company documents (KYC). Check the pri
 ## Start it
 
 1. Put `GEMINI_API_KEY` in `.env`. The free link needs `tmp/cloudflared.exe` (`npm run link` installs it).
-2. Run `npm run phone`. The desk opens on port 3215 and the phone line on port 3110.
+2. Run `npm run phone`. The desk opens on port 3215. The phone line shares port 3100 and the public link with [SMS and call back](messages.md).
 3. Copy the address that starts with `wss://` into the Voicebot applet and save.
 4. Call the number.
 
 | Setting in `.env` | Meaning | Without it |
 |---|---|---|
 | `PHONE_CITY` | City of the reports, such as `delhi` | `hyderabad` |
-| `PHONE_PORT` | Port of the phone line | `3110` |
-| `PHONE_LINK` | Your own fixed `https://` address that leads to the phone port | A free link that **changes at every start**, so step 3 has to be done again |
+| `PHONE_NUMBER` | The number people dial, shown on the desk under Messages | No number is shown |
+| `HOOK_PORT` | Port that the public link leads to | `3100` |
+| `PUBLIC_HOOK_URL` | Your own fixed `https://` address that leads to that port | A free link that **changes at every start**, so step 3 has to be done again |
 
 If it says that the network blocks the free link, use a phone hotspot. College and office networks often block it.
 

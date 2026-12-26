@@ -1,0 +1,8 @@
+# hex|id|minute|lat|lng|accuracy|people|vulnerable|hazard|priority|depth|where|safe|update|hops
+4b11a1b2c3d45ac098b7c1b7d1850d0c2104e49f|2712847316|29711040|17.3797|78.4947|16|6|1|flood|critical|waist|roof|0|1|0
+4b11000000015ac78e1fd6b63c090040003255d0|1|29711047|9.9312|76.2673|4|-|0|cyclone|critical|unknown|unknown|0|0|3
+4b11ffffffff4520ffffffffffffff234ef09fd0|4294967295|29771040|-|-|-|127|1|earthquake|critical|unknown|upstairs|0|62|15
+4b11123456785b3b4fd4bfeb86cf0273bf1ac1a3|305419896|29711163|-33.8688|151.2093|1000|1|0|landslide|critical|chest|vehicle|1|63|1
+4b11000000635abf80000080000004a5c07fc7b0|99|29711039|0|0|33000|2|0|other|standard|ankle|tree|0|16|7
+4b11800000005abfa8b200b6e777508a812182c0|2147483648|29776575|28.6139|77.209|2|40|0|fire|urgent|knee|street|0|33|2
+4b110000004d5ac09272d0b72daa06126f052248|77|29711040|12.9716|77.5946|20|3|0|flood|critical|chest|ground|0|47|0

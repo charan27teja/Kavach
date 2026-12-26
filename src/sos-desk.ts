@@ -1,0 +1,148 @@
+// Puts an offline SOS on the desk. One SOS arrives many times, through many phones and in several ways, and counts once.
+import { createHash } from "node:crypto";
+import express from "express";
+import { z } from "zod";
+import { haversineKm } from "./geo.ts";
+import { practiceReport } from "./practice-report.ts";
+import type { Incident } from "./shared/contracts.ts";
+import type { SqliteIncidents } from "./shared/sqlite-incidents.ts";
+import { type Answer, answerSms, codeOf, decodeSos, encodeAnswers, encodeSos, fromHex, type Sos, sosOfSms, toHex } from "./sos-packet.ts";
+
+export type Way = "bluetooth" | "internet" | "sms";
+type Place = { name: string; point: { lat: number; lng: number } };
+type City = { id: string; center: { lat: number; lng: number } };
+const OWNER = "offline-sos", QUIET = 10 * 60_000, OLD = 24 * 3600_000, AHEAD = 40;
+/** New cases a minute from one address. Many phones can share one address, and a listening box brings the calls of a whole street, so this is far above any real flood. */
+const FRESH = 600;
+const clean = (s: Sos) => ({ update: s.update, people: s.people, vulnerable: s.vulnerable, where: s.where, safe: s.safe, hops: s.hops, ...(s.accuracy ? { accuracy: s.accuracy } : {}) });
+
+/** The same SOS always gets the same receipt, whoever brings it. */
+export function receipt(s: Pick<Sos, "id">) {
+  const h = createHash("sha256").update("kavach-sos:" + s.id).digest("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+const spot = { unknown: "", roof: " on a roof", upstairs: " upstairs", ground: " on the ground floor", street: " in the street", vehicle: " in a vehicle", tree: " in a tree" };
+export function words(s: Sos) {
+  const who = s.people === null ? "Number of people not known" + (spot[s.where] && "," + spot[s.where]) : s.people + (s.people === 1 ? " person" : " people") + spot[s.where];
+  return ["Offline SOS " + codeOf(s.id) + ".", who + ".", s.depth !== "unknown" && "Water up to the " + s.depth + ".", s.vulnerable && "Somebody cannot move alone.", s.safe && "They say they are safe now."].filter(Boolean).join(" ");
+}
+/** 1 to 4 for the water picture of the control room. */
+const grade = (s: Sos) => ["unknown", "ankle", "knee", "waist", "chest"].indexOf(s.depth);
+
+export function sosDesk(store: SqliteIncidents, options: { cities: City[]; places(city: string): Place[]; home?: string; clock?: () => number }) {
+  const now = options.clock ?? Date.now, home = options.home ?? "hyderabad";
+  const heard = new Map<number, { last: number; phones: Set<string>; ways: Set<Way>; best: number }>();
+  // Only an SOS that came by text needs its number later, for the answers by text.
+  store.db.exec("CREATE TABLE IF NOT EXISTS sos_texts(incident TEXT PRIMARY KEY REFERENCES incidents(id) ON DELETE CASCADE, number INTEGER NOT NULL) STRICT");
+  const listeners = new Set<() => void>();
+  const changed = () => { for (const f of listeners) f(); };
+  const row = (id: number) => store.db.prepare("SELECT id FROM incidents WHERE owner=? AND receipt=?").get(OWNER, receipt({ id }));
+  const find = (id: number) => { const r = row(id); return r ? store.get(String(r.id))!.incident : null; };
+
+  function cityFor(s: Sos) {
+    if (!s.point) return home;
+    return options.cities.map((c) => ({ c, km: haversineKm(c.center, s.point!) })).sort((a, b) => a.km - b.km)[0]?.c.id ?? home;
+  }
+  function nearest(s: Sos, city: string) {
+    const near = s.point && options.places(city).map((p) => ({ p, km: haversineKm(p.point, s.point!) })).sort((a, b) => a.km - b.km)[0];
+    return (near && near.km < 4 ? "Near " + near.p.name + " · " : "SOS ") + codeOf(s.id);
+  }
+  const facts = (s: Sos): Pick<Incident["report"], "people" | "priority" | "details" | "depth" | "point"> => ({
+    details: words(s), priority: s.priority, people: s.people, ...(s.hazard === "flood" && s.depth !== "unknown" ? { depth: s.depth } : {}), ...(s.point ? { point: s.point } : {}),
+  });
+  function news(id: number, way: Way, from: string) {
+    const h = heard.get(id) ?? { last: 0, phones: new Set<string>(), ways: new Set<Way>(), best: 15 };
+    h.last = now(); h.ways.add(way); if (h.phones.size < 500) h.phones.add(way + from);
+    heard.set(id, h);
+    if (heard.size > 5000) for (const [k, x] of heard) if (now() - x.last > QUIET) heard.delete(k); // the cases themselves stay in the database
+    return h;
+  }
+
+  /** Takes one packet. "new" is a new case, "updated" added something, "known" was here before, "refused" is not a usable SOS. */
+  function take(packet: Uint8Array, way: Way, from = ""): { result: "new" | "updated" | "known" | "refused"; id?: number; answer?: Answer } {
+    const s = decodeSos(packet, now());
+    if (!s || now() - s.writtenAt > OLD) return { result: "refused" };
+    const h = news(s.id, way, from), old = find(s.id);
+    if (!old) {
+      // Full protection against a flood of made-up calls needs a real sign-in. Until then the desk stays usable.
+      if ([...heard.values()].filter((x) => now() - x.last < 60_000).length > 60 * AHEAD) return { result: "refused" };
+      const region = cityFor(s), item = practiceReport({ clientReportId: receipt(s), region, hazard: s.hazard, channel: "relay", landmark: nearest(s, region), ...facts(s) }, new Date(now()).toISOString());
+      item.sos = { code: codeOf(s.id), writtenAt: new Date(s.writtenAt).toISOString(), ways: [way], ...clean(s) };
+      item.resident = { grade: grade(s) };
+      const done = store.insert(OWNER, item);
+      if (!done.ok) return { result: "refused" };
+      h.best = s.hops; changed();
+      return { result: "new", id: s.id, answer: "received" };
+    }
+    const newer = s.update > (old.sos?.update ?? 0), shorter = s.hops < (old.sos?.hops ?? 15), fresh = !old.sos?.ways.includes(way);
+    if (newer || shorter || fresh) amend(old.id, s, way, newer);
+    if (newer) changed();
+    return { result: newer ? "updated" : "known", id: s.id, answer: answer(s.id) };
+  }
+  /** The audit log keeps every earlier version, so what they sent first is never lost. */
+  function amend(id: string, s: Sos, way: Way, newer: boolean) {
+    store.transact(() => {
+      const stored = store.db.prepare("SELECT snapshot FROM incidents WHERE id=?").get(id), item = JSON.parse(String(stored!.snapshot)) as Incident, at = new Date(now()).toISOString();
+      const ways = [...new Set([...item.sos!.ways, way])];
+      if (!newer) item.sos = { ...item.sos!, ways, hops: Math.min(item.sos!.hops, s.hops) };
+      else {
+        const { point, ...rest } = facts(s);
+        delete item.report.depth;
+        Object.assign(item.report, rest, point ? { point } : {});
+        item.sos = { ...item.sos!, ...clean(s), ways, hops: Math.min(item.sos!.hops, s.hops) };
+        item.resident = { ...item.resident, grade: grade(s) };
+        item.outstanding = s.people === null ? null : Math.max(0, s.people - item.rescued);
+        item.revision++;
+        item.events.push({ ...item.events.at(-1)!, actor: "resident", action: "locate", decisionBy: undefined, at, revision: item.revision });
+      }
+      store.db.prepare("UPDATE incidents SET revision=?,snapshot=? WHERE id=?").run(item.revision, JSON.stringify(item), id);
+      if (newer) store.db.prepare("INSERT INTO decisions VALUES (?,?,?,?,?,?)").run(id, item.revision, "resident", at, "sos update", JSON.stringify({ ...item, events: item.events.slice(-1) }));
+    });
+  }
+  function answer(id: number): Answer {
+    const i = find(id);
+    return !i ? "none" : i.status === "rescued" ? "safe" : i.unitId ? "sent" : "received";
+  }
+  /** The answers to repeat by Bluetooth: for every SOS that is still in the air, the newest first. */
+  function answers(limit = 16): Uint8Array[] {
+    const list = [...heard].filter(([, h]) => now() - h.last < QUIET).sort((a, b) => b[1].last - a[1].last).slice(0, limit).map(([id]) => ({ id, answer: answer(id) })).filter((x) => x.answer !== "none");
+    return Array.from({ length: Math.ceil(list.length / 4) }, (_, i) => encodeAnswers(list.slice(i * 4, i * 4 + 4)));
+  }
+
+  /** An SOS that the app sent as a text message. Null when the text holds none. */
+  function bySms(text: string, from: string): { incident: string; answer: string; about: string } | null {
+    const s = sosOfSms(text, now()), r = s && take(encodeSos(s), "sms", from), item = s && r!.result !== "refused" && find(s.id);
+    if (!s || !item) return null;
+    store.db.prepare("INSERT OR IGNORE INTO sos_texts(incident,number) VALUES (?,?)").run(item.id, s.id);
+    return { incident: item.id, answer: answerSms(s.id, r!.answer!), about: words(s) };
+  }
+  /** The news for somebody who sent the SOS as a text message. */
+  function newsBySms(incident: string) {
+    const r = store.db.prepare("SELECT number FROM sos_texts WHERE incident=?").get(incident);
+    return r ? answerSms(Number(r.number), answer(Number(r.number))) : null;
+  }
+
+  const router = express.Router(), calls = new Map<string, { n: number; until: number }>();
+  /** A phone that has internet brings its own SOS and those it carries for others. */
+  router.post("/api/v1/resident/sos", express.json({ limit: "4kb" }), (req, res) => {
+    const key = req.socket.remoteAddress ?? "", seen = calls.get(key), c = seen && seen.until > now() ? seen : { n: 0, until: now() + 60_000 };
+    calls.set(key, c); if (calls.size > 5000) calls.clear();
+    const body = z.strictObject({ packets: z.string().regex(/^[0-9a-f]{40}$/i).array().min(1).max(50) }).safeParse(req.body);
+    if (!body.success) return res.status(400).json({ error: "Send up to 50 SOS packets." });
+    const answers = [];
+    for (const hex of body.data.packets) {
+      // An SOS the desk already knows is always answered. Only new ones count, and the phone keeps what was refused and tries again.
+      const packet = fromHex(hex), s = decodeSos(packet, now()), fresh = !!s && !find(s.id);
+      if (fresh && c.n >= FRESH) return res.status(429).set("Retry-After", String(Math.ceil((c.until - now()) / 1000))).json({ error: "Too many new calls from one address. Try again in a minute." });
+      const r = take(packet, "internet", key);
+      if (r.result === "new") c.n++;
+      answers.push({ id: r.id ?? 0, answer: r.answer ?? "none" });
+    }
+    res.json({ exercise: true, answers });
+  });
+  router.use("/api/v1/resident/sos", ((_e, _req, res, _next) => { res.status(400).json({ error: "Send JSON." }); }) as express.ErrorRequestHandler);
+
+  return { take, bySms, newsBySms, answers, answer, find, router, onChange(f: () => void) { listeners.add(f); return () => listeners.delete(f); }, hex: () => answers().map(toHex),
+    stats: () => ({ inTheAir: [...heard.values()].filter((h) => now() - h.last < QUIET).length }) };
+}
+export type SosDesk = ReturnType<typeof sosDesk>;
