@@ -703,6 +703,7 @@ sealed class ControlRoom : Pane
         string wrong = null;
         try
         {
+            Lower(); // the page itself shows the update
             seen = new TaskCompletionSource<bool>();
             string old = null;
             wrong = await Task.Run(() =>
@@ -862,7 +863,7 @@ sealed class Cover : Control
         int mid = Height / 2, w = U(181), h = w * logo.Height / logo.Width;
         if (wrong) g.DrawImage(logo, new Rectangle((Width - w) / 2, mid + U(1) - h, w, h));
         // The start screen with the flag follows in a moment. Only a slow computer sees a word before it.
-        if (text == "" && clock.ElapsedMilliseconds < 1600) return;
+        if (text == "" && clock.ElapsedMilliseconds < 2600) return;
         const TextFormatFlags centre = TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix;
         int wide = Math.Min(Width - U(48), U(620));
         using (Font small = new Font("Segoe UI", 11.5f)) TextRenderer.DrawText(g, text == "" ? "Opening Pehara" : text, small, new Rectangle((Width - wide) / 2, mid + U(22), wide, U(90)), wrong ? Ink : Muted, centre);

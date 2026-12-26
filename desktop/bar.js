@@ -160,7 +160,7 @@
         const part = at === "files" ? Math.min(age / least.files, 1) : waits[at] ? 1 - Math.exp(-age / waits[at]) : here.part; // nobody can say how long these take, so the bar gets slower and never arrives early
         shown += Math.max(0, a + (b - a) * part - shown) * 0.13;
         if (at === "look") say("Looking for the newest version", here.words);
-        if (at === "download") say(live ? "Downloading the new version" : here.part >= 1 ? "The new version is here" : "Downloading the new version", here.words || (files.length ? files.length + " files" : ""));
+        if (at === "download") say(live ? "Downloading the new version" : here.part >= 1 ? "The new version is here" : "Downloading the new version", here.words || (files.length ? files.length + " files" : here.part < 1 ? "Connecting to github.com" : ""));
         if (at === "files") { const n = Math.min(files.length, Math.ceil(part * files.length)); say("Putting in the new version", files.length ? n + "/" + files.length + "  " + files[Math.max(0, n - 1)] : ""); [...list.children].forEach((e, i) => e.classList.toggle("in", part * list.children.length > i)); }
         if (at === "install") say("Installing a new part", "This needs internet");
         if (at === "desk") say(starting ? "Starting the desk" : "Restarting the desk", starting ? here.words : "Messages and calls wait for a few seconds");
