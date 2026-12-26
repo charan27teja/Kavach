@@ -466,8 +466,9 @@ time{font-size:12.5px;font-weight:540;color:var(--muted);white-space:nowrap}
 .note,.event{width:100%;display:grid;grid-template-columns:38px minmax(0,1fr);gap:12px;padding:12px 10px;border-radius:14px}
 :is(.note,.event,.row):not(.still):hover:not(:disabled){background:var(--subtle)}
 :is(.note,.event,.quote)>i{width:38px;height:38px;border-radius:12px;background:var(--tint);color:var(--hue);display:grid;place-items:center}
-.note>span{display:grid;gap:4px;min-width:0}
-.note strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.note>span{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;min-width:0}
+.note strong{min-width:0;overflow-wrap:anywhere}
+.note time{flex:none}
 .note.fresh>i{background:var(--hue);color:#fff}
 .note q{color:#2f4a62;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .ask{color:var(--urgent)}
