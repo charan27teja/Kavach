@@ -42,7 +42,7 @@ const places = file("places.json"), written = file("practice.json").cities;
 const ask = z.strictObject({ crew: z.string().max(100).optional() });
 const fill = z.strictObject({ city: region.refine((id) => cityOf(id), "There is no desk for this city."), kavach: z.enum(["cyclone", "landslide", ...shields]), next: z.boolean().optional() });
 
-export function kavach(options: { file: string; key: string; practiceReaders?: PracticeReaders; hear?: Parameters<typeof messages>[1]["hear"]; environment?: ReturnType<typeof environmentMonitor>; storms?: ReturnType<typeof cycloneMonitor>; clock?: () => number }) {
+export function kavach(options: { file: string; key: string; practiceReaders?: PracticeReaders; hear?: Parameters<typeof messages>[1]["hear"]; everywhere?: boolean; environment?: ReturnType<typeof environmentMonitor>; storms?: ReturnType<typeof cycloneMonitor>; clock?: () => number }) {
   mkdirSync(dirname(options.file), { recursive: true });
   if (!existsSync(options.key)) writeFileSync(options.key, randomBytes(32).toString("hex"), { mode: 0o600 });
   const key = readFileSync(options.key, "utf8").trim();
@@ -144,6 +144,7 @@ export function kavach(options: { file: string; key: string; practiceReaders?: P
   // Telegram, SMS and ring-back calls. They reach the desk only once src/message-lines.ts opens the services.
   const finders = new Map<string, ReturnType<typeof placeFinder>>(), finder = (id: string) => finders.get(id) ?? finders.set(id, placeFinder(id)).get(id)!;
   const inbox = app.locals.messages = messages(desk.locals.incidents, {
+    ...(options.everywhere ? {} : { served: { ids: ["hyderabad"], km: loadCity().radiusKm } }), // the other cities are future scope
     cities, home: cityOf(process.env.MESSAGE_CITY?.trim() || "hyderabad")?.id ?? "hyderabad", usual: (id) => kavachs[cityOf(id).kavach].hazard,
     find: (id, place, area) => finder(id).find(place, area), mention: (id, text) => finder(id).mention(text), beside: (id, point) => finder(id).beside(point),
     sos, readers: options.practiceReaders, hear: options.hear, clock: options.clock, again: desk.locals.reading.retry, lines: () => app.locals.lines?.list() ?? [],
@@ -224,7 +225,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const storms = cycloneMonitor();
   let readers: PracticeReaders | undefined;
   try { readers = practiceReaders(process.env); } catch (error) { console.warn("Reports wait for an officer, no model reads them. " + (error as Error).message); }
-  const app = kavach({ environment, storms, practiceReaders: readers, hear: listener(process.env), file: "var/kavach-exercise.sqlite", key });
+  const app = kavach({ environment, storms, practiceReaders: readers, hear: listener(process.env), everywhere: process.env.KAVACH_CITIES?.trim() === "all", file: "var/kavach-exercise.sqlite", key });
   app.listen(port, "127.0.0.1", (error?: Error) => { // Express also calls this when the port cannot be opened
       if (error) {
         console.error((error as NodeJS.ErrnoException).code === "EADDRINUSE" ? "Port " + port + " is in use. Close the other copy of Kavach first, or set PORT." : error.message);

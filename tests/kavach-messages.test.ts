@@ -21,7 +21,7 @@ import { listen } from "./helpers/app.ts";
 const blank: Facts = { about: "rescue", people: null, place: null, priority: "urgent", language: "English", english: "They need help." };
 type Script = [RegExp, Partial<Facts>][];
 /** A desk with a scripted model. The last rule that fits the text answers. `null` means no model at all. */
-async function desk(t: TestContext, script: Script | null, more: { hear?: (m: Media) => Promise<Heard> } = {}) {
+async function desk(t: TestContext, script: Script | null, more: { hear?: (m: Media) => Promise<Heard>; everywhere?: boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "kavach-messages-")), read: string[] = [], state = { down: false };
   const practiceReaders: PracticeReaders | undefined = script ? { local: { location: "device", model: "Test model", async read(saved) {
     read.push(saved.report.details);
@@ -148,8 +148,28 @@ test("greetings and questions never become reports, but a question waits for a p
   assert.equal((await d.call("command/messages")).body.waiting.length, 0);
 });
 
-test("the location can come first, and other cities have their own desk", async (t) => {
-  const d = await desk(t, [[/water/i, { people: 4, english: "Four people, water in the house." }], [/dharavi/i, { people: 6, place: "Dharavi, Mumbai", english: "Six people in flood water in Dharavi, Mumbai." }]]);
+test("only Hyderabad is served: others get a clear answer, and an officer still sees a call for help", async (t) => {
+  const d = await desk(t, [[/dharavi/i, { people: 6, place: "Dharavi, Mumbai", english: "Six people in flood water in Dharavi, Mumbai." }], [/highway/i, { people: 2, place: "Vijayawada highway", english: "Two people in flood water on the Vijayawada highway." }],
+    [/bombay/i, { people: 3, place: "Uppal", english: "Three people from Bombay in flood water in Uppal." }], [/uppal/i, { people: 3, place: "Uppal", english: "Three people in flood water in Uppal." }]]);
+  await d.say("q", "6 people stuck in water, Dharavi, Mumbai");
+  assert.equal(d.all().length, 0);
+  assert.match(last(d.sent).text, /covers Hyderabad only[\s\S]*112/);
+  await d.say("r", "", { point: { lat: 13.05, lng: 80.25 } });
+  assert.match(last(d.sent).text, /covers Hyderabad only/);
+  await d.officer();
+  assert.deepEqual((await d.call("command/messages")).body.waiting.map((w: any) => w.text), ["6 people stuck in water, Dharavi, Mumbai"]);
+  await d.say("s", "2 people in water on the Vijayawada highway");
+  assert.deepEqual([d.all()[0].report.region, d.all()[0].report.point], ["hyderabad", undefined], "a road named after a city is not that city");
+  assert.match(d.sent.at(-2)!.text, /not where you are/); // the safety advice comes after it
+  await d.say("t", "we are from Bombay, 3 people in water in Uppal");
+  assert.deepEqual([d.all()[1].report.region, d.all()[1].report.landmark], ["hyderabad", "Uppal"]);
+  await d.say("u", "3 people in water, Uppal");
+  await d.say("u", "", { point: { lat: 19.07, lng: 72.87 } });
+  assert.notEqual(d.all()[2].report.point!.lat, 19.07, "a pin far away does not move a report");
+});
+
+test("the location can come first, and with every city open each has its own desk", async (t) => {
+  const d = await desk(t, [[/water/i, { people: 4, english: "Four people, water in the house." }], [/dharavi/i, { people: 6, place: "Dharavi, Mumbai", english: "Six people in flood water in Dharavi, Mumbai." }]], { everywhere: true });
   await d.say("i", "", { point: { lat: 13.05, lng: 80.25 } });
   assert.match(last(d.sent).text, /We have your location/);
   await d.say("i", "water in the house, 4 of us");

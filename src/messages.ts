@@ -19,6 +19,8 @@ export type Heard = { words: string; language: string };
 export type MessageOptions = {
   cities: City[];
   home: string; // where a report goes when the sender names no city
+  /** The cities that have a desk. Everybody else is told so, and an officer still sees the message. Left out: every city. */
+  served?: { ids: string[]; km: number };
   usual(city: string): Hazard; // and what it counts as until they say what happened
   find(city: string, place: string, area: string): Place | null;
   /** A place named somewhere in a text, for when no model picked it out. */
@@ -149,14 +151,20 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
     } catch { console.warn("Messages: the text model did not answer, so plain rules read this one."); }
     return byRules(text);
   }
-  const cityAt = (p: Point) => o.cities.map((c) => ({ c, km: haversineKm(c.center, p) })).sort((a, b) => a.km - b.km).find((x) => x.km <= NEAR_KM)?.c ?? null;
+  const here = o.served ? o.cities.filter((c) => o.served!.ids.includes(c.id)) : o.cities, reach = o.served?.km ?? NEAR_KM;
+  const cityAt = (p: Point) => here.map((c) => ({ c, km: haversineKm(c.center, p) })).sort((a, b) => a.km - b.km).find((x) => x.km <= reach)?.c ?? null;
   /** A city the sender names. Nothing is concluded from the language or the phone number. */
   function cityIn(...texts: string[]): City | null {
     for (const text of texts) {
-      const hits = o.cities.flatMap((c) => [c.name, ...(c.also ?? "").split(" ").filter((n) => n.length > 3)].map((n) => ({ c, at: text.search(new RegExp("\\b" + n.replace(/[^\w ]/g, ".") + "\\b", "i")) }))).filter((x) => x.at >= 0);
+      const hits = here.flatMap((c) => [c.name, ...(c.also ?? "").split(" ").filter((n) => n.length > 3)].map((n) => ({ c, at: text.search(new RegExp("\\b" + n.replace(/[^\w ]/g, ".") + "\\b", "i")) }))).filter((x) => x.at >= 0);
       if (hits.length) return hits.sort((a, b) => a.at - b.at)[0].c;
     }
     return null;
+  }
+  /** Whether the place is in a city without a desk. Only a full name counts: the "Vijayawada highway" also runs through Hyderabad. */
+  function away(f: Facts): boolean {
+    const parts = f.place.toLowerCase().split(",").map((p) => p.trim()), named = (c: City) => [c.name, ...(c.also ?? "").split(" ").filter((n) => n.length > 3)].some((n) => parts.includes(n.toLowerCase()));
+    return o.cities.some((c) => !here.includes(c) && named(c)) && !here.some(named);
   }
   function where(f: Facts, text: string, city?: string): { city: string; spot: Place | null } {
     const at = cityIn(f.place, f.english, f.by === "rules" ? text : "")?.id ?? city ?? o.home, own = o.cities.find((c) => c.id === at)!;
@@ -249,6 +257,8 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
     return tell(key, lead, { place, bare });
   }
 
+  const elsewhereInIndia = (key: string) => tell(key, here.length === 1 && here[0].id === "hyderabad" ? "outside" : "far");
+
   // ---------- One message ----------
   function receive(m: Incoming): Promise<void> {
     const key = digest(m.via + ":" + m.from);
@@ -290,7 +300,7 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
 
     // A shared location says where, never what.
     if (kind === "pin") {
-      if (!cityAt(m.point!)) return void await tell(key, "far");
+      if (!cityAt(m.point!)) return void await elsewhereInIndia(key);
       const point = { lat: m.point!.lat, lng: m.point!.lng };
       if (!open) { set(key, { pin: JSON.stringify({ point, at }) }); return void await tell(key, "pin"); }
       return void await reply(key, add(open, "", {}, point), false, true);
@@ -318,6 +328,10 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
     const [alone, whole] = await Promise.all([early ?? read(words), open ? read(open.report.details + "\n" + words) : null]);
     if (words.replace(/[^\p{L}]/gu, "").length > 5) set(key, { lang: langOf(alone.language, words) }); // a word or a number says nothing about the language
     const pinned = JSON.parse(thread(key)!.pin ?? "null") as { point: Point; at: number } | null, exact = m.point ? { lat: m.point.lat, lng: m.point.lng } : pinned && at - pinned.at < TALK_MS ? pinned.point : null;
+    if (exact ? !cityAt(exact) : alone.about === "rescue" && away(alone)) { // no desk there, but a call for help is never dropped
+      if (alone.about === "rescue") db.prepare("UPDATE message_log SET waits=1, incident=NULL WHERE id=?").run(id);
+      return void await elsewhereInIndia(key);
+    }
     if (open && whole && !elsewhere(open, alone, words)) {
       // "My mother needs insulin" is one more fact about "we", not a headcount of one. So the number comes from the whole talk.
       const facts: Partial<Facts> = { people: whole.by === "model" ? whole.people : alone.people, place: alone.place || whole.place, priority: rank[whole.priority] > rank[alone.priority] ? whole.priority : alone.priority, hazard: alone.hazard ?? whole.hazard, depth: alone.depth !== "unknown" ? alone.depth : whole.depth, by: alone.by, english: "" };

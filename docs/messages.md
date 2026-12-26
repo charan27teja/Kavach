@@ -37,6 +37,7 @@ SMS and calls have to reach this computer from outside. Kavach opens one free Cl
 4. Answers complete the same report. The first words stay, later words are added below them, and the audit log keeps every earlier version. Another danger or another place from the same phone is a new report. `/new` in Telegram also starts one.
 5. Once a crew is assigned, only a missing number of people is still filled in. Everything else appears in the talk.
 6. "We are safe" never closes a report by itself.
+7. The desk covers Hyderabad, up to 45 km from the centre. A location or a named city outside gets a clear answer and no report, and a call for help from there waits under **Messages** for an officer. `KAVACH_CITIES=all` opens the other cities, which is future scope.
 
 The kind of danger comes from word lists over the message and Gemma's translation, because Gemma's instructions were measured without that question (see [gemma.md](gemma.md)). If nothing fits, the sender is asked. Until then the report counts as the usual danger of that city.
 
