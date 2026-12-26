@@ -5,11 +5,25 @@ import { createServer } from "node:https";
 import { isIPv4 } from "node:net";
 import qrcode from "qrcode-generator";
 import { z } from "zod";
+import { reportInput } from "./shared/contracts.ts";
+import { directory } from "./shared/desk-store.ts";
 
 type Device = { name: string; expires: number };
 const residentPage = readFileSync(new URL("../public/resident.html", import.meta.url), "utf8")
-  .replace(/<div class="end">[\s\S]*?<\/div>/, "");
-const media = /^\/(?:[\w-]+\.(?:js|css|svg|webmanifest)|(?:atlas|fonts|geo|kavach|vendor\/maplibre)(?:\/[\w.-]+)+\.(?:js|css|woff2|json|svg|png|webp|bin|pmtiles|glb))$/;
+  .replace(/<div class="end">[\s\S]*?<\/div>/, '<div class="end"><a href="/quick" class="plain">Quick report</a></div>');
+const quickPage = readFileSync(new URL("../public/practice-report.html", import.meta.url), "utf8");
+const quickReport = reportInput.safeExtend({
+  channel:z.literal("app"), hazard:z.enum(["flood","earthquake","cyclone","landslide"]),
+  region:reportInput.shape.region.refine(value=>directory.some(c=>c.id===value)),
+});
+const mobileScripts = new Set(`
+  resident-sw resident resident-client resident-map resident-voice dom command-art hazards
+  command-cities vessel roads water-level hazard-signs command-directory command-map practice map flood-map danger-map
+  emergency-data voice-report buildings city atlas/pm atlas/landmarks atlas/monument exercise-client
+  crew-practice practice-report practice-sync mobile-shell
+`.trim().split(/\s+/).map(name => "/" + name + ".js"));
+const styles = /^\/(?:city|command|flood-desk|voice|resident|coordination|vendor\/maplibre\/maplibre-gl)\.css$/;
+const media = /^\/(?:(?:river|hyderabad|rescue|icons|cities)\.svg|resident\.webmanifest|(?:atlas|fonts|geo|kavach)(?:\/[\w.-]+)+\.(?:woff2|json|svg|png|webp|jpg|bin|pmtiles|glb))$/;
 const residentPost = /^\/api\/v1\/resident\/(?:reports|[a-f0-9-]{36}\/changes)$/;
 const mapModule = /^\/vendor\/maplibre\/maplibre-gl(?:-worker|-shared)?\.mjs$/;
 const playback = /^\/api\/v1\/resident\/[a-f0-9-]{36}\/audio$/;
@@ -48,6 +62,12 @@ export function mobileAccess(desk: Express, origin: string, crewLogin: (name: st
   });
   app.get("/", (_req,res) => res.redirect("/resident?city=hyderabad&kavach=jal"));
   app.get(["/resident","/resident/"], (_req,res) => res.type("html").send(residentPage));
+  app.get("/quick", (_req,res) => res.type("html").send(quickPage));
+  app.post("/api/v1/reports", express.json({limit:"8kb"}), (req,res,next) => {
+    if (req.get("x-crew-device")) return res.sendStatus(403);
+    if (!quickReport.safeParse(req.body).success) return res.status(400).json({error:"Check the practice report."});
+    next();
+  });
   app.post("/pair", express.json({limit:"1kb"}), async (req,res) => {
     clean();
     const code = req.body?.code;
@@ -63,20 +83,21 @@ export function mobileAccess(desk: Express, origin: string, crewLogin: (name: st
   });
   app.use((req,res,next) => {
     const path = req.path;
-    if (req.method === "GET" && (path === "/crew-practice.html" || path === "/LICENSES.txt" ||
-        mapModule.test(path) || media.test(path))) return next();
+    if (req.method === "GET" && (path === "/crew-practice.html" || path === "/crew.webmanifest" || path === "/LICENSES.txt" ||
+        mobileScripts.has(path) || styles.test(path) || mapModule.test(path) || media.test(path))) return next();
     const device = req.get("x-crew-device");
     if (device) {
       clean();
       const link = devices.get(device);
       if (!link) return res.status(401).json({error:"Pair this device again."});
-      if (!(req.method === "GET" && path === "/api/v1/incidents" || req.method === "POST" && crewEvent.test(path)))
+      if (!(req.method === "GET" && (path === "/api/v1/incidents" || path === "/api/v1/live") || req.method === "POST" && crewEvent.test(path)))
         return res.sendStatus(403);
+      res.locals.paired = () => devices.get(device) === link && link.expires > clock();
       req.headers.authorization = "Bearer " + link.token;
       return next();
     }
-    if (req.method === "GET" && (path === "/api/v1/incidents" || playback.test(path)) ||
-        req.method === "POST" && residentPost.test(path)) return next();
+    if (req.method === "GET" && (path === "/api/v1/live" || path === "/api/v1/incidents" || /^\/api\/v1\/incidents\/[a-f0-9-]{36}$/.test(path) || playback.test(path)) ||
+        req.method === "POST" && (residentPost.test(path) || path === "/api/v1/reports")) return next();
     res.sendStatus(404);
   });
   app.use(desk);

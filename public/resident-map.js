@@ -6,7 +6,7 @@ import { markers } from "./command-map.js";
 import { scene } from "./practice.js";
 import { kavachs, layers } from "./hazards.js";
 import { createMap } from "./map.js";
-import { metres } from "./command-route.js";
+import { metres } from "./roads.js";
 
 export function residentMap({ notify, changeCity, onPin, nearby }) {
   const $ = id => document.getElementById(id);
@@ -64,7 +64,7 @@ export function residentMap({ notify, changeCity, onPin, nearby }) {
     if (!map) return;
     const kinds = [...enabled].map(k => layers[k]?.kind).filter(Boolean);
     const { list } = markers({
-      shield: key, reports: [], units: [], draft: pin,
+      reports: [], units: [], draft: pin,
       places: examples?.places.filter(p => kinds.includes(p.kind)) ?? [],
       closures: enabled.has("closures") ? examples?.closures ?? [] : [],
       quakes: enabled.has("quakes") ? examples?.quakes ?? [] : [],

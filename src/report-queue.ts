@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { AiGateway } from "./ai/gateway.ts";
 import { readForReview } from "./ai/report-reader.ts";
+import { askPlace } from "./ai/text-model.ts";
 import type { Incident } from "./shared/contracts.ts";
 import { reading, type Reading } from "./shared/intelligence.ts";
 import type { SqliteIncidents } from "./shared/sqlite-incidents.ts";
@@ -13,6 +14,8 @@ export interface PracticeReaders {
   // A hosted Z01 adapter must have explicit sharing permission on every call.
   local?: {
     location: "device" | "hosted";
+    model?: string;
+    ready?: () => Promise<boolean>;
     read: (saved: Saved, signal: AbortSignal) => Promise<TextReading | "complex">;
   };
   // Existing on-device T06 adapter, until all callers migrate.
@@ -116,6 +119,8 @@ export function reportQueue(store: SqliteIncidents, readers: PracticeReaders = {
         else if (readers.gemini) return finish(job, "pending", null, undefined, "gemini");
         else return finish(job, "manual", "reader-disabled", await readForReview(saved, null));
       } else {
+        // A transcript is text. Without Gemini our own model reads it, but nobody guesses at a recording.
+        if (!readers.gemini && readers.local && item.report.channel === "voice" && !item.resident?.recording) return finish(job, "pending", null, undefined, "local");
         if (!readers.gemini) return finish(job, "manual", "reader-disabled", await readForReview(saved, null));
         const audio = !!item.resident?.recording;
         if (readers.canShare?.(item.id, item.revision, audio, "gemini") !== true)
@@ -132,9 +137,15 @@ export function reportQueue(store: SqliteIncidents, readers: PracticeReaders = {
         timer.unref();
       });
       const output = await Promise.race([work, timeout]);
-      if (job.model === "local" && output === "complex")
-        return finish(job, "pending", null, undefined, "gemini");
+      if (job.model === "local" && output === "complex") // a transcript would come straight back here without Gemini
+        return !readers.gemini && item.report.channel === "voice" ? finish(job, "manual", "reader-disabled", await readForReview(saved, null))
+          : finish(job, "pending", null, undefined, "gemini");
       const result = validate(output);
+      // The place never left this computer, so it is put back here and not asked for again.
+      if (job.model === "local" && readers.local?.location === "hosted") {
+        result.place = item.report.landmark ?? result.place ?? (item.report.point ? "Pinned on the map" : null);
+        if (result.place) result.doubts = result.doubts.filter(d => d !== askPlace);
+      }
       // Teja's reader returns a rules fallback on provider failure. Never treat it as a successful model call.
       if (result.by === "rules") throw Error("Reader unavailable");
       const provider = job.model === "local" && !readers.local ? "qwen" : job.model;
@@ -175,6 +186,33 @@ export function reportQueue(store: SqliteIncidents, readers: PracticeReaders = {
   interval.unref();
 
   return {
+    // Officer lists need the current review state, never the raw model output.
+    summary(region?:string) {
+      const rows = db.prepare(`SELECT j.incident, j.attempts,
+          CASE WHEN i.revision<>j.revision THEN 'manual' ELSE j.status END AS status,
+          CASE WHEN i.revision<>j.revision THEN 'case-changed' ELSE j.reason END AS reason
+        FROM report_jobs j JOIN incidents i ON i.id=j.incident
+        WHERE json_extract(i.snapshot,'$.status')='delivered'
+          AND json_extract(i.snapshot,'$.resident.withdrawnAt') IS NULL
+          AND (? IS NULL OR json_extract(i.snapshot,'$.report.region')=?)`).all(region ?? null, region ?? null);
+      return Object.fromEntries(rows.map(({incident,...job})=>[String(incident),job]));
+    },
+    /** Which model reads text here, and whether it answers right now. */
+    async reader() {
+      const { model, location, ready } = readers.local ?? {};
+      return readers.local ? { model: model ?? "Local model", location, online: ready ? await ready() : null,
+        allowed: location === "device" || readers.canShare?.("", 0, false, "local") === true } : null;
+    },
+    /** Every reading so far. The original text cannot change, so a reading stays true when the case moves on. */
+    readings() {
+      return db.prepare(`SELECT j.incident,j.status,j.reason,j.result FROM report_jobs j JOIN incidents i ON i.id=j.incident
+        WHERE json_extract(i.snapshot,'$.resident.withdrawnAt') IS NULL`).all().map(row => {
+        const r = row.result ? JSON.parse(String(row.result)) as Result : null;
+        return { incident: String(row.incident), status: String(row.status), reason: row.reason as string | null,
+          reading: r && r.by !== "rules" ? { by: r.by, model: "model" in r ? r.model : null, seconds: r.seconds, about: r.about, people: r.people,
+            place: r.place, priority: r.priority, language: r.language, english: r.english, doubts: r.doubts } : null };
+      });
+    },
     close() {
       stopped = true;
       clearInterval(interval);

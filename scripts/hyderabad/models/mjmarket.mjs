@@ -1,7 +1,7 @@
 // Moazzam Jahi Market, 1933 to 1935: rock-faced granite ranges around a round court, two arms that end in domed
 // gateways, a stepped front on the crossroads and a tall octagonal clock tower. Plan from the mapped outline,
 // averaged about its axis. Heights scaled from photographs against the 9.7 m wide front gateway.
-import { Model, PI, arch, cos, dark, dome, hypot, mat, sin } from "./kit.mjs";
+import { Model, PI, abs, arch, cos, dark, dome, hypot, mat, sin } from "./kit.mjs";
 import { clock } from "./deccan.mjs";
 const stone = mat(0xa08c78, "masonry", 0.42), dress = mat(0xb19c87, "ashlar", 0.3), ring = mat(0x9b8170, "ashlar", 0.35), slab = mat(0x93836f, "concrete", 0.5), roof = mat(0xa89c8a, "concrete", 0.6), shell = mat(0xeadfcf, "plaster", 0.38), petal = mat(0xf3eadc, "plaster", 0.25), inner = mat(0x8d7c69, "stucco", 0.4), floor = mat(0xb3a899, "paving", 0.35), frame = mat(0x5c6a56, "smooth", 0, 0.6), iron = mat(0x1f1d1b, "smooth", 0, 0.5, 0.4), brass = mat(0xb98e3e, "smooth", 0, 0.4, 0.7), wood = mat(0x75543a, "smooth", 0, 0.6);
 const m = new Model("mjmarket"), E = 5.6, side = (fn) => [-1, 1].forEach(fn);
@@ -85,12 +85,20 @@ side((s) => {
   });
 });
 
-// North crescent: straight-backed range with a taller gateway bay on the axis, corner piers and two wings.
-const mouth = [[-12.4, -13], ...[-9, -5.4, -1.8].map((x) => [x, -Math.sqrt(17.4 ** 2 - x * x)])], rear = [[40, -25.6], [30, -30], [20, -32.4], [10, -33.7], [0, -34], [-10, -33.7], [-20, -32.4], [-30, -30], [-40, -25.6]], wing = [[-37, -20.8], [-31.4, -23.6], [-27, -18], [-21.5, -16.4], [-15.4, -17]];
-run([[-40, -25.6], [-37, -20.8]], (l) => low(l)); run(wing, (l) => low(l, { step: 3.1, open: false })); run([[-15.4, -17], [-12.4, -13]], (l) => low(l, { step: 5, open: false, w: 0.4 })); run(mouth, (l) => low(l, { step: l, open: false }));
-run(flip(mouth), (l) => low(l, { step: l, open: false })); run([[12.4, -13], [15.4, -17]], (l) => low(l, { step: 5, open: false, w: 0.4 })); run(flip(wing), (l) => low(l, { step: 3.1, open: false })); run([[37, -20.8], [40, -25.6]], (l) => low(l)); run(rear, (l) => back(l));
-{ const front = [[-37, -20.8], ...wing.slice(1), ...mouth, ...flip(mouth), ...flip(wing).slice(0, -1), [37, -20.8]]; m.slab([...front.map(([x, z]) => [x, z - 0.3]), ...rear.map(([x, z]) => [x * 0.99, z + 0.3])], [], E - 0.1, 0.24, roof); }
-m.at(0, 0, -16.7, 0, () => { const W = 5.6, H = 7; m.panel([[-W / 2, 0], [W / 2, 0], [W / 2, H], [-W / 2, H]], [arch(3, 3, 2.3, "pointed", 9).map(([a, b]) => [a, b + 0.02])], 0.7, 0, 0, -0.7, stone).ribbon(arch(3.6, 3, 2.65, "pointed", 9), 0.62, 0.06, 0, 0, 0, ring); light(3, 3, 2.3, 0, 0.02, -0.5, true); side((k) => { m.box(0.95, H, 0.3, k * 2.4, 0, 0, dress); m.at(k * W / 2, 0, -3, (k * PI) / 2, () => { m.box(6, H, 0.4, 0, 0, -0.2, stone); eave(6, H, 0.9, 1.6); parapet(6, H + 0.12, 1.4); }); }); m.box(W - 0.4, 0.3, 6, 0, H - 0.1, -3, roof).at(0, 0, -6, PI, () => { m.box(W, H, 0.4, 0, 0, -0.2, stone); parapet(W, H + 0.12, 1.4); }); m.at(0, 0, 0.1, 0, () => { eave(W, H, 1, 1.45); parapet(W, H + 0.12, 1.4); }); });
+// North crescent, after the aerial picture: a range 11 m deep on the axis that thins into two curled wings. Behind it runs a
+// sunken service lane, held by a curved wall with small stores at its ends, and the bank with old trees.
+const mouth = [[-12.4, -12.8], ...[-9, -5.4, -1.8].map((x) => [x, -Math.sqrt(17.4 ** 2 - x * x)])], wing = [[-31, -20.6], [-29.6, -16.6], [-26, -14.2], [-21.4, -13.6], [-16.6, -15.2]], rear = [[27.4, -23.4], [23.6, -20.8], [19, -20], [13.6, -21.6], [7, -24.2], [0, -25.2], [-7, -24.2], [-13.6, -21.6], [-19, -20], [-23.6, -20.8], [-27.4, -23.4]];
+for (const f of [(q) => q, flip]) { run(f(wing), (l) => low(l, { step: 3.1, open: false })); run(f([[-16.6, -15.2], [-12.4, -12.8]]), (l) => low(l, { step: 5, open: false, w: 0.4 })); run(f(mouth), (l) => low(l, { step: l, open: false })); }
+run([[31, -20.6], [27.4, -23.4]], (l) => back(l)); run(rear, (l) => back(l)); run([[-27.4, -23.4], [-31, -20.6]], (l) => back(l));
+{ const front = [...wing, ...mouth, ...flip(mouth), ...flip(wing)]; m.slab([...front.map(([x, z]) => [x, z - 0.3]), ...rear.map(([x, z]) => [x * 0.99, z + 0.3])], [], E - 0.1, 0.24, roof); }
+const bank = Array.from({ length: 17 }, (_, i) => { const x = -36 + i * 4.5; return [x, -30.6 + 0.0072 * x * x]; });
+run([...bank].reverse(), (l) => { m.box(l + 0.1, 3.4, 0.45, 0, -0.6, -0.2, stone).box(l + 0.1, 0.16, 0.6, 0, 2.8, -0.2, slab); }); m.slab([...bank.map(([x, z]) => [x * 0.985, z + 0.4]), ...rear.map(([x, z]) => [x, z - 0.5])], [], 0, 0.05, slab);
+for (const [x, z, w, d, t] of [[-33.6, -26, 7.6, 5, 0.42], [-41.4, -20.4, 8, 5.6, 0.62], [24, -30.4, 7, 5, -0.36], [32.6, -26.8, 9.4, 5.4, -0.44]]) m.at(x, 0, z, t, () => { m.box(w, 3.7, d, 0, -0.4, 0, stone).box(w - 0.6, 0.2, d - 0.6, 0, 3.32, 0, roof); for (const k of [0, 1]) m.at(0, 0, 0, k * PI, () => { m.box(w + 0.3, 0.14, 0.5, 0, 3.3, d / 2 - 0.1, slab); for (const u of [-w / 4, w / 4]) m.box(1.4, 2, 0.05, u, 0, d / 2, dark); }); });
+/** Taller gate bay on an axis of the court, facing +Z. */
+const gate = (D) => { const W = 5.6, H = 7; m.panel([[-W / 2, 0], [W / 2, 0], [W / 2, H], [-W / 2, H]], [arch(3, 3, 2.3, "pointed", 9).map(([a, b]) => [a, b + 0.02])], 0.7, 0, 0, -0.7, stone).ribbon(arch(3.6, 3, 2.65, "pointed", 9), 0.62, 0.06, 0, 0, 0, ring); light(3, 3, 2.3, 0, 0.02, -0.5, true); side((k) => { m.box(0.95, H, 0.3, k * 2.4, 0, 0, dress); m.at(k * W / 2, 0, -D / 2, (k * PI) / 2, () => { m.box(D, H, 0.4, 0, 0, -0.2, stone); eave(D, H, 0.9, 1.6); parapet(D, H + 0.12, 1.4); }); }); m.box(W - 0.4, 0.3, D, 0, H - 0.1, -D / 2, roof).at(0, 0, -D, PI, () => { m.box(W, H, 0.4, 0, 0, -0.2, stone); parapet(W, H + 0.12, 1.4); }); m.at(0, 0, 0.1, 0, () => { eave(W, H, 1, 1.45); parapet(W, H + 0.12, 1.4); }); };
+m.at(0, 0, -16.7, 0, () => gate(6)); m.at(0, 0, 17.5, PI, () => gate(5)); side((s) => m.at(s * 17.5, 0, -0.4, (-s * PI) / 2, () => gate(5)));
+// Tables and red chairs of the ice cream shops in the south of the court.
+{ const seat = mat(0xa8322c, "smooth", 0.1, 0.6), top = mat(0xd9d4c8, "smooth", 0.1, 0.5); for (let i = 0; i < 26; i++) { const a = (-70 + (i % 13) * 11.6) * deg, r = i < 13 ? 14.2 : 11; if (abs(a) < 0.16) continue; const x = r * sin(a), z = r * cos(a); m.at(x, 0.08, z, a, () => { m.cyl(0.05, 0.05, 0.7, 0, 0, 0, iron, 6).box(0.85, 0.05, 0.85, 0, 0.7, 0, top); for (let k = 0; k < 4; k++) m.at(0, 0, 0, (k * PI) / 2 + 0.3, () => m.box(0.42, 0.06, 0.42, 0, 0.42, 0.78, seat).box(0.42, 0.42, 0.05, 0, 0.46, 0.98, seat).box(0.36, 0.42, 0.05, 0, 0, 0.92, seat)); }); } }
 
 // Neck and stepped front on the crossroads. Each step turns towards the side street, then returns.
 const A = [5.4, 58], B = [18.3, 46.9], L = hypot(A[0] - B[0], A[1] - B[1]), u = [(A[0] - B[0]) / L, (A[1] - B[1]) / L], o = [-u[1] * -1, u[0] * -1], teeth = [];

@@ -1,193 +1,9 @@
 // Assembles the worker's geometry into a lit neighbourhood: ground, buildings, water, trees and fittings.
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { facade, fitting, ground, lake } from "./materials.js";
-
-const rand = (n) => {
-  const v = Math.sin(n * 127.1 + 311.7) * 43758.5453;
-  return v - Math.floor(v);
-};
-
-/** Paint one sheet holding a leaf spray, a palm frond and bark, so every tree shares a material. */
-function foliage() {
-  const canvas = document.createElement("canvas");
-  canvas.width = 1024;
-  canvas.height = 512;
-  const pen = canvas.getContext("2d");
-  // Colour under transparent pixels stops pale fringes in the smaller mip levels.
-  pen.fillStyle = "rgba(74,92,38,.012)";
-  pen.fillRect(0, 0, 1024, 512);
-  for (let i = 0; i < 620; i++) {
-    const a = rand(i) * 6.283,
-      r = 214 * Math.sqrt(rand(i + 900)),
-      light = 0.62 + 0.55 * rand(i + 77);
-    pen.save();
-    pen.translate(256 + Math.cos(a) * r, 256 + Math.sin(a) * r);
-    pen.rotate(a + (rand(i + 31) - 0.5) * 2.4);
-    pen.fillStyle = `rgb(${88 * light + 24 * rand(i + 5)},${112 * light + 16},${44 * light})`;
-    pen.beginPath();
-    const l = 17 + 15 * rand(i + 4);
-    pen.ellipse(0, 0, l, l * 0.36, 0, 0, 7);
-    pen.fill();
-    pen.strokeStyle = "rgba(190,200,120,.4)";
-    pen.lineWidth = 1.3;
-    pen.beginPath();
-    pen.moveTo(-l, 0);
-    pen.lineTo(l, 0);
-    pen.stroke();
-    pen.restore();
-  }
-  for (let i = 0; i < 74; i++)
-    for (const s of [-1, 1]) {
-      const y = 500 - i * 6.6,
-        reach = 108 * Math.sin(Math.min(1, 0.16 + i / 60) * 2.6) + 14;
-      pen.strokeStyle = `rgb(${84 + 34 * rand(i * 3 + s)},${108 + 32 * rand(i * 5 + s)},${42 + 14 * rand(i)})`;
-      pen.lineWidth = 4;
-      pen.beginPath();
-      pen.moveTo(640, y);
-      pen.quadraticCurveTo(640 + s * reach * 0.6, y - 16, 640 + s * reach, y + 26);
-      pen.stroke();
-    }
-  pen.strokeStyle = "rgb(140,138,74)";
-  pen.lineWidth = 7;
-  pen.beginPath();
-  pen.moveTo(640, 510);
-  pen.lineTo(640, 12);
-  pen.stroke();
-  for (let x = 768; x < 1024; x += 3)
-    for (let y = 0; y < 512; y += 16) {
-      const v = 70 + 62 * rand(x * 3.3 + Math.floor((y + 40 * rand(x)) / 48) * 9.1);
-      pen.fillStyle = `rgb(${v},${v * 0.86},${v * 0.7})`;
-      pen.fillRect(x, y, 3, 16);
-    }
-  const t = new T.CanvasTexture(canvas);
-  t.colorSpace = T.SRGBColorSpace;
-  t.anisotropy = 4;
-  return t;
-}
-
-function plant() {
-  const parts = [];
-  const push = (g, shade) => {
-    g = g.index ? g.toNonIndexed() : g;
-    const n = g.attributes.position.count,
-      c = new Float32Array(3 * n);
-    for (let i = 0; i < n; i++) {
-      const v = typeof shade === "function" ? shade(g.attributes.position, i) : shade;
-      c.fill(v, 3 * i, 3 * i + 3);
-    }
-    g.setAttribute("color", new T.BufferAttribute(c, 3));
-    parts.push(g);
-  };
-  const remap = (g, u0, u1) => {
-    const uv = g.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, u0 + uv.getX(i) * (u1 - u0), uv.getY(i));
-    return g;
-  };
-  return {
-    limb(a, b, r0, r1, shade = 0.85) {
-      const p = new T.Vector3(...a),
-        q = new T.Vector3(...b),
-        d = q.clone().sub(p);
-      const g = new T.CylinderGeometry(r1, r0, d.length(), 7, 1, true);
-      g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.clone().normalize()));
-      g.translate(...p.lerp(q, 0.5).toArray());
-      push(remap(g, 0.76, 0.99), shade);
-    },
-    // Cards share normals pointing out of the crown, so the whole mass is shaded as one volume.
-    spray(centre, size, heart, seed) {
-      const g = new T.PlaneGeometry(size, size);
-      remap(g, 0.01, 0.49);
-      g.rotateZ(rand(seed) * 6.28).rotateX((rand(seed + 1) - 0.5) * 2.2).rotateY(rand(seed + 2) * 6.28);
-      g.translate(...centre);
-      const p = g.attributes.position,
-        n = g.attributes.normal,
-        v = new T.Vector3();
-      for (let i = 0; i < p.count; i++) {
-        v.fromBufferAttribute(p, i).sub(heart).normalize();
-        v.y += 0.35;
-        v.normalize();
-        n.setXYZ(i, v.x, v.y, v.z);
-      }
-      const reach = new T.Vector3(...centre).distanceTo(heart);
-      push(g, 0.5 + 0.13 * reach + 0.05 * (centre[1] - heart.y));
-    },
-    frond(turn, lift, length, y) {
-      const g = new T.PlaneGeometry(length * 0.36, length, 2, 6);
-      g.translate(0, length / 2, 0);
-      const p = g.attributes.position,
-        n = g.attributes.normal;
-      for (let i = 0; i < p.count; i++) {
-        const s = p.getY(i) / length,
-          a = lift - s * s * 1.55;
-        p.setXYZ(i, p.getX(i), Math.sin(a) * s * length + Math.abs(p.getX(i)) * -0.45, Math.cos(a) * s * length);
-        n.setXYZ(i, 0, 0.92, 0.38);
-      }
-      remap(g, 0.505, 0.745);
-      g.rotateY(turn).translate(0, y, 0);
-      push(g, 1);
-    },
-    done: () => mergeGeometries(parts),
-  };
-}
-
-const species = [
-  // Broad neem or rain tree.
-  () => {
-    const t = plant(),
-      heart = new T.Vector3(0, 5.6, 0);
-    t.limb([0, -0.6, 0], [0.1, 2.9, 0], 0.27, 0.19);
-    for (let i = 0; i < 5; i++) {
-      const a = i * 1.257 + 0.4;
-      t.limb([0.1, 2.7, 0], [Math.cos(a) * 1.9, 4.9 + (i % 2) * 0.7, Math.sin(a) * 1.9], 0.13, 0.05);
-    }
-    for (let i = 0; i < 46; i++) {
-      const y = 1 - (2 * (i + 0.5)) / 46,
-        a = i * 2.39996,
-        r = Math.sqrt(1 - y * y),
-        k = 0.72 + 0.34 * rand(i + 60);
-      t.spray([Math.cos(a) * r * 3.05 * k, 5.8 + y * 2.05 * k, Math.sin(a) * r * 3.05 * k], 2.5, heart, i * 7);
-    }
-    return t.done();
-  },
-  // Taller, narrower crown.
-  () => {
-    const t = plant(),
-      heart = new T.Vector3(0, 6.6, 0);
-    t.limb([0, -0.6, 0], [0, 6.2, 0], 0.2, 0.09);
-    for (let i = 0; i < 38; i++) {
-      const s = i / 37,
-        a = i * 2.39996,
-        r = 1.65 * Math.sin(Math.PI * (0.14 + 0.8 * s)) * (0.75 + 0.4 * rand(i + 5));
-      t.spray([Math.cos(a) * r, 2.7 + s * 7.4, Math.sin(a) * r], 2.05, heart, i * 11);
-    }
-    return t.done();
-  },
-  // Coconut and royal palms.
-  () => {
-    const t = plant();
-    let last = [0, -0.6, 0];
-    for (let i = 1; i <= 5; i++) {
-      const next = [0.09 * i * i * 0.35, i * 1.85, 0.03 * i * i * 0.3];
-      t.limb(last, next, 0.21 - i * 0.018, 0.2 - i * 0.02, 1.1);
-      last = next;
-    }
-    for (let i = 0; i < 17; i++) t.frond(i * 2.39996, 1.15 - (i / 17) * 1.35, 3.5 + rand(i) * 0.7, 9.1);
-    const g = t.done();
-    return g;
-  },
-];
-
-const shrub = () => {
-  const t = plant(),
-    heart = new T.Vector3(0, 0.2, 0);
-  for (let i = 0; i < 13; i++) {
-    const a = i * 2.39996,
-      r = 0.62 * Math.sqrt((i + 0.4) / 13);
-    t.spray([Math.cos(a) * r, 0.42 + 0.42 * (1 - r) + 0.12 * rand(i + 3), Math.sin(a) * r], 1.05, heart, i * 5 + 2);
-  }
-  return t.done();
-};
+import { facade, fitting, flood, ground, lake } from "./materials.js";
+import { distant, foliageTexture, leafMaterial, shrub, species } from "./plants.js";
+import { parked } from "./traffic.js";
 
 function painted(parts) {
   return mergeGeometries(
@@ -202,14 +18,14 @@ function painted(parts) {
   );
 }
 const tank = () => {
-  const profile = [[0, 0.16], [0.62, 0.16], [0.66, 0.24]];
-  for (let i = 0; i < 3; i++) profile.push([0.7, 0.42 + i * 0.36], [0.655, 0.56 + i * 0.36]);
-  profile.push([0.6, 1.5], [0.26, 1.66], [0, 1.75]);
-  const body = new T.LatheGeometry(profile.map((p) => new T.Vector2(...p)), 10);
-  return painted([[body, 0xffffff], [new T.BoxGeometry(1.3, 0.16, 1.3).translate(0, 0.08, 0), 0xb9b2a4]]);
+  const profile = [[0, 0.14], [0.68, 0.14]];
+  for (let i = 0; i < 3; i++) profile.push([0.71, 0.36 + i * 0.32], [0.68, 0.46 + i * 0.32]);
+  profile.push([0.7, 1.24], [0.6, 1.4], [0.3, 1.47], [0.3, 1.54], [0, 1.55]);
+  const body = new T.LatheGeometry(profile.map((p) => new T.Vector2(...p)), 11);
+  return painted([[body, 0xffffff], [new T.BoxGeometry(1.34, 0.14, 1.34).translate(0, 0.07, 0), 0xb9b2a4]]);
 };
 /** The same tank from afar. */
-const drum = () => painted([[new T.LatheGeometry([[0.67, 0], [0.67, 1.5], [0, 1.75]].map((p) => new T.Vector2(...p)), 7), 0xffffff]]);
+const drum = () => painted([[new T.LatheGeometry([[0.69, 0], [0.7, 1.28], [0.4, 1.46], [0, 1.5]].map((p) => new T.Vector2(...p)), 7), 0xffffff]]);
 const lamp = () =>
   painted([
     [new T.CylinderGeometry(0.06, 0.11, 8.4, 8).translate(0, 4.2, 0), 0x8f989c],
@@ -247,7 +63,8 @@ const geometry = (parts, sizes) => {
  */
 export function streetScene(map, GL, sites, shared, changed) {
   const worker = new Worker(new URL("./district.js", import.meta.url));
-  const compact = matchMedia("(max-width:820px)").matches || (navigator.deviceMemory ?? 8) <= 4;
+  // Brave reports a made-up, often tiny memory to every site, so its word does not count.
+  const compact = matchMedia("(max-width:820px)").matches || (!navigator.brave && (navigator.deviceMemory ?? 8) <= 4);
   let task = 0,
     failures = 0,
     timer,
@@ -258,21 +75,16 @@ export function streetScene(map, GL, sites, shared, changed) {
     enabled = false,
     card,
     kit;
+  /** How many metres the river stands above its usual level. */
+  const level = { value: 0 };
   const awake = () => enabled && map.getPitch() > 1 && map.getZoom() >= 15.9;
   function tools(renderer) {
     card = renderer;
-    const leaves = new T.MeshStandardMaterial({
-      map: foliage(), vertexColors: true, alphaTest: 0.42, side: T.DoubleSide, roughness: 0.82, envMapIntensity: 0.75,
-    });
-    leaves.onBeforeCompile = (s) => {
-      s.fragmentShader = s.fragmentShader
-        .replace("#include <normal_fragment_begin>", "float faceDirection=1.; vec3 normal=normalize(vNormal); vec3 nonPerturbedNormal=normal;")
-        // Sunlight passing through the crown.
-        .replace("#include <aomap_fragment>", "reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(.50,.62,.16)*.10;");
-    };
+    const leaves = leafMaterial(foliageTexture(changed));
     const slab = fitting(shared, 5),
       plastic = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.42 }),
-      steel = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.55 });
+      steel = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.55 }),
+      enamel = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.1 });
     // What the worker calls each repeated shape.
     kit = {
       shapes: {
@@ -281,7 +93,9 @@ export function streetScene(map, GL, sites, shared, changed) {
         drum: [drum(), plastic],
         lamp: [lamp(), steel],
         shrub: [shrub(), leaves],
+        ...Object.fromEntries(["hatchback", "saloon", "suv", "auto", "scooter", "van", "motorbike"].map((name, i) => ["car" + i, [parked[name](), enamel]])),
         ...Object.fromEntries(species.map((s, i) => ["tree" + i, [s(), leaves]])),
+        ...Object.fromEntries(distant.map((s, i) => ["far" + i, [s(), leaves]])),
       },
     };
     // Two sets of district materials take turns, one on screen and one being filled. They are never thrown
@@ -294,10 +108,13 @@ export function streetScene(map, GL, sites, shared, changed) {
         streets: { value: sheet() },
         land: { value: sheet() },
         aerial: { value: sheet() },
+        yard: { value: sheet() },
+        yardBox: { value: new T.Vector4() },
+        yardTurn: { value: 0 },
       };
       region.streets.value.anisotropy = renderer.capabilities.getMaxAnisotropy();
       region.aerial.value.colorSpace = T.SRGBColorSpace;
-      return { region, ground: ground(shared, region), facade: facade(shared, region), lake: lake(shared, region) };
+      return { region, ground: ground(shared, region), facade: facade(shared, region), lake: lake(shared, region), flood: flood(shared, region, level) };
     });
   }
   function assemble(d, set) {
@@ -309,8 +126,9 @@ export function streetScene(map, GL, sites, shared, changed) {
       group.add(mesh);
       return mesh;
     };
+    const soil = keep(geometry(d.land, { position: [3], normal: [3] }));
     if (d.streets) {
-      const floor = new T.Mesh(keep(geometry(d.land, { position: [3], normal: [3] })), set.ground);
+      const floor = new T.Mesh(soil, set.ground);
       floor.receiveShadow = true;
       // Water and ground come last. Their shaders cost the most and buildings hide much of them.
       add(floor, 2);
@@ -327,6 +145,16 @@ export function streetScene(map, GL, sites, shared, changed) {
       const mesh = add(new T.Mesh(g, set.lake), 1);
       mesh.receiveShadow = true;
       mesh.frustumCulled = false;
+    }
+    if (d.rise) {
+      // It shares the corners of the ground.
+      const g = keep(new T.BufferGeometry()).setIndex(soil.index);
+      for (const name of ["position", "normal"]) g.setAttribute(name, soil.getAttribute(name));
+      g.setAttribute("rise", new T.BufferAttribute(d.rise, 1));
+      const mesh = add(new T.Mesh(g, set.flood), 3);
+      mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      group.userData.flood = mesh;
     }
     // The worker has laid out every copy. Nothing here depends on how many there are.
     for (const { shape, matrix, colour, middle, half, grow } of d.crowd) {
@@ -346,19 +174,32 @@ export function streetScene(map, GL, sites, shared, changed) {
     };
     return group;
   }
-  function request() {
+  /** A district of one triangle and one copy of every shape. */
+  function sample() {
+    const corner = new Float32Array([0, 0, 0, 1, 0, 0, 0, 0, 1]),
+      index = new Uint32Array([0, 1, 2]);
+    return assemble({
+      streets: true,
+      land: { index, position: corner, normal: new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]) },
+      shell: { index, position: corner, normal: new Int8Array(12), tint: new Uint8Array(12), look: new Float32Array(12), bay: new Float32Array(12) },
+      rise: new Float32Array(3),
+      water: { index, position: corner },
+      crowd: Object.keys(kit.shapes).map((shape) => ({ shape, matrix: new Float32Array(16), colour: new Float32Array(3), middle: [0, 0, 0], half: 1, grow: 1 })),
+    }, kit.sets[0]);
+  }
+  function request(at) {
     clearTimeout(timer);
     if (!awake() || !kit) return;
     const zoom = map.getZoom(),
       radius = Math.round((compact ? 330 : Math.max(430, Math.min(820, 520 * 2 ** (17.2 - zoom)))) / 30) * 30;
-    const center = GL.MercatorCoordinate.fromLngLat(map.getCenter()),
+    const center = GL.MercatorCoordinate.fromLngLat(at?.lng ? at : map.getCenter()),
       terrain = !!map.getTerrain(),
       scale = 1 / center.meterInMercatorCoordinateUnits();
     if (
       requested &&
       Math.abs(requested.radius - radius) < radius * 0.24 &&
       requested.terrain === terrain &&
-      Math.hypot(center.x - requested.mx, center.y - requested.my) * scale < radius * 0.22
+      Math.hypot(center.x - requested.mx, center.y - requested.my) * scale < radius * (at?.lng ? 0.4 : 0.22)
     )
       return;
     requested = {
@@ -424,6 +265,11 @@ export function streetScene(map, GL, sites, shared, changed) {
         yield;
       }
     if (d.streets) yield* fill(region.streets.value, d.streets);
+    region.yardBox.value.set(...(d.yard?.box ?? [0, 0, 0, 0]));
+    if (d.yard) {
+      region.yardTurn.value = d.yard.turn;
+      yield* fill(region.yard.value, d.yard.strips);
+    }
     region.reach.value = d.radius;
     region.origin.value.set((d.mx * d.scale) % 240, (d.my * d.scale) % 240);
     waiting.group = assemble(d, set);
@@ -434,11 +280,17 @@ export function streetScene(map, GL, sites, shared, changed) {
   function ahead() {
     if (!disposed && !waiting && (!requested || requested.id === current?.id)) request();
   }
+  /** While the camera rides along with a vehicle it never rests, so the next district is fetched in front of it. */
+  function ride({ detail }) {
+    if (!disposed && !waiting && (!requested || requested.id === current?.id)) request(detail);
+  }
   map.on("moveend", queue);
   map.on("drag", ahead);
+  map.getContainer().addEventListener("ride", ride);
   return {
     shared,
     tools,
+    sample,
     compact,
     refresh: queue,
     /** One step towards the next district. Runs inside the map's own frame, where the graphics state is ours. */
@@ -469,6 +321,12 @@ export function streetScene(map, GL, sites, shared, changed) {
       }
       if (value) queue();
     },
+    /** Sets the river to its present level. */
+    pour(metres) {
+      level.value = metres;
+      const sheet = current?.group.userData.flood;
+      if (sheet) sheet.visible = metres > 0.04;
+    },
     get visible() {
       return awake() && current && current.terrain === !!map.getTerrain() && current.point.distanceTo(map.getCenter()) < current.radius ? current : null;
     },
@@ -480,10 +338,11 @@ export function streetScene(map, GL, sites, shared, changed) {
       current?.group.userData.drop();
       for (const { region, ...looks } of kit?.sets ?? []) {
         for (const m of Object.values(looks)) m.dispose();
-        for (const slot of ["streets", "land", "aerial"]) region[slot].value.dispose();
+        for (const slot of ["streets", "land", "aerial", "yard"]) region[slot].value.dispose();
       }
       map.off("moveend", queue);
       map.off("drag", ahead);
+      map.getContainer().removeEventListener("ride", ride);
     },
   };
 }

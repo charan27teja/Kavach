@@ -60,10 +60,15 @@ test("outbox retains clips through outages, rejection and mismatched acknowledgm
   const rows = new Map();
   const navigator = { onLine: false };
   let status = 422, confirmed = "";
-  const client = runInNewContext(source("resident-client.js")
+  const deliveries: {url:string; id:string; owner:string}[]=[];
+  const reopen = () => runInNewContext(source("resident-client.js")
     .replace(/^import .*$/m, "").replaceAll("export ", "") + "\n;({ deliver, pending })", {
     localStorage: { kavachReporter: "resident" }, exerciseClient() {}, navigator, AbortSignal,
-    fetch: async () => Response.json({ error: "Check report", report: { clientReportId: confirmed } }, { status }),
+    fetch: async (url:string,options:{body:string;headers:Record<string,string>}) => {
+      const body=JSON.parse(options.body);
+      deliveries.push({url,id:(body.report??body).clientReportId,owner:options.headers["x-session-id"]});
+      return Response.json({ error: "Check report", exercise:true, id:"saved-"+confirmed, report: { clientReportId: confirmed } }, { status });
+    },
     indexedDB: { open() {
       const open = { onsuccess() {}, result: { close() {}, transaction() {
         const tx = { oncomplete() {}, objectStore: () => ({
@@ -78,6 +83,7 @@ test("outbox retains clips through outages, rejection and mismatched acknowledgm
       return open;
     } },
   });
+  const client = reopen();
   const first = { report: { clientReportId: "a" }, audio: "practice clip" };
   const second = { report: { clientReportId: "b" } };
   assert.equal(await client.deliver(first), null);
@@ -93,4 +99,13 @@ test("outbox retains clips through outages, rejection and mismatched acknowledgm
   assert.equal(saved.length, 1);
   assert.equal(saved[0].failed, "Check report");
   assert.equal(saved[0].payload.audio, first.audio);
+  const quick={quick:true,report:{clientReportId:"c",details:"Practice cyclone"}};
+  assert.equal(await client.deliver(quick),null,"mismatched receipt is unconfirmed");
+  const reopened=reopen();
+  const retry=(await reopened.pending()).find((r:{id:string})=>r.id==="c");
+  confirmed="c";
+  await reopened.deliver(retry.payload,true);
+  assert.equal(rows.has("c"),false);
+  assert.deepEqual(deliveries.slice(-2),Array(2).fill({url:"/api/v1/reports",id:"c",owner:"resident"}));
+  assert.equal(rows.size,1);
 });

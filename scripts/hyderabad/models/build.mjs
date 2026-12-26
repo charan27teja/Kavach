@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { readdirSync } from "node:fs";
 
 const here = "scripts/hyderabad/models/",
-  shared = new Set(["kit.mjs", "deccan.mjs", "build.mjs"]);
+  shared = new Set(["kit.mjs", "deccan.mjs", "civic.mjs", "musi-kit.mjs", "snist-kit.mjs", "snist-ground.mjs", "build.mjs"]);
 const all = readdirSync(here).filter((f) => f.endsWith(".mjs") && !shared.has(f)).map((f) => f.slice(0, -4));
 const wanted = process.argv.slice(2).length ? process.argv.slice(2) : all;
 await build({

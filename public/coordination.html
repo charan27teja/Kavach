@@ -25,6 +25,10 @@
       </label>
     </div>
     <div id="error" role="alert"></div>
+    <nav id="deskLinks" aria-label="Other practice views" hidden>
+      <a href="/admin?city=hyderabad">Control room</a>
+      <a href="/coordination?city=hyderabad" id="regionDesk">Regional support</a>
+    </nav>
     <div class="layout">
       <section id="inbox">
         <div class="line"><h2>Officer alerts</h2><button id="test" hidden>Test flood alert</button></div>
@@ -35,7 +39,7 @@
         </details>
         <div id="alerts">Loading alerts…</div>
       </section>
-      <section>
+      <section id="resources">
         <div class="line"><h2>Resource requests</h2><button class="primary" id="new" hidden>New request</button></div>
         <div id="requests">Loading requests…</div>
         <div id="reserves"></div>
@@ -45,7 +49,7 @@
       </section>
     </div>
     <section id="rescue" hidden>
-      <div class="line"><h2>Rescue review</h2><a href="/resident?city=hyderabad&amp;kavach=jal" target="_blank" rel="noopener">Open resident view</a></div>
+      <div class="line"><h2>Rescue review</h2><a id="residentLink" href="/resident?city=hyderabad&amp;kavach=jal" target="_blank" rel="noopener">Open resident view</a></div>
       <details hidden id="devices" class="roster"><summary>Resident device access</summary><div id="phone"></div></details>
       <details class="roster">
         <summary>Simulate a message or interrupted call</summary>

@@ -70,13 +70,13 @@ test("street worker decodes real local tiles and enforces per-view budgets", { t
     for (const buffer of [normal, tint, look, bay]) assert.equal(buffer.length, 4 * count);
     assert.equal(index.length % 3, 0);
     assert.ok(index.every((i: number) => i < count), "every wall and roof corner exists");
-    assert.ok(data.trees.length <= 4 * 0.75 * (more.budget ?? budget) && ("detail" in more || data.boxes.length <= 10 * (detail * 10 + 1)));
+    assert.ok(data.trees.length <= 4 * 2.5 * (more.budget ?? budget) && ("detail" in more || data.boxes.length <= 10 * (detail * 10 + 1)));
     // What the page draws many times is laid out here. Every copy arrives, inside the space given for its batch.
     const copies = (...shapes: string[]) => data.crowd.filter((c: { shape: string }) => shapes.includes(c.shape)).reduce((n: number, c: { matrix: Float32Array }) => n + c.matrix.length / 16, 0);
     assert.equal(copies("box"), data.boxes.length / 10);
     assert.equal(copies("tank", "drum"), data.tanks.length / 5);
     assert.equal(copies("lamp"), data.lamps.length / 4);
-    assert.equal(copies("tree0", "tree1", "tree2"), data.trees.length / 4);
+    assert.equal(copies(...[0, 1, 2, 3, 4].flatMap((k) => ["tree" + k, "far" + k])), data.trees.length / 4 + data.planted.length / 7, "mapped trees and those of the hand-made plans");
     assert.equal(copies("shrub"), data.shrubs.length / 4);
     for (const { matrix, colour, middle, half } of data.crowd) {
       assert.ok(matrix.every(Number.isFinite) && colour.every(Number.isFinite) && colour.length / 3 === matrix.length / 16);
@@ -115,7 +115,9 @@ test("street worker decodes real local tiles and enforces per-view budgets", { t
       key = spot(x, z);
     corners.set(key, Math.max(corners.get(key) ?? -1e9, y));
   }
-  const short = few.plots.filter(([[ring], top]: [number[][][], number]) => ring.some(([x, z]) => (corners.get(spot(Math.fround(x), Math.fround(z))) ?? -1e9) < top - 0.01));
+  // A set-back top floor leaves a terrace on part of the outline, one storey below the surveyed height.
+  const reach = ([x, z]: number[]) => corners.get(spot(Math.fround(x), Math.fround(z))) ?? -1e9;
+  const short = few.plots.filter(([[ring], top]: [number[][][], number]) => Math.max(...ring.map(reach)) < top - 0.01 || ring.some((p) => reach(p) < top - 4.7));
   assert.equal(short.length, 0);
   // Nothing generic may stand where a detailed landmark goes.
   const cleared = await request(3, 78.3801, 17.45035, [[[-900, -900], [900, -900], [900, 900], [-900, 900]]]);
@@ -294,6 +296,41 @@ test("heights come from the bytes of the terrain tile, not from a canvas that a 
     if (k % side) steepest = Math.max(steepest, Math.abs(y - land[3 * k - 2]));
   }
   assert.ok(steepest < 5, `no needles, steepest step ${steepest} m`);
+});
+
+test("the river lies open below the gates of both dams", { timeout: 15000 }, async (t) => {
+  // The height surveys see only the top of a dam. Without ground.json the gates stand buried in a hill.
+  const ground: { at: string; how: "cut" | "fill"; level: number; ring: number[][] }[] = JSON.parse(await readFile(new URL("../scripts/hyderabad/ground.json", import.meta.url), "utf8"));
+  // @ts-expect-error The registry is plain browser JavaScript.
+  const { landmarks } = await import("../public/atlas/landmarks.js");
+  const url = await listen(createApp(new SessionStore(() => engine())));
+  const worker = new Worker(
+    `
+    const {parentPort,workerData}=require("node:worker_threads");
+    globalThis.self=globalThis;
+    globalThis.location={href:workerData};
+    globalThis.postMessage=(v,transfer)=>parentPort.postMessage(v,transfer);
+    require("./public/atlas/district.js");
+    parentPort.on("message",data=>self.onmessage({data}));
+  `,
+    { eval: true, workerData: url },
+  );
+  t.after(() => worker.terminate());
+  for (const [id, lake] of [["osmansagar", 542.5], ["himayatsagar", 536.1]] as const) {
+    const site = landmarks.find((l: { id: string }) => l.id === id)!,
+      bed = ground.filter((g) => g.at === id && g.how === "cut").sort((a, b) => a.level - b.level)[0]!,
+      rad = (site.lat * Math.PI) / 180;
+    const reply = once(worker, "message");
+    worker.postMessage({ id: 1, radius: 400, budget: 128, detail: 60, mx: (site.lng + 180) / 360, my: (1 - Math.asinh(Math.tan(rad)) / Math.PI) / 2, scale: 40075016.686 * Math.cos(rad), terrain: true });
+    const [data] = await reply;
+    assert.equal(data.error, undefined);
+    const east = (bed.ring.reduce((n, p) => n + p[0]!, 0) / bed.ring.length - site.lng) * 111320 * Math.cos(rad),
+      south = (site.lat - bed.ring.reduce((n, p) => n + p[1]!, 0) / bed.ring.length) * 110650,
+      land = data.land.position;
+    let lowest = Infinity;
+    for (let i = 0; i < land.length; i += 3) if (Math.hypot(land[i] - east, land[i + 2] - south) < 25) lowest = Math.min(lowest, land[i + 1]);
+    assert.ok(lowest < bed.level + 0.6 && lowest < lake - 5, `${id}: river bed at ${lowest} m`);
+  }
 });
 
 test("street pictures are painted by the processor", async () => {

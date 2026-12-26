@@ -2,7 +2,10 @@
 // measured from the OpenStreetMap outlines. Each model stands at one of these places, turned with the campus grid.
 import { Model, mat } from "./kit.mjs";
 export const TURN = -0.1415;
-export const PLACE = { library: [22, -118], vaughn: [110, 20], north: [-141, -166], sheds: [140, -212], canteen: [-5.4, 143], admin: [-8, 27], west: [-56.7, -54.5], east: [58.4, -34.8], core: [-1.8, 19.1] };
+export const PLACE = { library: [22, -118], vaughn: [110, 20], north: [-141, -166], sheds: [140, -212], canteen: [-5.4, 143], admin: [-8, 27], west: [-56.7, -54.5], east: [58.4, -34.8], core: [-1.8, 19.1], site: [-49, -128], hall: [-63.5, 7.1], huts: [70, -128], parking: [-78, 158], strip: [-160, -190.5] };
+/** From the campus grid (metres east and south along the blocks) to metres east and south on the map, and back. */
+export const plan = (u, v) => [u * Math.cos(TURN) + v * Math.sin(TURN), v * Math.cos(TURN) - u * Math.sin(TURN) - 2];
+export const grid = (x, z) => [x * Math.cos(TURN) - (z + 2) * Math.sin(TURN), x * Math.sin(TURN) + (z + 2) * Math.cos(TURN)];
 /** Plan points turned into the frame of the model standing at `name`. */
 export const local = (name, pts, turn = TURN) => pts.map(([x, z]) => { const [a, b] = PLACE[name], c = Math.cos(turn), s = Math.sin(turn), u = x - a, v = z - b; return [u * c - v * s, u * s + v * c]; });
 export { Model, mat };
@@ -11,9 +14,9 @@ import { seeded, steel } from "./kit.mjs";
 import { beam } from "./hitec/parts.mjs";
 export { beam, curtain, fillet, inset, letters } from "./hitec/parts.mjs";
 export { steel };
-export const white = mat(0xf0eee6, "plaster", 0.16), cream = mat(0xe9dda2, "plaster", 0.16), pane = mat(0x39424c, "smooth", 0, 0.16, 0.4), shade = mat(0x23262a, "smooth", 0, 0.8), roof = mat(0xb9b0a0, "concrete", 0.6),
+export const white = mat(0xf0eee6, "plaster", 0.16), cream = mat(0xe9dda2, "plaster", 0.16), pane = mat(0x39424c, "smooth", 0, 0.16, 0.4), shade = mat(0x23262a, "smooth", 0, 0.8), roof = mat(0xc6c0b3, "concrete", 0.6),
   panelBlue = mat(0x2f5f9e, "smooth", 0, 0.2, 0.35), seam = mat(0xb9cbe0, "smooth", 0, 0.4, 0.3), black = mat(0x1c1d1f, "smooth", 0, 0.55), leaf = mat(0x5b7a3b, "grass", 0.2), leafDark = mat(0x4a6833, "grass", 0.25), leafMid = mat(0x527136, "grass", 0.2), leafLight = mat(0x7a9447, "grass", 0.2), bark = mat(0x6a5743, "dirt", 0.3),
-  grass = mat(0x76904a, "grass", 0.25), soil = mat(0xb08a62, "dirt", 0.35), slabs = mat(0xc4bdae, "paving", 0.25), kerbYellow = mat(0xe3b53a, "smooth", 0.05, 0.6), kerbBlack = mat(0x26272a, "smooth", 0.05, 0.6), asphalt = mat(0x8e8a84, "concrete", 0.4);
+  grass = mat(0x6a7840, "grass", 0.35), soil = mat(0xb08a62, "dirt", 0.35), slabs = mat(0xc4bdae, "paving", 0.25), kerbYellow = mat(0xe3b53a, "smooth", 0.05, 0.6), kerbBlack = mat(0x26272a, "smooth", 0.05, 0.6), asphalt = mat(0x8e8a84, "concrete", 0.4);
 /** Rows of solar panels facing south, lying a little above a roof at height y. */
 export function solar(m, x0, z0, x1, z1, y, deep = 1.95) {
   const n = Math.max(1, Math.floor((z1 - z0) / (deep + 0.12))), step = (z1 - z0) / n, across = Math.max(1, Math.round((x1 - x0) / 1.05)), out = [0, 0.985, 0.174];
@@ -87,7 +90,7 @@ export function win(m, x, y, w, h, { frame = white, glass = pane, bars = 1, cros
   if (hood) m.box(w + 0.4, 0.09, hood, x, y + h + 0.1, z + hood / 2, frame);
 }
 const O = [[1, 0], [0, 1], [0, 5], [1, 6], [3, 6], [4, 5], [4, 1], [3, 0], [1, 0]];
-const STROKES = { A: [[[0, 0], [2, 6], [4, 0]], [[0.8, 2.2], [3.2, 2.2]]], B: [[[0, 0], [0, 6], [3, 6], [3.8, 5], [3, 3.2], [0, 3.2]], [[3, 3.2], [4, 1.8], [3, 0], [0, 0]]], C: [[[4, 1], [3, 0], [1, 0], [0, 1], [0, 5], [1, 6], [3, 6], [4, 5]]], D: [[[0, 0], [0, 6], [2.6, 6], [4, 4.6], [4, 1.4], [2.6, 0], [0, 0]]], E: [[[4, 6], [0, 6], [0, 0], [4, 0]], [[0, 3.1], [3.2, 3.1]]], F: [[[4, 6], [0, 6], [0, 0]], [[0, 3.1], [3.2, 3.1]]], G: [[[4, 5], [3, 6], [1, 6], [0, 5], [0, 1], [1, 0], [3, 0], [4, 1], [4, 2.8], [2.4, 2.8]]], H: [[[0, 0], [0, 6]], [[4, 0], [4, 6]], [[0, 3], [4, 3]]], I: [[[2, 0], [2, 6]]], L: [[[0, 6], [0, 0], [4, 0]]], M: [[[0, 0], [0, 6]], [[0, 6], [2, 2.6], [4, 6]], [[4, 6], [4, 0]]], N: [[[0, 0], [0, 6]], [[0, 6], [4, 0]], [[4, 0], [4, 6]]], O: [O], P: [[[0, 0], [0, 6], [3, 6], [4, 5], [4, 3.8], [3, 2.9], [0, 2.9]]], R: [[[0, 0], [0, 6], [3, 6], [4, 5], [4, 3.8], [3, 2.9], [0, 2.9]], [[2, 2.9], [4, 0]]], S: [[[4, 5], [3, 6], [1, 6], [0, 5], [0, 4], [1, 3.2], [3, 2.8], [4, 2], [4, 1], [3, 0], [1, 0], [0, 1]]], T: [[[0, 6], [4, 6]], [[2, 6], [2, 0]]], U: [[[0, 6], [0, 1], [1, 0], [3, 0], [4, 1], [4, 6]]], Y: [[[0, 6], [2, 3], [4, 6]], [[2, 3], [2, 0]]] };
+const STROKES = { V: [[[0, 6], [2, 0], [4, 6]]], A: [[[0, 0], [2, 6], [4, 0]], [[0.8, 2.2], [3.2, 2.2]]], B: [[[0, 0], [0, 6], [3, 6], [3.8, 5], [3, 3.2], [0, 3.2]], [[3, 3.2], [4, 1.8], [3, 0], [0, 0]]], C: [[[4, 1], [3, 0], [1, 0], [0, 1], [0, 5], [1, 6], [3, 6], [4, 5]]], D: [[[0, 0], [0, 6], [2.6, 6], [4, 4.6], [4, 1.4], [2.6, 0], [0, 0]]], E: [[[4, 6], [0, 6], [0, 0], [4, 0]], [[0, 3.1], [3.2, 3.1]]], F: [[[4, 6], [0, 6], [0, 0]], [[0, 3.1], [3.2, 3.1]]], G: [[[4, 5], [3, 6], [1, 6], [0, 5], [0, 1], [1, 0], [3, 0], [4, 1], [4, 2.8], [2.4, 2.8]]], H: [[[0, 0], [0, 6]], [[4, 0], [4, 6]], [[0, 3], [4, 3]]], I: [[[2, 0], [2, 6]]], L: [[[0, 6], [0, 0], [4, 0]]], M: [[[0, 0], [0, 6]], [[0, 6], [2, 2.6], [4, 6]], [[4, 6], [4, 0]]], N: [[[0, 0], [0, 6]], [[0, 6], [4, 0]], [[4, 0], [4, 6]]], O: [O], P: [[[0, 0], [0, 6], [3, 6], [4, 5], [4, 3.8], [3, 2.9], [0, 2.9]]], R: [[[0, 0], [0, 6], [3, 6], [4, 5], [4, 3.8], [3, 2.9], [0, 2.9]], [[2, 2.9], [4, 0]]], S: [[[4, 5], [3, 6], [1, 6], [0, 5], [0, 4], [1, 3.2], [3, 2.8], [4, 2], [4, 1], [3, 0], [1, 0], [0, 1]]], T: [[[0, 6], [4, 6]], [[2, 6], [2, 0]]], U: [[[0, 6], [0, 1], [1, 0], [3, 0], [4, 1], [4, 6]]], Y: [[[0, 6], [2, 3], [4, 6]], [[2, 3], [2, 0]]] };
 /** Line of raised capitals, h high, centred on x and standing on y. */
 export function say(m, text, h, x, y, z, material, bold = 0.16) { const s = h / 6, w = 5.5 * s; [...text].forEach((c, i) => { for (const l of STROKES[c] ?? []) m.ribbon(l.map(([a, b]) => [a * s, b * s]), h * bold, 0.05, x + (i - (text.length - 1) / 2) * w - 2 * s, y, z, material); }); }
 /** Pitched sheet roof over a rectangle: a to c along X, b to d along Z, ridge along the longer side. */
@@ -97,5 +100,17 @@ export function gable(m, a, b, c, d, eave, rise, sheet, end, out = 0.7) {
     m.panel([[-w / 2, -out * 2 * rise / w], [0, rise], [w / 2, -out * 2 * rise / w], [w / 2, 0.12 - out * 2 * rise / w], [0, rise + 0.14], [-w / 2, 0.12 - out * 2 * rise / w]], [], l, 0, 0, -l / 2, sheet);
     m.panel([[-w / 2 + out, 0], [w / 2 - out, 0], [0, rise - out * 2 * rise / w]], [], l - 1.4, 0, 0, -l / 2 + 0.7, end);
     const n = Math.round(l / 1.4), t = Math.atan2(rise + (out * 2 * rise) / w, w / 2); for (const s of [-1, 1]) m.row(n, l / n, (z) => m.at((s * w) / 4, rise / 2 - (out * rise) / w + 0.15, z, 0, () => beam(m, [(-s * w) / 4, (Math.tan(t) * w) / 4, 0], [(s * w) / 4, (-Math.tan(t) * w) / 4, 0], 0.09, 0.05, [0, 1, 0], sheet)));
+  });
+}
+
+const coach = { body: mat(0xe8b024, "smooth", 0.08, 0.4, 0.1), top: mat(0xe9c65a, "smooth", 0.15, 0.5), patch: mat(0xeeeadc, "smooth", 0.15, 0.5), stripe: mat(0x3a2f22, "smooth", 0, 0.5), navy: mat(0x26386e, "smooth", 0, 0.3), text: mat(0xf2f3f5, "smooth", 0, 0.4), glass: mat(0x2b333b, "smooth", 0, 0.12, 0.45), lamp: mat(0xf4f1e4, "smooth", 0, 0.3), red: mat(0xa8322a, "smooth", 0, 0.4) };
+/** Yellow college bus, 10.4 m long, in the livery photographed on the campus. Its front points south at turn 0. */
+export function bus(m, x, y, z, turn = 0) {
+  const { body, top, patch, stripe, navy, text, glass, lamp, red } = coach;
+  m.at(x, y, z, turn, () => {
+    m.box(2.45, 2.45, 10.4, 0, 0.5, 0, body).box(2.3, 0.16, 10, 0, 2.95, 0, top).box(1.5, 0.1, 2.6, 0, 3.11, 1.6, patch).box(1.2, 0.1, 1.2, 0, 3.11, -2.6, patch).box(2.3, 0.2, 10.2, 0, 0.34, 0, black);
+    for (const s of [-1, 1]) { m.box(0.05, 0.85, 8.9, s * 1.225, 1.72, -0.25, glass); m.row(8, 1.2, (k) => m.box(0.07, 0.9, 0.09, s * 1.23, 1.7, k - 0.3, body)); for (const k of [-3.1, 3]) m.add(new T.CylinderGeometry(0.5, 0.5, 0.3, 14).rotateZ(Math.PI / 2).translate(s * 1.1, 0.5, k), black); m.box(0.3, 0.42, 0.08, s * 1.42, 1.9, 5.25, black); m.box(0.03, 0.05, 10.2, s * 1.23, 1.56, 0, red); m.at(s * 1.235, 0, 0, (s * Math.PI) / 2, () => { say(m, "SREENIDHI INSTITUTE", 0.2, 0, 1.24, 0, stripe, 0.22); say(m, "OF SCIENCE AND TECHNOLOGY", 0.14, 0, 1.03, 0, stripe, 0.22); }); }
+    m.box(2.2, 1.05, 0.06, 0, 1.55, 5.2, glass).box(2.2, 0.42, 0.07, 0, 2.6, 5.2, navy).box(1.6, 0.12, 0.05, 0, 1.12, 5.21, shade).box(1.6, 0.05, 0.05, 0, 0.98, 5.21, steel); m.box(2.2, 0.75, 0.06, 0, 1.75, -5.2, glass).box(2.5, 0.22, 0.2, 0, 0.42, 5.2, steel).box(2.5, 0.22, 0.2, 0, 0.42, -5.2, steel); for (const s of [-0.9, 0.9]) m.box(0.34, 0.24, 0.06, s, 0.85, 5.2, lamp).box(0.24, 0.3, 0.06, s, 0.9, -5.2, red);
+    say(m, "SNIST", 0.28, 0, 2.67, 5.24, text, 0.2);
   });
 }

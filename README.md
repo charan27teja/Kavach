@@ -6,6 +6,10 @@ Kavach is a proposed 24/7 disaster monitoring and response platform for India. I
 
 **Project status** — This repository includes the JalKavach flood app, a local exercise API and the [master plan (PDF)](Kavach-Master.pdf). The resident and desk screens accept multi-hazard reports. The original planning engine remains flood-specific. Kavach is not an operational emergency service.
 
+## Combined practice dashboard
+
+Run `npm run team` with the existing dependencies. Open the [control room](http://127.0.0.1:3230/admin), select **Simulation**, then **Desks**. The [rehearsal guide](integration/README.md) covers duty, regional, resident and crew workflows. External feeds are off by default.
+
 ## JalKavach baseline
 
 The [flood app guide](JALKAVACH.md) covers the original app, configuration and deployment from [JalKavach 6d470b6](https://github.com/Zaraar21-cloud/JalKavach/tree/6d470b6cbbb2beaf466b29477e101d09678bdac7). Keep credentials local. The [Kavach master plan](Kavach-Master.pdf), [agent instructions](AGENTS.md) and issues #3–#5 govern current work. Earlier team scripts, instructions and GitHub templates are archived as text under docs/legacy-jalkavach to avoid sending updates to the old project.
@@ -26,6 +30,10 @@ The example uses three synthetic cases and independent resident, officer and cre
 
 Read the [API guide](docs/shared-api.md), [shared types](src/shared/contracts.ts), [storage interface](src/shared/incident-store.ts) and [browser client](public/exercise-client.js).
 
+## Open the Kavach control room
+
+Run `npm run kavach` and open [the control room](http://127.0.0.1:3215/admin). One server runs everything: the control room, the [city, state and national support desks](docs/support-desk.md), the [duty desk](docs/sriram-practice.md) and a separate port for residents. Text reports are read by [Gemma 4 26B](docs/gemma.md) once it is connected, and `npm run phone` adds the [phone line](docs/phone-line.md). Select a city and open Floods, Earthquakes, Cyclones or Landslides for a full map and time series. The [monitoring guide](docs/monitoring.md) explains data coverage and gaps. Use each hazard’s Test meter for a fictional exercise. The combined practice server runs with local data and external feeds disabled by default.
+
 ## Monitor public environmental data
 
 Run `npm run monitor` for the [monitoring drill](http://127.0.0.1:3102/exercise). For optional Gemini voice, run `npm run monitor -- <path-to-private-env-file>`. The three environmental sources require no key. The separate exercise command keeps the public feeds off. Use fictional reports.
@@ -36,7 +44,7 @@ Select Hyderabad, Alappuzha or Guwahati. The server retrieves data for fixed cit
 | --- | --- |
 | [Open-Meteo weather](https://open-meteo.com/en/docs) | Current model conditions and the sum of 24 hourly precipitation estimates. |
 | [Open-Meteo and GloFAS](https://open-meteo.com/en/docs/flood-api) | Modeled river flow in m³/s by UTC date. The grid may select another river. It cannot confirm local flooding or gauge height. |
-| [USGS earthquakes](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php) | Catalog entries from the previous 24 hours within 250 km of the selected city. Events may be missing or revised. |
+| [EMSC earthquakes](https://www.seismicportal.eu/fdsn-wsevent.html) | Catalog entries from the previous 24 hours within 500 km of the selected city, and the last one listed in 30 days. Events may be missing or revised. Credit EMSC-CSEM SeismicPortal, [CC BY 4.0](https://www.seismicportal.eu/terms.html). |
 
 Use the [Open-Meteo free service](https://open-meteo.com/en/terms) for non-commercial exercises only. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) applies to the data. Keep attribution when redistributing. For commercial use review [licensing](https://open-meteo.com/en/pricing). The displayed feeds are informational. They never create incidents, issue public warnings or dispatch crews.
 

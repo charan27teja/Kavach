@@ -4,8 +4,8 @@
 import { Model, PI, max, mix, smoothstep, mat } from "./kit.mjs";
 import { beam } from "./hitec/parts.mjs";
 import * as T from "three";
-const painted = mat(0xbcc2c5, "concrete", 0.12), under = mat(0x9da4a9, "concrete", 0.18), road = mat(0x55565a, "asphalt", 0.25), paint = mat(0xeeece4, "smooth", 0, 0.6), sheath = mat(0xeceeec, "smooth", 0, 0.35), sleeve = mat(0x7d868d, "smooth", 0, 0.4, 0.4),
-  skin = mat(0xc3cacf, "smooth", 0.05, 0.35, 0.35), louvre = mat(0x67717a, "smooth", 0, 0.45, 0.4), bronze = mat(0x57514b, "smooth", 0, 0.45, 0.4), walk = mat(0xb3aea5, "paving", 0.25), black = mat(0x26272a, "smooth", 0, 0.7), yellow = mat(0xe0b02e, "smooth", 0.05, 0.6), leaf = mat(0x50713a, "grass", 0.2), board = mat(0xf3f3ef, "smooth", 0, 0.5);
+const painted = mat(0xbcc2c5, "concrete", 0.12), under = mat(0x9da4a9, "concrete", 0.18), road = mat(0x716e71, "asphalt", 0.3), paint = mat(0xeeece4, "smooth", 0, 0.6), sheath = mat(0xeceeec, "smooth", 0, 0.35), sleeve = mat(0x7d868d, "smooth", 0, 0.4, 0.4),
+  skin = mat(0xc3cacf, "smooth", 0.05, 0.35, 0.35), louvre = mat(0x67717a, "smooth", 0, 0.45, 0.4), bronze = mat(0x57514b, "smooth", 0, 0.45, 0.4), walk = mat(0xb3aea5, "paving", 0.25), black = mat(0x26272a, "smooth", 0, 0.7), yellow = mat(0xe0b02e, "smooth", 0.05, 0.6), worn = mat(0x9a938a, "concrete", 0.6), grime = mat(0x6d6964, "concrete", 0.6), leaf = mat(0x50713a, "grass", 0.2), median = mat(0x4b4a40, "grass", 0.5), board = mat(0xf3f3ef, "smooth", 0, 0.5);
 const m = new Model("bridge");
 const P = 116.925, X0 = -214.4, X1 = 217.2, HALF = 12.9, Y0 = 16.9, Y1 = 27.4, N = 86;
 // The two carriageways of the viaduct beyond leave at different levels, the outer one higher, so the deck banks towards that end.
@@ -41,8 +41,8 @@ for (const s of [-1, 1]) {
   lane(1.5, 10.75, 0, road, 0.14); lane(11, 12.8, 0.16, walk, 0.3); lane(1.72, 1.86, 0.02, paint); lane(10.42, 10.56, 0.02, paint);
   lane(10.78, 11, 0.62, painted, 0.75); lane(1.3, 1.5, 0.34, painted, 0.5);
   for (let x = X0 + 3; x < X1 - 4; x += 9) for (const z of [4.6, 7.6]) m.box(3, 0.03, 0.15, x + 1.5, y(x + 1.5, s * z) + 0.01, s * z, paint);
-  // Yellow and black kerbs.
-  for (let x = X0 + 0.75, i = 0; x < X1 - 0.5; x += 1.5, i++) { m.box(1.5, 0.3, 0.05, x, y(x, s * 1.5) + 0.03, s * 1.53, i % 2 ? yellow : black); m.box(1.5, 0.42, 0.05, x, y(x, s * 10.8) + 0.05, s * 10.76, i % 2 ? yellow : black); }
+  // Yellow and black kerbs near both ends. Along the spans the paint is gone.
+  for (let x = X0 + 0.75, i = 0; x < X1 - 0.5; x += 1.5, i++) { const bare = Math.abs(x - 8) < 158, a = bare ? worn : yellow, b = bare ? grime : black; m.box(1.5, 0.3, 0.05, x, y(x, s * 1.5) + 0.03, s * 1.53, i % 2 ? a : b); m.box(1.5, 0.42, 0.05, x, y(x, s * 10.8) + 0.05, s * 10.76, i % 2 ? a : b); }
   // Inner guard rail.
   for (let x = X0 + 1.5; x < X1; x += 3) m.box(0.09, 0.55, 0.09, x, y(x, s * 10.9) + 0.62, s * 10.89, bronze);
   strip(s * 10.89 - 0.05, s * 10.89 + 0.05, 1.18, bronze, 0.09); strip(s * 10.89 - 0.04, s * 10.89 + 0.04, 0.92, bronze, 0.07);
@@ -56,7 +56,9 @@ for (const s of [-1, 1]) {
   // Speed boards along the footpath.
   for (let x = -P + 4 - 4 * 21.4, i = 0; x < X1 - 4; x += 21.4, i++) { m.cyl(0.05, 0.05, 2.3, x, y(x, s * 11.2) + 0.16, s * 11.25, sleeve, 6); m.box(0.06, 1.1, 0.8, x, y(x, s * 11.2) + 2, s * 11.25, board); m.box(0.07, 0.3, 0.3, x, y(x, s * 11.2) + 2.45, s * 11.25, black); }
 }
-strip(-1.3, 1.3, 0.28, leaf);
+strip(-1.3, 1.3, 0.28, median);
+// Rumble strips: six white bars across a carriageway, at the places where a drone still shows them.
+for (const [s, x] of [[1, -200], [1, -171], [1, -123.5], [1, -89.5], [1, -58], [-1, -210], [-1, -186]]) for (let i = 0; i < 6; i++) m.box(0.3, 0.03, 8.5, x + i * 0.95, y(x + i * 0.95, s * 6.1) + 0.012, s * 6.1, paint);
 for (const p of [-P, P]) for (const d of [-9, -7, -5.4, 5.4, 7, 9]) m.cyl(0.28, 0.32, 0.45, p + d, y(p + d) + 0.28, 0, painted, 10).ball(0.55, p + d, y(p + d) + 1.35, 0, leaf, 1.5, 8);
 
 // Pylon seen from the side: a plain shaft opening into two horns that hold a pointed steel bud.

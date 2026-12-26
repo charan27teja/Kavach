@@ -23,9 +23,13 @@ export const reportInput = z.strictObject({
   // Omit coordinates unless the resident has consented.
   point: point.optional(),
 }).refine(r => !r.depth || r.hazard === "flood", "Depth is only valid for a flood.");
+// Existing manual exercise commands still name a unit and a verified pin. The
+// recommendation workflow additionally binds approval to the reviewed choices.
+const dispatchReview = z.strictObject({ id: z.uuid(), accessConfirmed: z.literal(true) });
+export type DispatchReview = z.infer<typeof dispatchReview>;
 export const command = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("acknowledge") }),
-  z.strictObject({ action: z.literal("dispatch"), unitId: z.string().min(1).max(100), verifiedPoint: point }),
+  z.strictObject({ action: z.literal("dispatch"), unitId: z.string().min(1).max(100), verifiedPoint: point, review: dispatchReview.optional() }),
   z.strictObject({ action: z.literal("accept") }),
   z.strictObject({ action: z.literal("progress"), rescued: z.int().nonnegative(),
     accessBlocked: z.boolean(), position: point.optional() }),
@@ -54,6 +58,7 @@ export interface Incident {
   /** Fictional adapter metadata. The original text is kept in report.details. */
   simulation?: {
     channel: "sms" | "telegram" | "phone"; deliveryId: string;
+    sender?: string;
     call?: { interrupted: boolean; seconds: number };
   };
   /** Optional practice-only follow-up. The originally submitted report is immutable. */

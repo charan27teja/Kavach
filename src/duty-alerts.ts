@@ -11,7 +11,7 @@ type Notice = {
   delivered: number | null; acknowledged: number | null; next: number | null;
 };
 export const defaultPolicy = { retryMs: 15_000, backupMs: 45_000, commandMs: 90_000, attempts: 3 };
-export function dutyAlerts(store: SqliteIncidents, city: string, policy = defaultPolicy, clock = Date.now) {
+export function dutyAlerts(store: SqliteIncidents, city: string, policy = defaultPolicy, clock = () => Date.now()) {
   if (!Object.values(policy).every(v => Number.isSafeInteger(v) && v > 0) ||
       policy.backupMs >= policy.commandMs || policy.attempts > 20) throw Error("Invalid duty alert policy");
   const db = store.db;
@@ -81,11 +81,32 @@ export function dutyAlerts(store: SqliteIncidents, city: string, policy = defaul
       notify(n);
     });
   }
-  function list() {
-    return db.prepare("SELECT body FROM duty_alerts ORDER BY rowid DESC").all().map(row => {
+  function list(region = city) {
+    return db.prepare("SELECT body FROM duty_alerts WHERE json_extract(body,'$.warning.region')=? ORDER BY rowid DESC").all(region).map(row => {
       const n: Notice = JSON.parse(String(row.body));
       return { ...n, history: db.prepare("SELECT recipient,event,at,actor FROM duty_history WHERE id=? ORDER BY seq").all(n.warning.id) };
     });
+  }
+  // Every interface uses the same transaction. Confirming receipt is an explicit
+  // event, independent of an officer acknowledging the warning.
+  function receive(id: string, region: string, seat: string, action: "delivered" | "acknowledge", actor: string) {
+    tick();
+    return store.transact(() => {
+      const n = get(id);
+      if (!n || n.warning.region !== region || n.stage !== seat) return;
+      if (n.acknowledged !== null) return n;
+      if (action === "acknowledge") acknowledge(n, clock(), actor);
+      else if (n.delivered === null) {
+        n.delivered = clock();
+        save(n);
+        log(n, "delivered", actor);
+      }
+      return n;
+    });
+  }
+  function status(id:string) {
+    const n = get(id);
+    return n && { recipient:n.stage, delivered:n.delivered, acknowledged:n.acknowledged, attempts:n.attempts };
   }
   function mount(router: Router) {
     router.post("/notifications", (req, res) => {
@@ -93,7 +114,7 @@ export function dutyAlerts(store: SqliteIncidents, city: string, policy = defaul
         z.strictObject({ alertId: z.string().min(1).max(160) }),
         z.strictObject({ floodExercise: z.uuid() }),
       ]).parse(req.body);
-      if (res.locals.seat !== "duty") return res.status(403).json({ error:"Only the duty desk can route practice warnings." });
+      if (res.locals.seat !== "duty" || res.locals.alertRegion !== city) return res.status(403).json({ error:"Only the duty desk can route practice warnings." });
       // Only accept a current server-generated watch ID or a labelled replay of a flood peak.
       const warning = "alertId" in input
         ? drill(city, clock()).find(t => t.alert?.id === input.alertId)?.alert
@@ -107,24 +128,10 @@ export function dutyAlerts(store: SqliteIncidents, city: string, policy = defaul
     });
     router.post("/notifications/:id", (req, res) => {
       const { action } = z.strictObject({ action: z.enum(["delivered", "acknowledge"]) }).parse(req.body);
-      tick();
-      const result = store.transact(() => {
-        const n = get(req.params.id);
-        if (!n || n.stage !== res.locals.seat) return;
-        const actor = res.locals.staff.auditId;
-        if (n.acknowledged === null) {
-          if (n.delivered === null) {
-            n.delivered = clock();
-            save(n);
-            log(n, "delivered", actor);
-          }
-          if (action === "acknowledge") acknowledge(n, clock(), actor);
-        }
-        return n;
-      });
+      const result = receive(req.params.id, res.locals.alertRegion, res.locals.seat, action, res.locals.staff.auditId);
       if (!result) return res.status(409).json({ error: "Refresh the warning and check its current recipient." });
       res.json(result);
     });
   }
-  return { tick, list, mount };
+  return { tick, list, mount, route, receive, status };
 }

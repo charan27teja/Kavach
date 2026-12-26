@@ -3,6 +3,7 @@ import { exerciseClient } from "./exercise-client.js";
 // Separate from the officer session, including in a second tab on this computer.
 const session = localStorage.kavachReporter ||= crypto.randomUUID().replaceAll("-", "");
 const headers = { "x-session-id": session, "content-type": "application/json" };
+export const residentHeaders = () => ({ ...headers });
 export async function request(path, body) {
   const response = await fetch("/api/" + path, {
     headers, method: body ? "POST" : "GET", body: body && JSON.stringify(body),
@@ -48,8 +49,9 @@ export async function deliver(payload, replay = false) {
   if (!navigator.onLine && stored) return null;
   let receipt;
   try {
-    receipt = await request("v1/resident/reports", payload);
-    if (receipt.report?.clientReportId !== id) throw Error();
+    receipt = payload.quick ? await request("v1/reports", payload.report) : await request("v1/resident/reports", payload);
+    if (!receipt?.id || receipt.exercise!==true || receipt.report?.clientReportId !== id)
+      throw Error("The practice desk did not confirm this report.");
   } catch (error) {
     if (error.status >= 400 && error.status < 500 && ![408, 429].includes(error.status)) {
       if (replay) {

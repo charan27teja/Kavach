@@ -1,0 +1,6 @@
+[
+ {"do": "outline", "at": [78.473822, 17.372458], "ring": [[122, -144], [195, -149], [197.5, -92.5], [181.5, -91.7], [180.5, -119.5], [176, -119.3], [177, -91.5], [163, -90.8], [162, -118.5], [157, -118.2], [158, -90.6], [144.5, -90], [143.5, -117.4], [138.5, -117.2], [139.5, -89.7], [125, -89]], "name": "Quli Qutub Shah Block", "height": 20, "why": "The archive draws one closed block. The aerial picture shows a bar with four wings to the south and courts between them. Height as measured by Open Buildings 2.5D.", "source": "Aerial picture (Esri World Imagery), looked at on 25 December 2026"},
+ {"do": "drop", "at": [78.481091, 17.372091], "why": "A strip 47 by 8 m in front of the eastern block of the Salar Jung Museum: the rest of a satellite roof that lay beside the drawn outline. No photograph from the river (2016, 2018) shows a building there."},
+ {"do": "drop", "at": [78.479246, 17.371016], "why": "A strip 7 m wide beside the western block of the Salar Jung Museum: the rest of a satellite roof that lay beside the drawn outline. No photograph from the river (2016, 2018) shows a building there."},
+ {"do": "drop", "at": [78.479293, 17.370916], "why": "The end of the same strip: the rest of a satellite roof that lay beside the drawn outline. No photograph from the river (2016, 2018) shows a building there."}
+]

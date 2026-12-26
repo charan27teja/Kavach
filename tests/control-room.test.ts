@@ -14,7 +14,7 @@ import { cities, cityOf } from "../public/command-cities.js";
 // @ts-expect-error Browser code has no type file.
 import { scene } from "../public/practice.js";
 // @ts-expect-error Browser code has no type file.
-import { along, length, metres, route } from "../public/command-route.js";
+import { metres } from "../public/roads.js";
 
 const read = (path: string) => readFileSync(new URL("../public/" + path, import.meta.url), "utf8");
 const there = (path: string) => assert.ok(existsSync(new URL("../public/" + path, import.meta.url)), path + " is missing");
@@ -44,7 +44,7 @@ test("every Kavach has its logo, 3D models and icons", () => {
   const models = [...Object.values(kit).map((k: any) => k.model), ...["shelter", "station", "ground", "hospital"].map(placeModel), "closure", "epicentre"];
   for (const name of models) { there(`kavach/models/${name}.webp`); assert.ok(feet[name], name + " has no foot, so its marker would drift"); }
   assert.equal(new Set(Object.values(priorities).map((p: any) => p.icon)).size, 3, "every level needs its own icon");
-  const sprites = read("kavach/glyphs.svg") + read("icons.svg"), code = ["command", "command-map", "command-directory", "command-dash"].map((n) => read(n + ".js")).join("");
+  const sprites = read("kavach/glyphs.svg") + read("icons.svg"), code = ["command", "command-map", "command-directory", "command-dash", "command-reader"].map((n) => read(n + ".js")).join("");
   const used = [...code.matchAll(/icon\("(\w+)"/g)].map((m) => m[1]);
   const named = [...Object.values(layers), ...Object.values(priorities), ...Object.values(sources), ...Object.values(kit), ...Object.values(kavachs).map((k: any) => k.map)].map((x: any) => x.icon);
   for (const id of new Set([...used, ...named])) assert.ok(sprites.includes(`id="${id}"`), `icon ${id} is missing`);
@@ -110,17 +110,6 @@ test("the server and the page make the same scene", async () => {
   for (const { city, key, ...made } of scenes) assert.deepEqual(JSON.parse(JSON.stringify(again.scene(city, key, places, practice.cities))), JSON.parse(JSON.stringify(made)));
 });
 
-test("a crew follows the streets, and says so when they do not connect", () => {
-  const at = (x: number, y: number) => [77.2 + x / 97700, 28.6 + y / 110574], p = (x: number, y: number) => ({ lng: at(x, y)[0], lat: at(x, y)[1] });
-  const streets = [[at(0, 0), at(600, 0)], [at(600, -200), at(600, 500)], [at(0, 900), at(300, 900)]];
-  const way = route(streets, p(0, 5), p(600, 500));
-  assert.ok(Math.abs(length(way) - 1100) < 60, "around the corner, not across the block");
-  assert.ok(way.some((q: any) => metres(q, p(600, 0)) < 40));
-  assert.equal(route(streets, p(0, 0), p(0, 900)), null);
-  const half = along(way, length(way) / 2);
-  assert.ok(Math.abs(length(half.rest) - length(way) / 2) < 1);
-});
-
 // ---------- The practice server ----------
 const dir = mkdtempSync(join(tmpdir(), "kavach-")), session = "a".repeat(32);
 let server: import("node:http").Server, base = "";
@@ -152,6 +141,11 @@ test("a desk is filled once for each city and Kavach, and never before somebody 
   assert.equal((await desk()).incidents.length, 0);
   assert.equal((await api("practice/fill", { city: "atlantis", kavach: "jal" })).status, 400);
   assert.equal((await api("practice/fill", { city: "surat", kavach: "vayu" })).status, 400);
+  // A quiet desk has its crews and nothing else. Its reports wait for a test.
+  assert.equal((await api("practice/fill", { city: "surat", kavach: "jal", only: "reports" })).status, 400);
+  assert.equal((await api("practice/fill", { city: "surat", kavach: "jal", only: "crews" })).data.left, of("surat", "jal").reports.length);
+  assert.equal((await desk()).incidents.length, 0);
+  assert.equal((await desk()).units.length, of("surat", "jal").crews.length);
   const both = await Promise.all([api("practice/fill", { city: "surat", kavach: "jal" }), api("practice/fill", { city: "surat", kavach: "jal" })]);
   assert.deepEqual(both.map((r) => r.status), [200, 200]);
   const flood = of("surat", "jal"), fire = of("surat", "agni");
@@ -164,6 +158,56 @@ test("a desk is filled once for each city and Kavach, and never before somebody 
   assert.equal(now.incidents.filter((i: any) => i.report.hazard === "fire").length, first(fire));
   assert.equal((await api("practice/fill", { city: "surat", kavach: "jal", next: true })).data.left, flood.reports.length - first(flood) - 1);
   assert.equal((await desk()).incidents.length, first(flood) + first(fire) + 1);
+});
+
+test("a finished test leaves the desk with a record, frees its crews and never takes a resident's report", async () => {
+  const auth = { authorization: "Bearer " + (await api("practice/open", {})).data.token }, where = { city: "nagpur", kavach: "jal" };
+  const desk = async () => { const d = (await api("command", undefined, auth)).data; return { ...d, incidents: d.incidents.filter((i: any) => i.report.region === "nagpur"), tests: d.tests.filter((t: any) => t.region === "nagpur") }; };
+  await api("practice/fill", where);
+  const before = await desk(), madeUp = before.incidents.length, trapped = before.incidents.find((i: any) => i.report.point && i.report.people);
+  assert.ok(madeUp > 3);
+  // A crew is on its way to a made-up report, and a resident's report was joined to it.
+  const sent = await api("v1/resident/reports", { report: { clientReportId: crypto.randomUUID(), region: "nagpur", hazard: "flood", channel: "app",
+    details: "Practice resident", priority: "critical", people: 3, landmark: "Library", point: { lat: 21.14, lng: 79.08 } }, grade: 3 });
+  const unit = before.units.find((u: any) => u.region === "nagpur" && u.capacity >= trapped.report.people);
+  const step = async (revision: number, command: object) => api("v1/incidents/" + trapped.id + "/events", { revision, command }, auth);
+  assert.equal((await step(1, { action: "acknowledge" })).status, 200);
+  assert.equal((await step(2, { action: "dispatch", unitId: unit.id, verifiedPoint: trapped.report.point })).status, 200);
+  assert.equal((await api("command/link", { parent: trapped.id, revision: 3, witness: sent.data.id, otherRevision: 1 }, auth)).status, 200);
+
+  const second = { "x-session-id": "e".repeat(32) };
+  assert.equal((await api("practice/keep", where, second)).status, 200);
+  assert.equal((await api("practice/end", where)).data.ended, false, "another window still runs this test");
+  assert.equal((await desk()).incidents.length, madeUp + 1);
+  assert.equal((await api("practice/leave", {}, second)).status, 200);
+  assert.equal((await api("practice/end", where)).data.ended, true, "the other window closed");
+
+  const after = await desk();
+  assert.deepEqual(after.incidents.map((i: any) => i.id), [sent.data.id]);
+  assert.equal(after.incidents[0].outstanding, 3);
+  assert.equal(after.links.some((l: any) => l.witness === sent.data.id), false, "the resident's report is open again");
+  assert.equal(after.tests.length, 1);
+  assert.equal(after.tests[0].reports, madeUp);
+  assert.equal(after.tests[0].people, before.incidents.reduce((n: number, i: any) => n + (i.report.people ?? 0), 0));
+  assert.equal(after.tests[0].items.some((i: any) => i.place === "Library"), false);
+  assert.equal((await api("practice/end", where)).data.ended, false, "nothing is left to end");
+  // Going live in one window ends the test in every window, until somebody starts a new one.
+  const started = Date.now() - 1000;
+  assert.equal((await api("practice/fill", { ...where, next: true, since: started }, second)).data.stopped, undefined);
+  assert.equal((await api("practice/end", { ...where, all: true })).data.ended, true);
+  assert.equal((await api("practice/keep", { ...where, since: started }, second)).data.stopped, true);
+  assert.equal((await api("practice/fill", { ...where, next: true, since: started }, second)).data.stopped, true);
+  assert.equal((await desk()).incidents.length, 1);
+  assert.equal((await api("practice/keep", { ...where, since: Date.now() + 1 }, second)).data.stopped, false);
+  await api("practice/leave", {}, second);
+  // The same crew and the same scene are ready for the next test.
+  const [real] = after.incidents, go = (revision: number, command: object) => api("v1/incidents/" + real.id + "/events", { revision, command }, auth);
+  assert.equal((await go(real.revision, { action: "acknowledge" })).status, 200);
+  assert.equal((await go(real.revision + 1, { action: "dispatch", unitId: unit.id, verifiedPoint: real.report.point })).status, 200);
+  await api("practice/fill", { ...where, next: true });
+  assert.equal((await desk()).incidents.length, 2);
+  assert.equal((await api("command/archive", { region: "nagpur", hazard: "flood", receipts: [real.report.clientReportId] }, auth)).data.test, null, "a resident's report cannot be archived");
+  assert.equal((await api("command/archive", { region: "nagpur", hazard: "flood", receipts: [real.report.clientReportId] })).status, 401);
 });
 
 test("residents get their own receipts and the same practice desk receives all three hazards", async () => {

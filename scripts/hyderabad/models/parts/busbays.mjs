@@ -2,7 +2,7 @@
 // [x0, z0, x1, z1, depth, height of the fascia, options]. The bays open to the left of the way from the first point to the second.
 export const RANGES = [
   // Back: the long range, then the one beyond the gate tower, ten metres further in.
-  [47.6, -78.1, -107, -78.1, 26.5, 6.3, { up: 9.2, seed: 2, full: 0.7 }],
+  [47.6, -78.1, -107, -78.1, 26.5, 6.3, { seed: 2, full: 0.7 }], // one storey only, seen on the drone picture of 2025
   [115.4, -68.6, 60.4, -68.6, 36, 6.3, { up: 9.0, seed: 3, full: 0.65 }],
   // Left side, right side in two steps, and the bays beside the front.
   [-114.4, -66, -114.4, 46, 22, 5.7, { seed: 4, full: 0.55 }],

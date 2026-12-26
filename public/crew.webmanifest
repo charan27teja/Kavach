@@ -1,0 +1,11 @@
+{
+  "name": "Kavach Crew Practice",
+  "short_name": "Kavach Crew",
+  "id": "/crew-practice.html",
+  "start_url": "/crew-practice.html",
+  "scope": "/crew-practice.html",
+  "display": "standalone",
+  "theme_color": "#1059b6",
+  "background_color": "#ffffff",
+  "icons": [{ "src": "/kavach/marks/jal.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

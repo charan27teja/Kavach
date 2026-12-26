@@ -12,25 +12,20 @@ class ReserveConnection extends SqliteIncidents {
 }
 export function reservePool(store: SqliteIncidents, city: string, province: string) {
   const db = store.db;
-  const desks = new DeskStore(new ReserveConnection(db, store.crew));
+  const desks = new DeskStore(new ReserveConnection(db, store.crew), value => helpRequest.parse(value));
   const home = directory.find(c => c.id === city)!.home;
   const owner = (desk: string) => desk === province ? home : desk === "india" ? national : city;
-  function ask(row: { id: string; kind: string; unfilled: number; reason: string; neededBy: string }) {
+  function ask(row: { id: string; kind: string; unfilled: number; reason: string; neededBy: string; urgency: string }) {
     const need = { boats: row.kind === "boat" ? row.unfilled : 0, teams: row.kind === "team" ? row.unfilled : 0 };
-    desks.act(city, action.parse({ action: "ask", id: row.id, need, neededBy: row.neededBy, reason: row.reason }));
+    desks.act(city, action.parse({ action: "ask", id: row.id, need, neededBy: row.neededBy, reason: row.reason, urgency:row.urgency }));
   }
 
   function snapshot(desk: string) {
     const seat = owner(desk);
     const data = desks.view(seat);
-    // Return only linked S04 requests and the supplying desk's roster. No incident evidence crosses desks.
-    const origin = db.prepare(`SELECT json_extract(body,'$.urgency') urgency FROM practice_requests
-      WHERE id=? AND json_extract(body,'$.reserve')=1`);
-    const requests = data.requests.flatMap(e => {
-      if (e.request.destination !== city) return [];
-      const source = origin.get(e.parent ?? e.request.id);
-      return source ? [{parent:e.parent, request:helpRequest.parse(e.request), urgency:source.urgency}] : [];
-    });
+    // Both officer views use the same reservations. Never project shared case IDs into this view.
+    const requests = data.requests.filter(e => e.request.destination === city)
+      .map(e => ({parent:e.parent, request:helpRequest.parse(e.request), urgency:e.urgency}));
     const ids = new Set(requests.map(e => e.request.id));
     return { seat, requests,
       history: data.history.filter(h => ids.has(String(h.request))),
@@ -54,5 +49,5 @@ export function reservePool(store: SqliteIncidents, city: string, province: stri
       }
     });
   }
-  return { ask, snapshot, mount };
+  return { ask, snapshot, mount, desks };
 }

@@ -1,5 +1,23 @@
 import { hazardName } from "./voice-report.js";
 
+// Use only the authorized event log. An unchanged pickup count can mean a
+// route update, and a location update alone does not confirm arrival.
+export function incidentTimeline(events) {
+  const labels = {submit:"Report received",locate:"Location added",remind:"Desk reminded",
+    withdraw:"Report withdrawn",link:"Related reports linked",acknowledge:"Officer reviewed",
+    dispatch:"Crew assigned",accept:"Crew accepted"};
+  return events.map((event,index)=>{
+    const previous=events[index-1];
+    const changes=[];
+    if(event.action==="progress") {
+      if(event.rescued!==previous?.rescued) changes.push(event.rescued+" picked up in total");
+      if(event.accessBlocked!==previous?.accessBlocked) changes.push(event.accessBlocked?"Route blocked":"Route cleared");
+    }
+    const date=new Date(event.at).toLocaleString("en-IN",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",timeZone:"Asia/Kolkata"});
+    return date+" IST · "+(labels[event.action] || changes.join(" · ") || "Crew update");
+  });
+}
+
 // Shared conversion for microphone and written fallback. Only pass a location
 // already accepted by the caller. An area match is a landmark, not a GPS fix.
 export function exerciseReport(facts, at, region, clientReportId, channel = "voice") {

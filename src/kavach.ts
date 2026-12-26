@@ -3,19 +3,30 @@
 import { cycloneMonitor } from "./cyclones.ts";
 import { environmentMonitor } from "./environment.ts";
 import express from "express";
-import { createHmac, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { createLiveGateway, hedged } from "./ai/gateway.ts";
+import { loadCity } from "./city.ts";
 import { operations } from "./operations.ts";
+import { seismograph } from "./seismograph.ts";
+import { haversineKm } from "./geo.ts";
+import { startMobile } from "./mobile-access.ts";
+import { practiceReaders } from "./ai/practice-readers.ts";
+import { phoneLine, type PhoneOptions } from "./phone.ts";
+import { voices } from "./phone-lines.ts";
+import { Places, sound } from "./places.ts";
 import type { PracticeReaders } from "./report-queue.ts";
-import { region, reportInput } from "./shared/contracts.ts";
+import { region, reportInput, type ReportInput } from "./shared/contracts.ts";
+import { supportDesk } from "./support-desk.ts";
+import { openLink } from "./tunnel.ts";
 // The page and the server make the same practice scene from the same file, so it is never sent between them.
 // @ts-expect-error Browser code has no type file.
-import { cityOf } from "../public/command-cities.js";
+import { cities, cityOf } from "../public/command-cities.js";
 // @ts-expect-error Browser code has no type file.
-import { shields } from "../public/hazards.js";
+import { kavachs, shields } from "../public/hazards.js";
 // @ts-expect-error Browser code has no type file.
 import { scene } from "../public/practice.js";
 
@@ -25,17 +36,28 @@ const file = (name: string) => JSON.parse(readFileSync(new URL("../public/kavach
 const places = file("places.json"), written = file("practice.json").cities;
 
 const ask = z.strictObject({ crew: z.string().max(100).optional() });
-const fill = z.strictObject({ city: region.refine((id) => cityOf(id), "There is no desk for this city."), kavach: z.enum(["cyclone", "landslide", ...shields]), next: z.boolean().optional() });
+const test = z.strictObject({ city: region.refine((id) => cityOf(id), "There is no desk for this city."), kavach: z.enum(["cyclone", "landslide", ...shields]) });
+const since = z.number().optional(); // when the window started this test
+const fill = test.extend({ since, next: z.boolean().optional(), only: z.literal("crews").optional() });
 
-export function kavach(options: { file: string; key: string; practiceReaders?: PracticeReaders; environment?: ReturnType<typeof environmentMonitor>; storms?: ReturnType<typeof cycloneMonitor> }) {
+export function kavach(options: { regional?: boolean; ground?: ReturnType<typeof seismograph>; file: string; key: string; clock?: () => number; practiceClock?: () => number; alertPolicy?: typeof import("./duty-alerts.ts").defaultPolicy; practiceReaders?: PracticeReaders; environment?: ReturnType<typeof environmentMonitor>; storms?: ReturnType<typeof cycloneMonitor> }) {
   mkdirSync(dirname(options.file), { recursive: true });
   if (!existsSync(options.key)) writeFileSync(options.key, randomBytes(32).toString("hex"), { mode: 0o600 });
   const key = readFileSync(options.key, "utf8").trim();
   const secret = (use: string) => createHmac("sha256", key).update(use).digest("hex");
-  const desk = operations({ file: ":memory:", exercise: true, localSetup: true, commandFile: options.file,
-    practiceReaders: options.practiceReaders, environment: options.environment && (region => ({...options.environment?.snapshot(region), storms: options.storms?.snapshot()})) });
+  const history = JSON.parse(readFileSync(new URL("../data/landslide-history.json", import.meta.url), "utf8")).counts;
+  const desk = operations({
+    file: ":memory:", exercise: true, localSetup: true, commandFile: options.file,
+    practiceReaders: options.practiceReaders, practiceClock: options.practiceClock, alertPolicy: options.alertPolicy,
+    environment: options.environment && (region => {
+      const snapshot = options.environment?.snapshot(region);
+      return snapshot ? { ...snapshot, storms: options.storms?.snapshot(), landslideHistory: history[region] } : null;
+    }),
+  });
   const app = express();
   app.locals = desk.locals;
+  // Only fixtures created by this server may be retired by a meter reset.
+  app.locals.fixtureOwner = createHash("sha256").update(secret("resident")).digest("hex");
   let officer = "";
 
   // Calls the desk the way a browser does, so its own checks still decide.
@@ -84,36 +106,149 @@ export function kavach(options: { file: string; key: string; practiceReaders?: P
   });
   /** Puts the made-up crews and first reports of one city and Kavach on the desk, or lets its next report come in. */
   let line = Promise.resolve();
-  app.post("/api/practice/fill", async (req, res) => {
-    // One at a time, so two open windows never put the same crew on the desk twice.
+  // One at a time, so two open windows never put the same crew on the desk twice.
+  const inTurn = (run: (req: express.Request, res: express.Response) => Promise<void>): express.RequestHandler => async (req, res) => {
     const before = line;
     let done = () => {};
     line = new Promise((free) => (done = free));
     await before;
-    try { await put(req, res); } finally { done(); }
-  });
+    try { await run(req, res); } finally { done(); }
+  };
+  // Which windows run which test. A hidden window reports only about once a minute, so wait a little longer than that.
+  const LEFT_MS = 75_000, running = new Map<string, Map<string, number>>();
+  const windows = (city: string, key: string) => { const id = city + ":" + key; if (!running.has(id)) running.set(id, new Map()); return running.get(id)!; };
+  // Going live in one window stops a test everywhere. The others hear about it on their next call.
+  const stopped = new Map<string, number>();
+  function keep(req: express.Request, { city, kavach: key, since }: { city: string; kavach: string; since?: number }) {
+    if (since !== undefined && since <= (stopped.get(city + ":" + key) ?? 0)) return false;
+    windows(city, key).set(req.get("x-session-id")!, Date.now());
+    return true;
+  }
+  app.post("/api/practice/keep", (req, res) => { res.json({ stopped: !keep(req, test.extend({ since }).parse(req.body)) }); });
+  /** A window that closes or reloads no longer runs anything. */
+  app.post("/api/practice/leave", (req, res) => { for (const open of running.values()) open.delete(req.get("x-session-id")!); res.json({ ok: true }); });
+  /** Ends a test and takes its made-up reports off the desk, unless another window still runs it. `all` ends it there too. */
+  app.post("/api/practice/end", inTurn(async (req, res) => {
+    const { city, kavach: key, all } = test.extend({ all: z.literal(true).optional() }).parse(req.body), open = windows(city, key);
+    open.delete(req.get("x-session-id")!);
+    if (all) { open.clear(); stopped.set(city + ":" + key, Date.now()); }
+    for (const [id, at] of open) if (Date.now() - at >= LEFT_MS) open.delete(id);
+    if (open.size) return void res.json({ ended: false });
+    const { reports } = practice.parse(scene(cityOf(city), key, places, written));
+    const { test: record } = await call(req, "command/archive", { region: city, hazard: reports[0].report.hazard, receipts: reports.map((r) => r.report.clientReportId) }, await officerToken(req));
+    res.json({ ended: !!record });
+  }));
+  app.post("/api/practice/fill", inTurn(put));
   async function put(req: express.Request, res: express.Response) {
-    const { city, kavach: key, next } = fill.parse(req.body), token = await officerToken(req), { crews, reports } = practice.parse(scene(cityOf(city), key, places, written));
+    const { city, kavach: key, next, only, since } = fill.parse(req.body);
+    if (next && !keep(req, { city, kavach: key, since })) return void res.json({ stopped: true });
+    const token = await officerToken(req), { crews, reports } = practice.parse(scene(cityOf(city), key, places, written));
     const state = await call(req, "command", undefined, token);
     const names = new Set(state.units.map((u: any) => u.name)), known = new Set(state.incidents.map((i: any) => i.report.clientReportId));
     const waiting = () => reports.filter((r) => !known.has(r.report.clientReportId));
     if (!next) for (const c of crews) if (!names.has(c.name)) await call(req, "units", { ...c, region: city, password: secret("crew:" + c.name) }, token);
-    for (const { report } of next ? waiting().slice(0, 1) : waiting().filter((r) => !r.later)) { await call(req, "v1/reports", report, token, secret("resident")); known.add(report.clientReportId); }
+    for (const { report } of only ? [] : next ? waiting().slice(0, 1) : waiting().filter((r) => !r.later)) { await call(req, "v1/reports", report, token, secret("resident")); known.add(report.clientReportId); }
     res.json({ left: waiting().length });
   }
+  // Public sensor data. It is only shown, never compared with a limit.
+  app.get("/api/v1/seismograph", (_req, res) => {
+    if (!options.ground) return void res.status(404).json({ error: "No ground sensor on this server." });
+    res.set("Cache-Control", "no-store").json(options.ground.snapshot());
+  });
   app.use("/api/practice", ((error, _req, res, _next) => {
     res.status(error instanceof z.ZodError ? 400 : error.status ?? 500).json({ error: error instanceof z.ZodError ? "Check the request." : error.message });
   }) as express.ErrorRequestHandler);
+  // Set by startMobile once the entry for residents is open.
+  const residents = () => { const at = app.locals.mobile?.info.resident; return at ? new URL(at).origin : null; };
+  // A combined server already owns one replay loader and officer history.
+  if (!options.regional) {
+    const support = supportDesk(desk.locals.incidents, residents, options.clock);
+    app.locals.support = support.store;
+    app.use(support.router);
+  }
   app.use(desk);
   return app;
 }
 
+/** Whether two words differ by one letter: another one, one more or one less. */
+function oneSlip(a: string, b: string): boolean {
+  if (a.length < b.length) [a, b] = [b, a];
+  let i = 0;
+  while (i < b.length && a[i] === b[i]) i++;
+  return a !== b && (a.slice(i + 1) === b.slice(i) || a.slice(i + 1) === b.slice(i + 1));
+}
+/** Finds a spoken place in one city. Hyderabad has a full list, the other cities their well-known areas. */
+export function placeFinder(city: string): Pick<PhoneOptions, "find"> & { names: string[] } {
+  if (city === "hyderabad") {
+    const known = new Places(loadCity());
+    return { names: known.names, find(place, area) {
+      // The search forgives one wrong letter. On the phone that can be another real place: "Laad Bazaar" near Charminar
+      // is not the Lal Bazaar 13 km away. So such a name counts only when an area the caller named confirms it.
+      let at = known.find(place, area);
+      if (!at) return null;
+      const parts = area.split(",").map((a) => a.trim()).filter(Boolean), clear = (k: { name: string }, words: string) => sound(k.name) === sound(words);
+      const around = parts.map((a) => ({ a, k: known.find(a) })).find(({ a, k }) => k && clear(k, a))?.k;
+      const fits = around && haversineKm(at, around) <= 5 + (at.radius + around.radius) / 1000, misheard = !clear(at, place) && !parts.some((a) => clear(at!, a)) && oneSlip(sound(at.name), sound(place));
+      if (around && !fits) { if (!misheard) return null; at = { ...around, radius: Math.max(around.radius, 500) }; } // two clear places that do not fit together: the caller is asked again
+      else if (misheard && !around) return null;
+      return { name: at.name, point: { lat: at.lat, lng: at.lng }, radius: at.radius };
+    } };
+  }
+  const hoods = (places[city]?.hoods ?? []) as [string, number, number][], bySound = new Map<string, typeof hoods>();
+  for (const h of hoods) bySound.set(sound(h[0]), [...(bySound.get(sound(h[0])) ?? []), h]);
+  return { names: hoods.map(([name]) => name), find(place, area) {
+    for (const part of [place, ...area.split(",")]) {
+      const same = bySound.get(sound(part)) ?? [];
+      if (same.length === 1) return { name: same[0][0], point: { lat: same[0][1], lng: same[0][2] }, radius: 1000 }; // two places with one name are never guessed between
+    }
+    return null;
+  } };
+}
+
+/** Answers phone calls from Exotel and puts each one on the practice desk. See docs/phone-line.md. */
+function answerCalls(desk: number, keyFile: string) {
+  const gemini = process.env.GEMINI_API_KEY?.trim(), city = cityOf(process.env.PHONE_CITY?.trim() || "hyderabad");
+  if (!gemini) return console.warn("Phone: add GEMINI_API_KEY to .env. The line needs it to listen.");
+  if (!city) return console.warn("Phone: PHONE_CITY is not one of the cities of the control room.");
+  // The address must survive a restart, because it is pasted into Exotel. It comes from a key only this computer holds.
+  const secret = createHmac("sha256", readFileSync(keyFile, "utf8").trim()).update("phone line").digest("hex").slice(0, 48);
+  const speech = voices(new URL("../data/phone-lines", import.meta.url)), port = Number(process.env.PHONE_PORT ?? 3110);
+  if (speech.missing.length) return console.warn("Phone: " + speech.missing.length + " sentences have no recording. Run npm run phone:voice first.");
+  const report = async (r: ReportInput) => {
+    const res = await fetch("http://127.0.0.1:" + desk + "/api/v1/reports", { method: "POST", body: JSON.stringify(r), signal: AbortSignal.timeout(9000),
+      headers: { "content-type": "application/json", "x-session-id": randomBytes(32).toString("hex") } });
+    if (!res.ok) throw Error("The desk answered " + res.status);
+  };
+  const line = phoneLine({ secret, city, usual: kavachs[city.kavach].hazard, ai: hedged(createLiveGateway(24), 5000), voices: speech, ...placeFinder(city.id), report });
+  const ready = (url: string) => console.log("Phone: paste this address into the Voicebot applet in Exotel:\n  " + url.replace(/^http/, "ws").replace(/\/$/, "") + "/exotel/" + secret);
+  line.on("error", () => console.warn("Phone: port " + port + " is in use. Close the other copy, or set PHONE_PORT."));
+  line.listen(port, "127.0.0.1", () => {
+    if (process.env.PHONE_LINK) return ready(process.env.PHONE_LINK.trim());
+    openLink(port, { ready, down: (why) => console.warn("Phone: no public link. " + why) });
+  });
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const port = Number(process.env.PORT ?? 3215);
-  const environment = environmentMonitor();
+  const port = Number(process.env.PORT ?? 3215), key = "var/kavach-exercise.key";
+  const locations = cities.map(({ id, center }: { id: string; center: { lat: number; lng: number } }) => ({ id, ...center }));
+  const environment = environmentMonitor(fetch, Date.now, locations);
   const storms = cycloneMonitor();
-  storms.start();
-  environment.start();
-  kavach({ environment, storms, file: "var/kavach-exercise.sqlite", key: "var/kavach-exercise.key" })
-    .listen(port, "127.0.0.1", () => console.log("Kavach practice desk: http://127.0.0.1:" + port + "/admin")).on("close", () => { environment.stop(); storms.stop(); });
+  const ground = seismograph();
+  let readers: PracticeReaders | undefined;
+  try { readers = practiceReaders(process.env); } catch (error) { console.warn("Reports wait for an officer, no model reads them. " + (error as Error).message); }
+  const app = kavach({ environment, storms, ground, practiceReaders: readers, file: "var/kavach-exercise.sqlite", key });
+  app.listen(port, "127.0.0.1", (error?: Error) => { // Express also calls this when the port cannot be opened
+      if (error) {
+        console.error((error as NodeJS.ErrnoException).code === "EADDRINUSE" ? "Port " + port + " is in use. Close the other copy of Kavach first, or set PORT." : error.message);
+        process.exit(1);
+      }
+      storms.start();
+      environment.start();
+      console.log("Kavach control room: http://127.0.0.1:" + port + "/admin");
+      console.log("City, state and national desks: http://127.0.0.1:" + port + "/support");
+      if (readers?.local) console.log("Text reports are read by " + readers.local.model + (readers.local.location === "hosted" ? readers.canShare?.("", 0, false, "local") ? ", which is hosted" : ", but KAVACH_MODEL_SHARE is not yes, so nothing is sent" : ", on this computer"));
+      // Residents get their own port. Officer pages do not exist there.
+      try { startMobile(app, port, process.env).on("error", (e) => console.warn("The resident entry did not open: " + e.message)); } catch (e) { console.warn("The resident entry did not open: " + (e as Error).message); }
+      if (process.argv.includes("--phone")) answerCalls(port, key);
+    }).on("close", () => { environment.stop(); storms.stop(); ground.stop(); });
 }

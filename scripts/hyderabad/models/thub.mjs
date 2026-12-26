@@ -96,15 +96,41 @@ m.at(-L / 2, 0, -D / 2, 0, () => {
   });
   m.at(0, Y.up + 11.3, 4.4, -PI / 2, () => { disc(2.6, 0.2, 0.3, white); m.add(new T.TorusGeometry(2.3, 0.12, 8, 48).translate(0, 0, 0.36), seal); m.add(new T.TorusGeometry(1.55, 0.08, 8, 40).translate(0, 0, 0.36), seal); disc(0.8, 0.24, 0.26, seal); });
 
-  // Forecourt inside the boundary: striped paving, planting, two small pavilions and the gate house.
-  m.slab([[-14, -7.6], [97, -2.8], [97.5, 47.5], [-14, 45]], [], -0.4, 0.44, paving);
-  for (let i = 0; i < 26; i++) m.box(1.1, 0.02, 7.2 - i * 0.1, 7 + i * 2.2, 0.04, -2.6 + i * 0.05, strip);
-  m.slab([[-13, 6], [3.2, 6], [3.2, 43.5], [-13, 43.5]], [[[-6.5, 9], [-6.5, 40], [-4.5, 40], [-4.5, 9]]], 0.04, 0.12, lawn);
-  m.slab([[-13, -7], [96, -2.3], [96, -1], [-13, -5.7]], [[[6, -5.9], [26, -5], [26, -4.95], [6, -5.85]]], 0.04, 0.85, hedge);
-  for (const [x, z, w, d] of [[43, 0, 13, 2.2], [73, 2, 14, 2.4], [70, 36, 20, 5]]) { m.box(w, 0.35, d, x, 0, z, white); m.box(w - 0.4, 0.75, d - 0.4, x, 0.2, z, hedge); }
-  m.box(9, 2.7, 3.4, 18, 0.04, -1.6, white); m.box(6, 0.1, 2.4, 18, 2.74, -1.6, brown);
-  m.box(9.6, 2.9, 1.3, 3.6, 0.04, -2.4, white); m.box(8.6, 2.2, 0.1, 3.6, 0.35, -3.1, hedge);
-  m.box(4.2, 2.8, 3.4, -10, 0.04, -1.6, white); m.box(3.2, 1.3, 3.5, -10, 1.1, -1.6, pane); m.box(4.7, 0.25, 3.9, -10, 2.84, -1.6, white);
-  m.box(0.18, 1.8, 46, -13.8, 0.04, 21, white);
 });
+
+// Forecourt inside the boundary wall, in metres from the middle of the building. Measured on two aerial photos of 2022
+// laid flat with fitted cameras, which agree within a metre.
+const pave = (ring, h, w) => m.slab(ring, [], -0.4, 0.4 + h, w), quad = (u0, v0, u1, v1) => [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+pave([[-61, -38], [60, -38], [70, -20], [70, 6], [53, 24.5], [-61, 24.5]], 0.05, paving);
+// Boards of dark and light stone on the way in from the gate.
+for (let i = 0; i < 15; i++) m.box(1.1, 0.03, 9.6, -51 + i * 2.1, 0.05, -30.6, strip);
+const bed = (u0, v0, u1, v1, h = 0.7, w = hedge) => { m.box(u1 - u0 + 0.5, 0.35, v1 - v0 + 0.5, (u0 + u1) / 2, 0, (v0 + v1) / 2, stone); m.box(u1 - u0, h, v1 - v0, (u0 + u1) / 2, 0.1, (v0 + v1) / 2, w); };
+for (const [u0, v0, u1, v1] of [[-11, -31.6, 9, -29.2], [17.6, -31.8, 23.4, -30], [16, -23.8, 45, -21.8], [16.4, -20.8, 25.6, -19.4], [28, -19, 47.4, -16.8], [5.4, -18, 16.4, -13.4], [-24.4, -18, -13, -15.4], [-38, -16.4, -26, -13], [-45, -20.6, -39, -15.6], [25, -12, 33, -10.2], [36, -12, 44, -10.2]]) bed(u0, v0, u1, v1);
+// White beds with flowers in three colours, and the lawns.
+m.box(29.5, 0.95, 8.6, 38.5, 0, -31.4, white);
+[[0x8a4a72, 25, 34.2], [0xc9cdb0, 34.4, 43], [0x7a4a86, 43.2, 52.4]].forEach(([c, a, b], i) => m.box(b - a, 0.55, 7, (a + b) / 2, 0.75, -31.2 - i * 0.05, mat(c, "grass", 0.2)));
+pave([[-58, -17], [-46.6, -17], [-46.6, 22], [-58, 22]], 0.12, lawn); pave([[53.6, -19], [68, -19], [68, -2], [61, 8], [53.6, 8]], 0.12, lawn);
+m.box(2.6, 0.06, 7, -56.4, 0.12, -5, deck);
+// Gate house, long pergola, guest pavilion and the shed for the substation.
+m.box(5.4, 3, 3.4, -56.6, 0, -21.4, white); m.box(4.2, 1.3, 3.5, -56.6, 1.1, -21.4, pane); m.box(6.4, 0.25, 4.4, -56.6, 3, -21.4, white);
+for (let i = 0; i < 8; i++) for (const v of [-35.6, -33.4]) m.box(0.12, 2.6, 0.12, -50.4 + i * 2.6, 0, v, stone);
+m.box(19.4, 0.12, 2.8, -41.4, 2.6, -34.5, brown);
+m.box(6.6, 3.1, 6, -29.4, 0, -33, white); m.box(6.8, 0.15, 6.2, -29.4, 3.1, -33, roof); m.box(4.2, 2.8, 5.8, -24, 0, -31.8, white); m.box(3.4, 0.05, 5, -24, 2.8, -31.8, brown); m.box(2.2, 2.1, 0.1, -30, 0.2, -29.96, pane);
+m.box(11.6, 0.4, 5, -39.2, 2.5, -21, white); for (const u of [-44.6, -39.2, -33.8]) m.box(0.3, 2.5, 4.6, u, 0, -21, white); m.box(11, 0.8, 1.2, -39.2, 0, -19.4, hedge);
+m.box(6.4, 2.9, 9, 65, 0, -28.4, white); m.box(4.6, 2.6, 6.4, 57.4, 0, -33.4, pane);
+// Dark steps to the door, broad in front and narrow above.
+for (let i = 0; i < 4; i++) m.slab([[-15 + i * 1.4, -22.4 + i * 1.5], [8.4 - i * 1.4, -22.4 + i * 1.5], [3.4, -13.4], [-9.4, -13.4]], [], 0, 0.08 + i * 0.09, stone);
+// Two white walls along the drive with a hedge between them, and the pale fence towards the road.
+m.box(121, 1.5, 0.25, -0.5, 0, -39.9, white); m.box(117, 0.9, 0.3, 0.5, 0, -37.9, white); m.box(118, 1.25, 1.3, 0, 0, -38.9, hedge);
+m.box(0.12, 1.9, 60, -61.4, 0, -7.6, white); m.row(24, 2.5, (v) => m.box(0.2, 2, 0.1, -61.4, 0, v - 7.6, cap)); m.box(2.2, 0.9, 52, -63.4, 0, -4, hedge);
+// Hedges in the car park in front, on the strips that campus/thub.mjs plants with trees, and along the drive to T-Works.
+[-50, -34.5, -19.3, -4, 11.2, 26.4, 41.6, 56.8].forEach((u, i) => { m.box(1.3, 0.6, 29.6, u, 0, -68.2, hedge); if (i % 2) for (const v of [-52.4, -84]) m.box(10.4, 0.55, 1.2, u, 0, v, hedge); });
+for (const [u0, u1, v] of [[-52, 22, -95.4], [32, 66, -95.4], [-34, 20, -109.2], [34, 66, -109.2]]) m.box(u1 - u0, 1.1, 1.3, (u0 + u1) / 2, 0, v, hedge);
+// Roof plant: two green cooling towers, pale air handlers and dark steel frames, behind the screen.
+const top = Y.top + 3.2, lime = mat(0x9db52f, "smooth", 0.05, 0.5), plant = mat(0xd3d3cd, "smooth", 0.15, 0.5, 0.1);
+for (const u of [0.6, -6.4]) { m.box(5, 3.6, 5, u, top, 3, lime); m.cyl(1.9, 1.9, 0.5, u, top + 3.6, 3, stone, 20); }
+for (const [u, v, w, d, h] of [[9, 1, 6, 5, 3.2], [15, -3, 4, 7, 2.2], [-14, 2, 7, 5, 2.6], [-20, -4, 4, 4, 1.8], [2, -6, 12, 2.4, 1.6], [-30, 4, 6, 3, 1.6]]) m.box(w, h, d, u, top, v, plant);
+for (const [a, b] of [[12, 24], [-26, -14]]) { for (const u of [a, (a + b) / 2, b]) for (const v of [-9, 9]) m.box(0.22, 5, 0.22, u, top, v, stone); for (const v of [-9, 9]) m.box(b - a, 0.22, 0.22, (a + b) / 2, top + 4.8, v, stone); for (const u of [a, b]) m.box(0.22, 0.22, 18, u, top + 4.8, 0, stone); }
+/** Slender lamp post with a flat double head. */
+for (const [u, v] of [[-44, -27.6], [-22, -26.8], [0, -27.4], [22, -26.6], [44, -26], [-52, -10], [-52, 8]]) { m.cyl(0.07, 0.05, 4.6, u, 0, v, stone, 6); m.box(1.3, 0.07, 0.2, u, 4.6, v, stone); }
 await m.finish({ edge: 5, reach: 9 });

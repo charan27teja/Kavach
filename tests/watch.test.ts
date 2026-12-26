@@ -28,7 +28,9 @@ test("practice episodes survive repeated crossings and separate after recovery",
 test("Hyderabad replay has deterministic, separately labelled scenarios",()=>{
   const frames=replay();
   assert.deepEqual(frames,replay());
-  assert.equal(frames[1].flowM3s,84.7);
+  // The Musi flooded the city on the night of 26 to 27 September. Guard against a one-day shift.
+  assert.deepEqual(frames.map(f=>f.flowM3s),[84.7,148.28,164.96,159.32]);
+  assert.equal(frames.reduce((a,b)=>b.flowM3s>a.flowM3s?b:a).date,"2025-09-27");
   assert.equal(frames[2].rainMm,10.5);
   const f=frames[2].zones[0].scenarios;
   assert.equal(f[0].step,"get-ready");
@@ -44,10 +46,11 @@ test("Hyderabad replay has deterministic, separately labelled scenarios",()=>{
 test("only current Indian tropical cyclones appear and cached results expire",async()=>{
   let clock=0;
   const features=[["true","IND","A"],["false","IND","B"],["true","BRA","C"]].map(([iscurrent,iso3,eventname])=>
-    ({properties:{eventtype:"TC",iscurrent,iso3,eventname}}));
+    ({geometry:{type:"Point", coordinates:[88.5,16]}, properties:{eventtype:"TC",iscurrent,iso3,eventname}}));
   const feed=cycloneMonitor(async()=>Response.json({features}),()=>clock);
   await feed.refresh();
   assert.deepEqual(feed.snapshot()?.names,["A"]);
+  assert.deepEqual(feed.snapshot()?.points,[{name:"A",lat:16,lng:88.5}]);
   clock=1800000;
   assert.equal(feed.snapshot(),null);
 });

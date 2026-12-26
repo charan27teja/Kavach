@@ -38,9 +38,9 @@ export function showEnvironment(api, region) {
           h("p", {}, d.dischargeM3s.slice(1).map((n, i) => utcDate(at + (i + 1) * 86400000) + " · " + (n ?? "unavailable")).join(" / ")),
           h("small", {}, "Approximate grid. No measured water level or flood confirmation."),
         ]),
-        reading("USGS earthquakes", feeds.quakes, ({ count, latest }, at) => [
+        reading("EMSC earthquakes", feeds.quakes, ({ count, latest, withinKm }, at) => [
           h("b", {}, count + " reported"),
-          h("p", {}, "Within 250 km over 24 h ending " + stamp(at)),
+          h("p", {}, "Within " + withinKm + " km over 24 h ending " + stamp(at)),
           h("p", {}, latest ? (latest.magnitude === null ? "Magnitude unknown" : "M " + latest.magnitude)
             + " · " + latest.km + " km away · " + stamp(latest.time) : "No matching entries in this catalog."),
           latest?.place ? h("small", {}, latest.place) : "",

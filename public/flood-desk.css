@@ -2,6 +2,11 @@
 body[data-kavach="jal"] .dash {
   --sent-mark: url("/kavach/desk-icons.svg#sent");
 }
+body[data-kavach="kavach"] .dash,
+body[data-kavach="cyclone"] .dash,
+body[data-kavach="landslide"] .dash {
+  --sent-mark: url("/kavach/desk-icons.svg#rescue");
+}
 body[data-kavach="agni"] .dash {
   --sent-mark: url("/kavach/desk-icons.svg#engine");
 }
@@ -428,40 +433,23 @@ body[data-kavach] .dash {
   #mapTools button:hover::after {visibility:visible}
 }
 
-/* Keep the practice context outside the map. */
+/* Reserve header space only when the feeds are off. */
 #legend > .chip {display:none}
-[data-view=desk] #workspace::after {
-  content:"Simulated data";
-  display:inline-block;
+[data-view=desk] #workspace:empty {display:none}
+[data-view=desk] #workspace {
   padding-left:14px;
-  margin-left:14px;
   border-left:1px solid var(--line);
   color:var(--muted);
   font-size:13px;
   font-weight:520;
   line-height:1.25;
 }
-@media (min-width:761px) and (max-width:1050px) {
-  [data-view=desk] #workspace::after {
-    display:block;
-    padding:0;
-    margin:1px 0 0;
-    border:0;
-  }
-}
 @media (max-width:760px) {
-  [data-view=desk] #top .word {margin-bottom:14px}
-  [data-view=desk] #top::after {
-    position:absolute;
-    left:56px;
-    bottom:9px;
-    content:"Simulated data";
-    font-size:12px;
-    font-weight:540;
-    line-height:1;
-    color:var(--muted);
-    pointer-events:none;
-  }
+  [data-view=desk] #workspace {display:block;position:absolute;bottom:5px;left:55px;padding:0;border:0;font-size:11.5px}
+  [data-view=desk] #top:has(#workspace:not(:empty)) .word {margin-bottom:13px}
+}
+@media (max-width:500px) {
+  [data-view=desk] #workspace {position:static;max-width:74px;white-space:normal;line-height:1.15}
 }
 
 /* The filters and map key share one baseline. */
@@ -547,3 +535,10 @@ body[data-kavach] .dash {
   #legend .grade .ping {width:17px;height:17px}
   #legend .grade .ping .i {width:11px;height:11px}
 }
+
+/* The river level button stands beside Explore, and its board opens below both. */
+#atlas #gaugeButton {top:72px;left:247px;border-radius:11px;box-shadow:var(--panel-shadow, var(--shadow))}
+#atlas > .map-depth {border-radius:11px}
+#top #support {text-decoration:none}
+#top #support:hover {text-decoration:underline;text-underline-offset:4px}
+@media (max-width:900px) {#top #support {display:none}}

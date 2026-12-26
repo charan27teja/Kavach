@@ -1,5 +1,6 @@
 import { h } from "./dom.js";
 import { gauge, icon, picture, ping } from "./command-art.js";
+import { hazardSign, signs } from "./hazard-signs.js";
 import { feet, kit, placeModel, priorities, sources } from "./hazards.js";
 
 const label = (text, small) => h("span", { class: "label" }, text, small && h("small", {}, small));
@@ -19,31 +20,33 @@ function aside(e) {
 }
 
 /** Everything the map shows, from what the desk has already filtered. */
-export function markers({ shield, reports, units, places, closures, quakes, selected, draft, color, act, short }) {
+export function markers({ mixed, reports, units, places, closures, quakes, selected, draft, color, act, short, riding, under = () => false }) {
   const list = [], legs = [];
   for (const p of places) {
     const free = p.capacity ? p.capacity - p.taken + " free" : "";
-    list.push({ key: "place:" + p.id, signature: p.name + free, point: p.point,
-      build: () => pin("small", placeModel(p.kind), p.name + (free && ", " + free), () => act.place(p), {}, free && h("span", { class: "free" + (p.taken / p.capacity > 0.85 ? " tight" : "") }, free), label(p.name, free)) });
+    const wet = under(p.id);
+    list.push({ key: "place:" + p.id, signature: p.name + free + wet, point: p.point,
+      build: () => pin("small" + (wet ? " wet" : ""), placeModel(p.kind), p.name + (free && ", " + free) + (wet ? ", in the water" : ""), () => act.place(p), {}, free && h("span", { class: "free" + (p.taken / p.capacity > 0.85 ? " tight" : "") }, free), label(p.name, free)) });
   }
   for (const c of closures) list.push({ key: "closure:" + c.id, signature: c.id, point: c.point, build: () => pin("small", "closure", c.name + ". " + c.why, () => act.place(c), {}, label(c.name, c.why)) });
   for (const q of quakes) list.push({ key: "quake:" + q.id, signature: q.id, point: q.point, build: () => pin("tremor", "epicentre", q.name + ", magnitude " + q.magnitude, () => act.place(q), {}, label("M " + q.magnitude, q.depthKm + " km deep")) });
-  for (const { item, point, place, crew, coming, via, grade, state: [sign, state], waiting, ago } of reports) {
+  for (const { item, kind, point, place, crew, coming, via, grade, state: [sign, state], waiting, ago } of reports) {
     const chosen = item.id === selected, safe = item.status === "rescued", level = safe ? "safe" : item.report.priority, left = item.outstanding, word = safe ? "Safe" : priorities[level].label;
     const alone = !safe && !item.unitId, part = !safe && item.rescued && item.report.people ? item.rescued / item.report.people : 0;
     list.push({ key: "case:" + item.id, signature: JSON.stringify([chosen, level, left, state, place, crew?.name, coming, via, grade]), point, fit: true, chosen,
       build: () => pin(["report", level, chosen && "chosen", alone && "alone"].filter(Boolean).join(" "), ping(level, 24),
-        [place, safe ? "everyone safe" : word, !safe && waiting, sources[via[0]].by, state].filter(Boolean).join(", "), () => act.report(item), { "data-case": item.id, onpointerenter: aside, onfocus: aside },
+        [mixed && signs[kind].name, place, safe ? "everyone safe" : word, !safe && waiting, sources[via[0]].by, state].filter(Boolean).join(", "), () => act.report(item), { "data-case": item.id, onpointerenter: aside, onfocus: aside },
         part > 0 && h("i", { class: "gain", style: { "--g": part } }), crew && h("span", { class: "beside" }, picture(kit[crew.equipment].model)), coming && h("span", { class: "with" }, icon(kit[coming].icon, 15)),
+        mixed && h("span", { class: "kind", style: { "--ink": signs[kind].hue } }, hazardSign(kind, 14)),
         !safe && h("span", { class: "count" }, left === null ? "?" : String(left)), h("span", { class: "name" }, place),
-        h("span", { class: "tip" }, gauge(shield, grade, 58), h("span", { class: "about" }, h("strong", {}, place),
+        h("span", { class: "tip" }, gauge(kind, grade, 58), h("span", { class: "about" }, h("strong", {}, place),
           h("span", { class: "quiet" }, h("span", {}, icon("people", 16), waiting), h("span", {}, icon(sign, 16), state)),
           h("span", { class: "quiet" }, h("span", {}, icon(sources[via[0]].icon, 15), sources[via[0]].label + (via.length > 1 ? " and " + (via.length - 1) + " more" : "")), ago(item.receivedAt))))) });
   }
-  for (const { unit, point, task, way, to } of units) {
-    list.push({ key: "unit:" + unit.id, signature: JSON.stringify([unit.name, !!task]), point, glide: true, way, turned, fit: true,
-      build: () => pin("crew" + (task ? " out" : ""), kit[unit.equipment].model, short(unit), () => act.unit(unit, task), { "data-unit": unit.id }, task ? h("span", { class: "name" }, short(unit), h("small")) : label(short(unit), "ready")) });
-    if (to) legs.push({ key: "unit:" + unit.id, points: way?.length > 2 ? way : [point, to], color });
+  for (const { unit, point, task, live, leg } of units) {
+    list.push({ key: "unit:" + unit.id, signature: JSON.stringify([unit.name, !!task, "unit:" + unit.id === riding]), point, live, glide: true, turned, fit: true,
+      build: () => pin("crew" + (task ? " out" : "") + ("unit:" + unit.id === riding ? " mine" : ""), kit[unit.equipment].model, short(unit), () => act.unit(unit, task), { "data-unit": unit.id }, task ? h("span", { class: "name" }, short(unit), h("small")) : label(short(unit), "ready")) });
+    if (leg) legs.push({ color, ...leg });
   }
   if (draft) list.push({ key: "aim", signature: "aim", point: draft, build: () => h("div", { class: "spot" }, h("div", { class: "aim" })) });
   return { list, legs };

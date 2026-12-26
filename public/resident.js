@@ -3,10 +3,12 @@ import { brand, face, icon, picture, wear } from "./command-art.js";
 import { cityOf, cities } from "./command-cities.js";
 import { kavachs, shields as allShields, shieldFor } from "./hazards.js";
 import { vessel } from "./vessel.js";
-import { metres } from "./command-route.js";
+import { metres } from "./roads.js";
 import { residentMap } from "./resident-map.js";
 import { voiceNote } from "./resident-voice.js";
-import { client, deliver, discard, listen, pending, request } from "./resident-client.js";
+import { client, deliver, discard, listen, pending, request, residentHeaders } from "./resident-client.js";
+import { practiceSync } from "./practice-sync.js";
+import { incidentTimeline } from "./exercise-client.js";
 
 const $ = id => document.getElementById(id);
 const shields = allShields.filter(key => key !== "agni");
@@ -157,10 +159,11 @@ function home() {
 function refreshLink() {
   if (page !== "home") return;
   $("mineLink").replaceChildren(btn("My reports" + (reports.length ? " (" + reports.length + ")" : ""), "reports", mine, "link"),
-    outbox.length ? h("small", {}, outbox.length + " waiting to send") : disconnected ? h("small", {}, "Desk offline") : "");
+    outbox.length ? h("small", {}, outbox.length + " waiting to send") : h("small", {}, disconnected ? "Desk offline" : deskStatus));
 }
 
 function reportForm(rescue, voice = false) {
+  const clientReportId = crypto.randomUUID();
   const reportKey = key, info = kavachs[key].map;
   const title = heading(voice ? "Speak to report" : rescue ? "Request rescue" : words[key][1]);
   const person = h("input", { type: "number", name: "people", min: 1, max: 999, inputmode: "numeric", value: 1 });
@@ -200,7 +203,7 @@ function reportForm(rescue, voice = false) {
     if (point && metres(city.center, point) > 45000 && !confirm("This pin is outside " + city.name + ". Send it to this practice desk anyway?")) return;
     const grade = Number(fields.grade);
     const report = {
-      clientReportId: crypto.randomUUID(), region: city.id, hazard: kavachs[reportKey].hazard,
+      clientReportId, region: city.id, hazard: kavachs[reportKey].hazard,
       channel: clip.audio ? "voice" : "app", priority: fields.priority,
       people: rescue ? Number(fields.people) : null,
       details: [rescue ? "Rescue requested." : "Resident observed " + words[reportKey][3] + ".",
@@ -246,6 +249,7 @@ function reportForm(rescue, voice = false) {
 // Report receipts and progress belong to this resident browser only.
 const connection = h("div", { id: "connection", role: "status" });
 let offlineKit = "Preparing offline access…", offlineUnavailable = false, storageError = false, generation = 0;
+let deskStatus = "Connecting…";
 function status() {
   const offline = disconnected || !navigator.onLine;
   const failed = outbox.filter(row => row.failed).length;
@@ -253,7 +257,7 @@ function status() {
   connection.hidden = !attention && page !== "mine";
   connection.classList.toggle("attention", attention);
   connection.textContent = [
-    offline && "Desk offline. Live updates unavailable.",
+    offline ? "Desk offline. Live updates unavailable." : deskStatus,
     storageError ? "Cannot read saved reports." : offlineKit,
     outbox.length && (outbox.length + " unconfirmed on this device."),
     failed && (failed + " need review in My reports."),
@@ -261,6 +265,8 @@ function status() {
   ].filter(Boolean).join(" ");
 }
 async function prepare() {
+  if(document.querySelector('a[href="/quick"]'))
+    navigator.serviceWorker?.register("/mobile-shell.js",{scope:"/quick"}).catch(()=>{});
   try {
     const registration = await navigator.serviceWorker.register("/resident-sw.js", { scope: "/resident" });
     const worker = registration.installing || registration.waiting;
@@ -336,8 +342,10 @@ function refreshList() {
       }))));
   for (const item of reports) {
     const cached = document.getElementById("report-" + item.id);
-    const version = [item.revision, item.status, item.rescued, item.outstanding].join("/");
+    const version = [item.revision, item.status, item.rescued, item.outstanding, item.accessBlocked].join("/");
     const section = cached?.dataset.version === version ? cached : receipt(item);
+    if (cached && cached!==section && cached.querySelector("details[open]"))
+      section.querySelector("details").open=true;
     section.dataset.version = version;
     entries.push(section);
   }
@@ -354,13 +362,14 @@ async function change(item, action, pin) {
 function receipt(item) {
   const { report, resident, status } = item;
   const k = shieldFor(report.hazard), info = kavachs[k], where = cityOf(report.region);
+  const hazardName = info?.map.name || (report.hazard==="cyclone" ? "Cyclone" : "Landslide");
   const pin = item.verifiedPoint ?? report.point ?? resident?.addedPoint;
   const closed = resident?.withdrawnAt || status === "rescued";
   const focus = () => {
-    if (city !== where || key !== k) {
+    if (city !== where || (k && key !== k)) {
       point = null;
       city = where;
-      key = k;
+      if (k) key = k;
       header();
     }
     atlas.setPin(pin);
@@ -387,8 +396,8 @@ function receipt(item) {
   }
   const date = new Date(item.receivedAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
   return h("article", { id: "report-" + item.id },
-    h("small", { class: "receipt-info" }, icon(info.map.icon), where.name, " · ", date, " · #", item.id.slice(0, 6)),
-    h("h2", {}, report.landmark || info.map.name + " report"),
+    h("small", { class: "receipt-info" }, icon(info?.map.icon ?? "reports"), where.name, " · ", date, " · #", item.id.slice(0, 6)),
+    h("h2", {}, report.landmark || hazardName + " report"),
     h("strong", { class: "progress" }, resident?.withdrawnAt ? "Withdrawn" : state[status]),
     report.people && !closed && h("ol", { class: "journey", "aria-label": "Rescue progress" },
       ["Sent", "Reviewed", "Assigned", "Accepted", "Rescuing", "Safe"].map((label, n) => {
@@ -399,6 +408,8 @@ function receipt(item) {
     report.people && h("p", {}, report.people + " requested · " + item.rescued + " rescued · " + item.outstanding + " remaining"),
     item.accessBlocked && h("strong", {}, "Crew access blocked"),
     h("p", {}, report.details),
+    h("details",{},h("summary",{},"Incident history"),
+      h("ol",{},incidentTimeline(item.events).map(line=>h("li",{},line)))),
     resident?.recording && btn("Play recording", "play", async e => {
       const target = e.currentTarget;
       try {
@@ -419,9 +430,11 @@ void refresh().then(() => { if (outbox.length) void retry(); });
 window.addEventListener("online", () => retry());
 window.addEventListener("offline", refresh);
 window.addEventListener("pagehide", () => links.forEach(url => URL.revokeObjectURL(url)));
-setInterval(() => {
-  if (!document.hidden && !sending && !retrying) {
-    if (outbox.some(row => !row.failed) && navigator.onLine) void retry();
-    else void refresh();
-  }
-}, 6000);
+practiceSync({path:"/api/v1/live", headers:residentHeaders,
+  status:label=>{ deskStatus=label; status(); refreshLink(); },
+  reload:async()=>{
+    if (sending || retrying) return false;
+    if (outbox.some(row=>!row.failed) && navigator.onLine) await retry();
+    else await refresh();
+    if (disconnected) throw Error("Desk offline");
+  }});

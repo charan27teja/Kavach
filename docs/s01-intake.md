@@ -7,7 +7,7 @@ The monitoring APIs are available without replacing the dashboard with the watch
 ## Existing clients
 
 - POST /api/v1/resident/reports accepts the current resident payload, including an optional voice clip.
-- POST /api/v1/reports accepts the existing practice ReportInput. The channel on this route is a simulation label, never proof of sender identity.
+- POST /api/v1/reports accepts the existing practice ReportInput. On the combined phone listener the only permitted channel is app. Public submissions cannot claim a provider source.
 - The owner and clientReportId identify a submission. Retrying the same payload returns the original incident with HTTP 200. A new submission returns 201. Reusing the receipt for different evidence returns 409.
 - GET /api/command and GET /api/v1/inbox continue to show delivered cases and pending SOS independently of model processing.
 
@@ -15,7 +15,28 @@ The monitoring APIs are available without replacing the dashboard with the watch
 
 The separate coordination desk has a channel simulator, a replay button and
 processing status with revision-checked retry. It retains the last payload in
-memory for replay, including its original client and delivery IDs.
+memory for replay, including the original delivery ID. The browser retries a missing or mismatched receipt, a timeout, HTTP 429 or a server failure up to three total attempts. Validation and permission errors require review. A reload clears the browser's replay button. Accepted incidents persist in SQLite.
+
+The simulator posts to `/api/command/intake/deliveries` with officer authorization. This is an example of an interrupted practice call.
+
+```json
+{
+  "simulated": true,
+  "deliveryId": "call-77",
+  "region": "hyderabad",
+  "hazard": "flood",
+  "priority": "urgent",
+  "people": 4,
+  "source": {
+    "channel": "phone",
+    "sender": "exercise-caller",
+    "transcript": "Practice bridge, four people waiting.",
+    "call": { "seconds": 12, "interrupted": true }
+  }
+}
+```
+
+For SMS and Telegram the source contains `text`, with the channel and fixture sender set to `sms` and `exercise-handset`, or `telegram` and `exercise-chat`. Only the predefined exercise identities are accepted. These strings provide no proof of an external sender's identity. The server derives a stable client UUID from the channel and delivery ID. A lost response can be replayed after restart. Changes to the original evidence produce HTTP 409. The legacy officer endpoint below still accepts its own explicit client receipt.
 
 ## Reader configuration for the standalone practice server
 

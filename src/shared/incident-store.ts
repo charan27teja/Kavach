@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import type { Incident } from "./contracts.ts";
+import type { DispatchReview, Incident } from "./contracts.ts";
 
 export type Entry = { owner: string; incident: Incident };
 export type WriteResult =
@@ -13,7 +13,7 @@ export interface IncidentStore {
   links?(): { witness: string }[];
   get(id: string): Entry | undefined;
   insert(owner: string, incident: Incident): WriteResult;
-  commit(expectedRevision: number, next: Incident): WriteResult;
+  commit(expectedRevision: number, next: Incident, action?: string, review?: DispatchReview): WriteResult;
 }
 
 export class MemoryIncidentStore implements IncidentStore {

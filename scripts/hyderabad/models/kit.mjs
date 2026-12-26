@@ -280,8 +280,8 @@ export class Model {
     return this.add(g, m);
   }
 
-  /** Tessellate, bake occlusion and write public/atlas/models/<id>.bin. */
-  async finish({ edge = 1.6, rays = 32, reach = 7, ground = 0 } = {}) {
+  /** Tessellate, bake occlusion and write <folder><id>.bin. */
+  async finish({ edge = 1.6, rays = 32, reach = 7, ground = 0, folder = "public/atlas/models/" } = {}) {
     if (DRAFT) { rays = 8; edge *= 2; }
     const began = Date.now();
     const tris = [];
@@ -325,8 +325,8 @@ export class Model {
     const nor = new Int8Array(4 * n), tint = new Uint8Array(4 * n);
     for (let i = 0; i < n; i++) { for (let d = 0; d < 3; d++) { nor[4 * i + d] = Math.round(N[3 * i + d] * 127); tint[4 * i + d] = C[3 * i + d]; } tint[4 * i + 3] = ao[i]; }
     const out = gzipSync(Buffer.concat([pad(Buffer.concat([size, head])), bytes(step), bytes(nor), bytes(tint), bytes(new Uint8Array(L)), bytes(order)]), { level: DRAFT ? 1 : 9 });
-    mkdirSync("public/atlas/models", { recursive: true });
-    writeFileSync("public/atlas/models/" + this.id + ".bin", out);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(folder + this.id + ".bin", out);
     console.log(this.id, Math.round(I.length / 3000) + "k triangles", Math.round(n / 1000) + "k vertices", Math.round(out.length / 1024) + " KB", ((Date.now() - began) / 1000).toFixed(1) + " s", "size", span.map((v) => v.toFixed(1)).join(" × "));
   }
 }

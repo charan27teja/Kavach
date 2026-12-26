@@ -94,6 +94,8 @@ export function exerciseApi(desk: string, unitExists: (id: string) => boolean,
     const entry = store.get(req.params.id);
     if (!entry || !visible(entry, res)) return res.status(404).json({ error: "Incident not found." });
     const item = structuredClone(entry.incident);
+    if (officerAction && res.locals.officerRegion && item.report.region !== res.locals.officerRegion)
+      return res.status(403).json({error:"Use the officer desk for this city."});
     const conflict = (error: string) => res.status(409).json({ error });
     if (revision !== item.revision) return conflict("Stale revision. Refresh the incident.");
     switch (command.action) {
@@ -103,7 +105,9 @@ export function exerciseApi(desk: string, unitExists: (id: string) => boolean,
         break;
       case "dispatch":
         if (item.status !== "acknowledged") return conflict("Expected an acknowledged report.");
-        if (!unitExists(command.unitId)) return res.status(404).json({ error: "Unknown unit." });
+        if (!unitExists(command.unitId)) return command.review
+          ? conflict("The crew is no longer available. Review the current choices.")
+          : res.status(404).json({ error: "Unknown unit." });
         item.unitId = command.unitId;
         item.verifiedPoint = command.verifiedPoint;
         item.status = "assigned";
@@ -126,7 +130,7 @@ export function exerciseApi(desk: string, unitExists: (id: string) => boolean,
     }
     item.revision++;
     record(item, who.role, command.action, who.auditId);
-    const result = store.commit(revision, item);
+    const result = store.commit(revision, item, undefined, command.action === "dispatch" ? command.review : undefined);
     if (!result.ok) return conflict(result.error);
     res.json(project(result.incident, res));
   });

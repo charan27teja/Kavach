@@ -1,5 +1,7 @@
 # Sriram practice handoff for #21
 
+For the current combined dashboard see the [rehearsal guide](../integration/README.md). The results below describe the earlier standalone build.
+
 These checks cover the local, uncommitted sriram worktree based on b3cc5b0, with
 Teja's shared contracts e241f32 and monitoring code from 5d1c807. Teja's newer
 04fdd57 dashboard was reviewed separately. The reserve integration uses the two
@@ -118,8 +120,10 @@ The load script does not measure real network latency, sustained throughput or l
   transcripts. Provider signatures and actual interrupted voice calls are unverified.
 - S02 uses an ordered comparison of immediate danger, headcount, confirmed mobility
   needs, worsening conditions and waiting time. Unknowns receive no added weight.
-  Match the mobility field to the next shared Suggestion schema. Route suitability still
-  requires a human check, with no live road or equipment telemetry.
+  The regional city review, duty queue and control room now use the same ordering.
+  The T06 Suggestion includes mobility in its evidence and the local score shows
+  it separately. Route suitability requires a human check. See the
+  [integration review](sriram-integration-review.md) for the S02 rehearsal.
 - S03 accepts a current drill alertId from the Hyderabad watch API through an explicit
   practice POST to /api/command/coordination/notifications. The flood test button uses
   a labelled synthetic peak. Confirm the eventual per-hazard integration with Teja.

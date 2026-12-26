@@ -1,5 +1,6 @@
 import express from "express";
 import { z } from "zod";
+import { practiceSync } from "./practice-sync.ts";
 import { dutyAlerts, defaultPolicy } from "./duty-alerts.ts";
 import { practiceTransfers } from "./practice-transfers.ts";
 import { rescueReview } from "./rescue-review.ts";
@@ -12,46 +13,35 @@ import { cityOf } from "../public/command-cities.js";
 const seat = z.enum(["duty", "backup", "command", "state", "national"]);
 type Seat = z.infer<typeof seat>;
 export function coordination(store: SqliteIncidents, state: () => State, city: string,
-  valid: (token: string) => boolean, policy = defaultPolicy) {
+  valid: (token: string) => boolean, policy = defaultPolicy, clock?: () => number) {
   const db = store.db;
   const province = cityOf(city).state.toLowerCase().replace(/[^a-z]+/g, "-");
-  const alerts = dutyAlerts(store, city, policy);
+  const alerts = dutyAlerts(store, city, policy, clock);
   const transfers = practiceTransfers(store, state, city, province);
-  // Event IDs are committed with the source update. Never put reports, tokens or contact fields in SSE.
-  db.exec("CREATE TABLE IF NOT EXISTS coordination_events(seq INTEGER PRIMARY KEY AUTOINCREMENT, topic TEXT, audience TEXT)");
-  for (const [table, topic, audience] of [
-    ["incidents", "reports", "'city'"],
-    ["duty_alerts", "alerts", "'city'"],
-    ["desk_requests", "transfers", "CASE WHEN json_extract(NEW.body,'$.to')='national' THEN 'national' ELSE 'state' END"],
-    ["practice_requests", "transfers", `CASE WHEN json_extract(NEW.body,'$.desk')='india' THEN 'national'
-      WHEN json_array_length(NEW.body,'$.escalations')>0 THEN 'state' ELSE 'city' END`],
-  ]) {
-    for (const operation of ["INSERT","UPDATE"]) db.exec(`
-      CREATE TRIGGER IF NOT EXISTS sync_${table}_${operation} AFTER ${operation} ON ${table}
-      BEGIN INSERT INTO coordination_events(topic,audience) VALUES('${topic}',${audience}); END;`);
-  }
-  db.exec(`CREATE TRIGGER IF NOT EXISTS sync_incidents_delete AFTER DELETE ON incidents
-    BEGIN INSERT INTO coordination_events(topic,audience) VALUES('reports','city'); END;
-    CREATE TRIGGER IF NOT EXISTS sync_positions AFTER UPDATE ON incidents
-    WHEN json_extract(NEW.snapshot,'$.lastPosition') IS NOT json_extract(OLD.snapshot,'$.lastPosition')
-    BEGIN INSERT INTO coordination_events(topic,audience) VALUES('positions','city'); END;`);
-
+  const live = practiceSync(store, city);
   const router = express.Router();
   // A practice administrator may open different simulated seats in separate browser sessions.
   // Bind each seat once. Never accept a desk, actor or unit owner from an action payload.
-  const seats = new Map<string, { seat: Seat; expires: number }>();
+  const seats = new Map<string, { seat: Seat; region: string; expires: number }>();
   const key = (res: express.Response) => res.locals.staff.auditId + "/" + res.locals.owner;
   router.post("/seat", (req, res) => {
-    const body = z.strictObject({ seat }).parse(req.body);
+    const body = z.strictObject({ seat, region:z.string().optional() }).parse(req.body);
+    const region = body.region ?? city;
+    if (region !== city && (!req.app.locals.regional || !cityOf(region) || body.seat==="state" || body.seat==="national"))
+      return res.status(403).json({error:"Select a city warning desk."});
     const id = key(res);
     const prior = seats.get(id);
-    if (prior && prior.seat !== body.seat) return res.status(409).json({ error: "Open a separate practice session." });
-    seats.set(id, { seat: body.seat, expires: res.locals.staff.until });
+    if (prior && (prior.seat !== body.seat || prior.region !== region)) return res.status(409).json({ error: "Open a separate practice session." });
+    seats.set(id, { seat: body.seat, region, expires: res.locals.staff.until });
     res.json({ exercise: true, seat: body.seat });
   });
-  router.use((_req, res, next) => {
-    const selected = seats.get(key(res))?.seat;
-    if (!selected) return res.status(403).json({ error: "Open a practice seat first." });
+  router.use((req, res, next) => {
+    const bound = seats.get(key(res));
+    if (!bound) return res.status(403).json({ error: "Open a practice seat first." });
+    const selected = bound.seat;
+    res.locals.alertRegion = bound.region;
+    if (bound.region !== city && !["/","/live"].includes(req.path) && !req.path.startsWith("/notifications/"))
+      return res.status(403).json({error:"This desk handles city warnings only."});
     res.locals.seat = selected;
     res.locals.desk = selected === "state" ? province : selected === "national" ? "india" : city;
     next();
@@ -62,15 +52,20 @@ export function coordination(store: SqliteIncidents, state: () => State, city: s
     return !!crew && !!db.prepare("SELECT 1 FROM reservations WHERE unit=?").get(crew.id);
   });
   transfers.mount(router);
-  const recommendations = rescueReview(store, city, state, router);
-  const cursor = () => Number(db.prepare("SELECT COALESCE(MAX(seq),0) n FROM coordination_events").get()!.n);
-  router.get("/", (_req, res) => {
+  const review = rescueReview(store, city, state);
+  review.mount(router, res => res.locals.desk === city ? city : null);
+  const cursor = live.cursor;
+  router.get("/", (req, res) => {
     alerts.tick();
+    const region = res.locals.alertRegion;
+    if (region !== city) return res.json({exercise:true, regional:true, warningsOnly:true,
+      seat:res.locals.seat, city:region, name:cityOf(region).name, desk:region, cursor:cursor(), warnings:alerts.list(region)});
     const desk = res.locals.desk;
     const snapshot = store.transact(() => ({
-      exercise: true, cursor: cursor(), desk, city, province, seat: res.locals.seat,
+      exercise: true, regional: !!req.app.locals.regional, cursor: cursor(), desk, city, province, seat: res.locals.seat,
       warnings: desk === city ? alerts.list() : [],
-      recommendations: desk === city ? recommendations() : [],
+      processing: desk === city ? req.app.locals.reviewState?.(city) : undefined,
+      recommendations: desk === city ? review.list(city) : [],
       reports: desk === city ? store.list().flatMap(({ incident: i }) =>
         i.report.region !== city || i.resident?.withdrawnAt || i.report.hazard === "fire" ? [] :
           [{ id: i.id, revision: i.revision, priority: i.report.priority, status: i.status, remaining: i.outstanding,
@@ -82,43 +77,20 @@ export function coordination(store: SqliteIncidents, state: () => State, city: s
     res.json(snapshot);
   });
 
-  const subscribers = new Set<() => void>();
-  const streams = new Set<express.Response>();
-  router.get("/live", (req, res) => {
-    const start = z.coerce.number().int().nonnegative().parse(req.get("Last-Event-ID") ?? req.query.since ?? 0);
-    let last = Math.min(start, cursor());
-    const audience = res.locals.desk === city ? "city" : res.locals.seat;
+  router.get("/live", (req,res) => {
     const token = res.locals.token;
-    res.set({ "Content-Type": "text/event-stream", "Cache-Control": "no-store", "X-Accel-Buffering": "no" });
-    res.flushHeaders();
-    res.write(": connected\n\n");
-    let heartbeat = Date.now();
-    function push() {
-      if (!valid(token)) return void res.end();
-      if (res.writableNeedDrain || res.writableEnded) return;
-      const rows = db.prepare(`SELECT seq,topic FROM coordination_events WHERE seq>? AND
-        (?='city' OR audience='national' OR audience=?) ORDER BY seq LIMIT 100`).all(last,audience,audience);
-      for (const row of rows) {
-        last = Number(row.seq);
-        if (!res.write("id: " + last + "\ndata: " + JSON.stringify(row.topic) + "\n\n")) break;
-      }
-      if (Date.now() - heartbeat >= 15000) {
-        heartbeat = Date.now();
-        res.write(": heartbeat\n\n");
-      }
-    }
-    subscribers.add(push);
-    streams.add(res);
-    res.on("close", () => { subscribers.delete(push); streams.delete(res); });
-    push();
+    live.open(req,res,{role:"duty",seat:res.locals.seat,region:res.locals.alertRegion},()=>valid(token));
   });
   const timer = setInterval(() => {
     try {
       for (const [id, entry] of seats) if (entry.expires <= Date.now()) seats.delete(id);
       alerts.tick();
-      for (const push of subscribers) push();
+      live.push();
     } catch { console.error("Practice coordination refresh failed. Retrying."); }
   }, 500);
   timer.unref();
-  return { router, close() { clearInterval(timer); for (const stream of streams) stream.end(); } };
+  return { router, alerts, city, live, review, seatFor: (res: express.Response) => seats.get(key(res)), reserves: transfers.reserves, close() {
+    clearInterval(timer);
+    live.close();
+  }};
 }

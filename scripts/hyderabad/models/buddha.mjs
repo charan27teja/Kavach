@@ -1,9 +1,11 @@
 // Hussain Sagar Buddha, 1992: an 18 m granite monolith, right palm raised, on a lotus drum and carved base, facing east to Tank Bund.
-// Heights and widths scaled from telephoto views of the front and side. y = 0 is the lake, +Z the front, +X north.
+// Heights and widths scaled from telephoto views of the front (September 2026) and side against the 17.5 m of the figure.
+// The platform follows the outline of OpenStreetMap, which the side view confirms. y = 0 is the lake, +Z the front, +X north.
 import { Model, PI, cos, hypot, mat, max, min, mix, sd, sin, smoothstep } from "./kit.mjs";
 import { rosette } from "./deccan.mjs";
-import { CapsuleGeometry } from "three";
-const granite = mat(0xc4bfb2, "concrete", 0.2), carved = mat(0xa9a394, "ashlar", 0.35), lotus = mat(0xbab3a3, "concrete", 0.3), quay = mat(0xa39d92, "concrete", 0.55), paving = mat(0xb3aa9a, "paving", 0.3), slate = mat(0x55524e, "paving", 0.25), white = mat(0xe8e8e4, "smooth", 0, 0.45), rock = mat(0x87796a, "rock", 0.4), rail = mat(0xd4d2ca, "smooth", 0, 0.5), green = mat(0x55703a, "grass", 0.2), bark = mat(0x5a4632, "smooth", 0, 0.9), leaf = mat(0x47632f, "grass", 0.2);
+import { bush, tree } from "./snist-kit.mjs";
+import { CapsuleGeometry, TorusGeometry } from "three";
+const granite = mat(0xc4bfb2, "concrete", 0.2), carved = mat(0xa9a394, "ashlar", 0.35), lotus = mat(0xbab3a3, "concrete", 0.3), quay = mat(0xa39d92, "concrete", 0.55), paving = mat(0xb3aa9a, "paving", 0.3), slate = mat(0x55524e, "paving", 0.25), white = mat(0xe8e8e4, "smooth", 0, 0.45), hull = mat(0x24262a, "smooth", 0.1, 0.55), tyre = mat(0x17181a, "smooth", 0, 0.8), blue = mat(0x2f86b8, "smooth", 0, 0.45), yellow = mat(0xe0b23a, "smooth", 0, 0.6), orange = mat(0xd0502a, "smooth", 0, 0.6), rail = mat(0xd4d2ca, "smooth", 0, 0.5), green = mat(0x55703a, "grass", 0.2);
 const m = new Model("buddha");
 const { join, cut, limb, egg, box } = sd;
 
@@ -60,7 +62,7 @@ function figure(x, y, z) {
   const q = Math.atan2(x, z) * 9, lat = (y - 14) * 7.2; hair -= 0.045 * max(0, cos(q + (Math.floor(lat / PI) % 2) * PI)) * Math.abs(sin(lat));
   return join(d, join(f, hair, 0.04), 0.14);
 }
-const P = 3.6, FEET = P + 8.6, capsule = (r, l) => new CapsuleGeometry(r, l, 3, 8);
+const P = 3.3, FEET = P + 8.6, capsule = (r, l) => new CapsuleGeometry(r, l, 3, 8);
 m.at(0, FEET, 0, 0, () => m.sculpt(figure, [-4, 0, -2.2], [4.1, 17.7, 3.2], 0.085, granite));
 // Lotus drum: petals turned down below, a scalloped flange above, then a smooth cushion under the feet.
 m.turn([[5.9, 0], [5.95, 0.25], [5.5, 0.85], [4.9, 1.2], [4.8, 1.45], [5.1, 1.6]], lotus, { seg: 64, y: P + 5.3 });
@@ -70,22 +72,41 @@ const lion = (x, y, z, t) => m.at(x, y, z, t, () => { m.box(0.8, 0.2, 1, 0, 0, 0
 /** Rectangular tier with mouldings above and below, and a lion on each corner. */
 const tier = (w, d, h, y, lions = true) => { m.box(w, h, d, 0, y, 0, carved); m.cornice(w, d, [[0, 0], [0.35, 0.05], [0.35, 0.3], [0.1, 0.5]], lotus, 0, y, 0).cornice(w, d, [[0, -0.55], [0.3, -0.4], [0.5, -0.25], [0.5, 0], [-0.4, 0.02]], lotus, 0, y + h, 0); if (lions) for (const a of [-1, 1]) for (const b of [-1, 1]) lion(a * (w / 2 - 0.35), y + h, b * (d / 2 - 0.45), b > 0 ? 0 : PI); };
 const faces = (w, d, fn) => { for (const [t, l, z] of [[0, w, d / 2], [PI, w, d / 2], [PI / 2, d, w / 2], [-PI / 2, d, w / 2]]) m.at(0, 0, 0, t, () => fn(l, z)); };
-m.box(18, 0.5, 20.2, 0, P, 0, quay).box(17.2, 0.55, 19.4, 0, P + 0.5, 0, quay); tier(15.7, 17.8, 3.1, P + 1);
+m.box(18, 0.5, 18.4, 0, P, 0, quay).box(17.2, 0.55, 17.6, 0, P + 0.5, 0, quay); tier(15.7, 16, 3.1, P + 1);
 // Five carved panels to a face: two scenes, two wheels and the seated Buddha in a projecting niche.
-faces(15.7, 17.8, (l, z) => { const b = l / 5, y = P + 1.55, h = 2;
+faces(15.7, 16, (l, z) => { const b = l / 5, y = P + 1.55, h = 2;
   for (const x of [-2.42, -1.5, -0.55, 0.55, 1.5, 2.42]) m.box(0.42, h + 0.35, 0.3, x * b, y - 0.1, z + 0.08, lotus).box(0.6, 0.25, 0.42, x * b, y + h, z + 0.1, lotus);
   m.box(b * 1.1, 3.1, 0.35, 0, P + 1, z + 0.12, carved).box(b * 0.72, h, 0.1, 0, y, z + 0.32, lotus); const arc = Array.from({ length: 13 }, (_, i) => [b * 0.3 * cos((i * PI) / 12), 1 + 0.75 * sin((i * PI) / 12)]); m.ribbon([[b * 0.3, 0], ...arc, [-b * 0.3, 0]], 0.13, 0.16, 0, y + 0.1, z + 0.38, lotus);
   m.box(b * 0.5, 0.25, 0.3, 0, y + 0.1, z + 0.5, lotus).ball(0.42, 0, y + 0.55, z + 0.45, granite, 0.5, 10).add(capsule(0.26, 0.4).translate(0, y + 0.95, z + 0.45), granite).ball(0.2, 0, y + 1.5, z + 0.47, granite, 1.1, 8);
   for (const s of [-1, 1]) { rosette(m, 0.72, s * b, y + h / 2, z + 0.1, lotus, 12); for (const q of [-1, 1]) m.add(capsule(0.17, 0.75).translate(s * b + q * 1.15, y + 0.75, z + 0.1), lotus).ball(0.17, s * b + q * 1.15, y + 1.5, z + 0.12, lotus, 1, 6); for (let k = 0; k < 6; k++) { const u = s * 2 * b + ((k % 3) - 1) * 0.75, v = y + 0.4 + (k > 2 ? 0.95 : 0); m.add(capsule(0.2, 0.42).translate(u, v, z + 0.08), lotus).ball(0.17, u, v + 0.48, z + 0.12, lotus, 1, 6); } } });
-tier(13, 15, 1.2, P + 4.1); faces(13, 15, (l, z) => m.row(12, (l - 0.6) / 12, (x) => m.at(0, 0, 0, 0, () => rosette(m, 0.4, x, P + 4.68, z + 0.06, lotus, 8))));
-// Rectangular quay on Gibraltar Rock, reaching well forward of the statue, with a chequered court.
-m.box(36.4, 6.6, 60.5, 0, -3, 17.75, quay).box(37, 0.45, 61.1, 0, P - 0.55, 17.75, quay).box(36, 0.05, 60, 0, P, 17.75, paving);
-for (let i = 0; i < 16; i++) for (let k = 0; k < 16; k++) if ((i + k) % 2) m.box(1.9, 0.03, 1.9, (i - 7.5) * 1.95, P + 0.05, 12.3 + k * 1.95, slate);
-m.sculpt((x, y, z) => { const dx = max(0, Math.abs(x) - 14), dz = max(0, Math.abs(z - 17.75) - 26), r = hypot(dx, dz), e = 5.6 + 0.9 * sin(x * 0.7 + z * 0.35) + 0.7 * sin(z * 1.1 - x * 0.4) + 0.4 * sin(x * 2.1 + z * 1.7 + y); return max(r - e + max(0, y + 0.4) * 2, y - 0.9 - 0.4 * sin(x * 1.3) * cos(z * 1.1), -3 - y) * 0.6; }, [-22, -3.2, -20], [22, 2, 55], 0.62, rock);
-const fence = (x, z, l, t) => m.at(x, P, z, t, () => { m.box(l, 0.12, 0.3, 0, 0.95, 0, quay).box(l, 0.14, 0.3, 0, 0, 0, quay); const n = Math.round(l / 0.6); for (let i = 0; i <= n; i++) m.box(i % 5 ? 0.14 : 0.36, i % 5 ? 0.85 : 1.25, i % 5 ? 0.14 : 0.36, -l / 2 + (i * l) / n, 0.1, 0, quay); });
-fence(-18, 17.75, 60, PI / 2); fence(18, 17.75, 60, PI / 2); fence(0, -12.2, 36, 0); fence(-10.6, 47.7, 14.8, 0); fence(10.6, 47.7, 14.8, 0);
-m.steps(6.4, 14, 0.28, 0.4, 0, -0.3, 48, quay); m.box(12, 0.3, 4, 0, 0.1, 55, quay);
-// White shelter along the landing, lamps, planters and palms on both flanks.
-m.box(27, 0.22, 4, 0, P + 2.9, 45, white).box(27.2, 0.4, 0.15, 0, P + 2.75, 47, white); for (let i = 0; i < 10; i++) for (const z of [43.4, 46.6]) m.box(0.14, 2.9, 0.14, (i - 4.5) * 2.9, P, z, white);
-for (const s of [-1, 1]) for (let i = 0; i < 6; i++) { const z = -6 + i * 9.4, h = 3.6 + ((i * 37 + (s > 0 ? 13 : 0)) % 10) / 6; if (i % 3 === 2) { m.cyl(0.12, 0.08, 5.4, s * 16.6, P, z, white, 8).ball(0.3, s * 16.6, P + 5.6, z, white, 1, 10); continue; } m.box(3.2, 0.6, 5, s * 15.9, P, z, quay).box(2.9, 0.35, 4.7, s * 15.9, P + 0.45, z, green); m.cyl(0.24, 0.15, h, s * 15.9, P + 0.6, z, bark, 7); for (let k = 0; k < 15; k++) { const a = (k / 15) * 2 * PI + z, c = cos(a), q = sin(a), y = P + 0.5 + h, x = s * 15.9, e = 0.35 * (k % 3); m.rod([x, y, z], [x + c * 1.1, y + 0.75 + e, z + q * 1.1], 0.1, leaf, 5, 0.24).rod([x + c * 1.1, y + 0.75 + e, z + q * 1.1], [x + c * 2.1, y + 0.55 + e, z + q * 2.1], 0.24, leaf, 5, 0.2).rod([x + c * 2.1, y + 0.55 + e, z + q * 2.1], [x + c * 2.8, y - 0.35 + e, z + q * 2.8], 0.2, leaf, 5, 0.03); } }
+tier(13, 13.2, 1.2, P + 4.1); faces(13, 13.2, (l, z) => m.row(12, (l - 0.6) / 12, (x) => m.at(0, 0, 0, 0, () => rosette(m, 0.4, x, P + 4.68, z + 0.06, lotus, 8))));
+// Platform on Gibraltar Rock in three widths: narrow behind the statue, widest beside it, then the long court to the front.
+const deck = [[-11.4, -16.6], [11.4, -16.6], [11.4, -8.4], [15.2, -8.4], [15.2, 18], [12.4, 18], [12.4, 45], [-12.4, 45], [-12.4, 18], [-15.2, 18], [-15.2, -8.4], [-11.4, -8.4]];
+m.slab(deck, [], -3, P + 3, quay).slab(deck, [], P, 0.05, paving);
+// Mouldings along the wall and a heavy parapet of square stone balusters, open at the landing.
+m.walls(deck, (l) => { m.box(l + 0.3, 0.3, 0.4, 0, P - 0.35, 0.1, quay).box(l + 0.16, 0.2, 0.25, 0, P - 1.5, 0.05, quay); const n = Math.max(1, Math.round(l / 3)); for (let i = 0; i <= n; i++) m.box(0.32, P + 3, 0.2, -l / 2 + (i * l) / n, -3, 0.08, quay); });
+const fence = (l) => { m.box(l, 0.16, 0.4, 0, P + 0.86, -0.25, quay).box(l, 0.14, 0.36, 0, P, -0.25, quay); const n = Math.max(1, Math.round(l / 0.55)); for (let i = 0; i <= n; i++) m.box(i % 6 ? 0.26 : 0.42, i % 6 ? 0.76 : 1.2, i % 6 ? 0.22 : 0.44, -l / 2 + (i * l) / n, P + 0.1, -0.25, quay); };
+m.walls(deck, (l, i) => { if (i === 6 || Math.abs(l - 24.8) < 0.01) { for (const s of [-1, 1]) m.at(s * 7.6, 0, 0, 0, () => fence(9.6)); } else fence(l); });
+for (let i = 0; i < 11; i++) for (let k = 0; k < 15; k++) if ((i + k) % 2) m.box(1.95, 0.03, 1.95, (i - 5) * 2, P + 0.05, 12.4 + k * 2, slate);
+/* ---- Planters with shrubs and young trees along both sides, as in 2025 and 2026 ---- */
+for (const s of [-1, 1]) {
+  for (const [x, z, l] of [[13.7, -3, 7], [13.7, 6, 7], [13.7, 14, 5.4], [11, 24, 6], [11, 33, 6], [11, 41, 5]]) { m.box(1.8, 0.6, l, s * x, P, z, quay).box(1.5, 0.12, l - 0.3, s * x, P + 0.56, z, green); for (let i = 0; i < l / 1.5; i++) bush(m, s * x + 0.3 * sin(i * 3 + z), z - l / 2 + 0.9 + i * 1.45, 0.5 + 0.24 * Math.abs(sin(i * 5 + z + s)), undefined, i + z + 9 * s, P + 0.5); }
+  tree(m, s * 13.6, -5.6, 3.4, 1.7, 3 + s, P + 0.6); tree(m, s * 13.8, 15, 3, 1.6, 6 + s, P + 0.6); tree(m, s * 11, 25.4, 3.2, 1.7, 9 + s, P + 0.6); tree(m, s * 11.1, 41.6, 2.8, 1.5, 12 + s, P + 0.6); tree(m, s * 9.4, -13.6, 3.6, 2, 15 + s, P);
+  // Masts with floodlights and cameras.
+  for (const [x, z] of [[14.4, 17], [11.6, 44.2], [10.6, -15.8], [11.8, 20]]) { m.cyl(0.09, 0.06, 4.8, s * x, P, z, white, 7); for (const [u, y] of [[-0.28, 4.4], [0.28, 4.7], [0, 5]]) m.box(0.42, 0.34, 0.26, s * x + u, P + y - 0.3, z, rail); }
+}
+/* ---- Landings: black pontoons hung with tyres at both ends, the front one under a white canopy ---- */
+const AFLOAT = 0.55; // The water of the map lies a little above y = 0.
+const pontoon = (x, z, w, d, turn, roofed) => m.at(x, AFLOAT, z, turn, () => {
+  m.box(w, 1.7, d, 0, -0.5, 0, hull).box(w + 0.1, 0.12, d + 0.1, 0, 1.18, 0, hull).box(w - 0.4, 0.04, d - 0.4, 0, 1.3, 0, slate);
+  const n = Math.round(w / 1.25); for (const s of [-1, 1]) { m.row(n, w / n, (u) => m.at(u, 0.62, s * (d / 2 + 0.12), 0, () => m.add(new TorusGeometry(0.4, 0.15, 7, 16), tyre))); for (const y of [1.75, 2.25]) m.box(w, 0.05, 0.05, 0, y, s * (d / 2 - 0.1), rail); m.row(Math.round(w / 1.6) + 1, 1.6, (u) => m.box(0.05, 1, 0.05, u, 1.3, s * (d / 2 - 0.1), rail)); }
+  if (roofed) { m.box(w - 1, 0.1, d + 0.4, 0, 4.2, 0, white).box(w - 0.8, 0.24, 0.1, 0, 4.08, d / 2 + 0.2, white).box(w - 0.8, 0.24, 0.1, 0, 4.08, -d / 2 - 0.2, white); m.row(7, (w - 1.6) / 6, (u) => { for (const s of [-1, 1]) m.box(0.12, 2.9, 0.12, u, 1.3, s * (d / 2 - 0.3), white); }); m.row(5, 3.6, (u) => m.box(2.4, 0.45, 0.45, u, 1.32, -0.6, rail)); }
+});
+pontoon(2, 48.9, 21.6, 6.4, 0, true); pontoon(-1, -20.2, 14, 5.6, 0, false);
+// Small blue pontoon with lifebuoys beside the front landing, and the gangway through the gap in the parapet.
+m.at(-15.4, AFLOAT, 46.6, 0, () => { m.box(5.2, 1, 5, 0, -0.35, 0, hull).box(5, 0.05, 4.8, 0, 0.66, 0, slate); for (const y of [1.1, 1.6]) for (const s of [-1, 1]) m.box(5, 0.06, 0.06, 0, y, s * 2.4, blue).box(0.06, 0.06, 4.8, s * 2.5, y, 0, blue); for (const a of [-1, 0, 1]) for (const b of [-1, 1]) m.box(0.07, 1.05, 0.07, a * 2.5, 0.6, b * 2.4, blue); m.at(-0.6, 1.2, 2.5, 0, () => m.add(new TorusGeometry(0.32, 0.09, 8, 18), orange)); m.at(1.2, 1.2, 2.5, 0, () => m.add(new TorusGeometry(0.32, 0.09, 8, 18), orange)); m.cyl(0.3, 0.3, 0.9, 1.7, 0.7, 0.6, orange, 12); });
+for (let i = 0; i < 7; i++) m.box(3.6, 0.12, 0.42, 0, P - 0.1 - i * 0.2, 45.2 + i * 0.4, rail);
+/* ---- Boats of the state tourism office on their way: a deck between two hulls under an awning ---- */
+const boat = (x, z, turn, awning) => m.at(x, AFLOAT, z, turn, () => { for (const s of [-1, 1]) m.loft([[-0.45, -4], [0.45, -4], [0.45, 3.4], [0, 4.4], [-0.45, 3.4]], [[0.8, -0.4], [1, 0.35]], white).box(0.05, 0.75, 7.4, s * 1.7, 0.6, -0.2, rail); m.box(3.6, 0.2, 8, 0, 0.4, -0.1, white).box(3.8, 0.1, 6.6, 0, 2.7, -0.3, awning).box(3.9, 0.3, 0.06, 0, 2.5, 3, awning); for (const a of [-1, 1]) for (const b of [-3.4, -0.3, 2.8]) m.box(0.07, 2.1, 0.07, a * 1.7, 0.6, b, rail); for (let i = 0; i < 4; i++) m.box(2.8, 0.42, 0.5, 0, 0.6, -2.6 + i * 1.5, blue); });
+boat(-30, 64, 0.7, yellow); boat(21, 57, -1.2, blue); boat(34, -6, 2.4, yellow);
 await m.finish({ edge: 2.4, reach: 7 });

@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { isDeepStrictEqual } from "node:util";
 import { AsyncLocalStorage } from "node:async_hooks";
-import type { Incident } from "./contracts.ts";
+import type { DispatchReview, Incident } from "./contracts.ts";
 import type { Entry, IncidentStore, WriteResult } from "./incident-store.ts";
 
 // Exclusive to the local command exercise. Refuse operational and unknown databases.
@@ -34,11 +34,18 @@ export function commandDatabase(path: string) {
     db.exec(`CREATE TABLE IF NOT EXISTS resident_audio(
       incident TEXT PRIMARY KEY REFERENCES incidents(id) ON DELETE CASCADE,
       mime TEXT NOT NULL, clip BLOB NOT NULL)`);
+    db.exec(`CREATE TABLE IF NOT EXISTS past_tests(
+      id INTEGER PRIMARY KEY, region TEXT NOT NULL, hazard TEXT NOT NULL,
+      summary TEXT NOT NULL, snapshot TEXT NOT NULL)`);
     db.exec("COMMIT");
     return db;
   } catch (error) { db.close(); throw error; }
 }
 
+/** What stays on the desk of a finished test. The full reports are kept beside it in the database. */
+export type PastTest = { id: number; region: string; hazard: string; startedAt: string; endedAt: string;
+  reports: number; people: number; rescued: number;
+  items: { place: string | null; priority: string; people: number | null; rescued: number; status: string }[] };
 type Crew = { kind: string; capacity: number; paused: boolean; region?: string; equipment?: string };
 export function unavailable(item: Incident, unit?: Crew) {
   if (!unit || unit.paused) return "Crew unavailable.";
@@ -57,7 +64,8 @@ function decode(row: Record<string,unknown>): Entry {
 
 export class SqliteIncidents implements IncidentStore {
   db: DatabaseSync;
-  canDispatch?: (incident: Incident, unit: string) => boolean;
+  checkDispatch?: (incident: Incident, next: Incident, review?: DispatchReview) =>
+    { error: string } | { record?: () => void };
   crew: (id: string) => Crew | undefined;
   constructor(db: DatabaseSync, crew: (id: string) => Crew | undefined) {
     this.db = db;
@@ -135,7 +143,7 @@ export class SqliteIncidents implements IncidentStore {
       .run(item.revision,JSON.stringify(item),item.id);
     this.audit(item,action);
   }
-  commit(expected: number, next: Incident, action: string = next.status): WriteResult {
+  commit(expected: number, next: Incident, action: string = next.status, review?: DispatchReview): WriteResult {
     return this.transact(() => {
       const item = this.raw(next.id)?.incident;
       if (!item || item.revision !== expected || next.revision !== expected+1)
@@ -148,12 +156,14 @@ export class SqliteIncidents implements IncidentStore {
       if (!isDeepStrictEqual(item.report,next.report) || item.receivedAt !== next.receivedAt)
         return failure("Original evidence cannot be changed.");
       if (next.unitId && !item.unitId) {
-        if (this.canDispatch && !this.canDispatch(item, next.unitId)) return failure("Refresh the access review and choose an available crew.");
+        const checked = this.checkDispatch?.(item, next, review);
+        if (checked && "error" in checked) return failure(checked.error);
         const error = unavailable(item,this.crew(next.unitId));
         if (error) return failure(error);
         const reserved = this.db.prepare("INSERT INTO reservations VALUES (?,?) ON CONFLICT DO NOTHING")
           .run(next.unitId,next.id);
         if (!reserved.changes) return failure("Unit already assigned. Select a different crew.");
+        checked?.record?.();
       }
       if (next.status === "rescued" && next.outstanding === 0)
         this.db.prepare("DELETE FROM reservations WHERE incident=?").run(next.id);
@@ -180,7 +190,35 @@ export class SqliteIncidents implements IncidentStore {
       return { ok: true, incident:a };
     });
   }
+  /** Takes the made-up reports of a finished test off the desk, frees their crews and keeps a record.
+   *  A report a resident sent is never touched. If it was joined to a made-up one, it is open again. */
+  archive(region: string, hazard: string, receipts: string[], fixtureOwner: string) {
+    return this.transact(() => {
+      const wanted = new Set(receipts), joined = new Set(this.links().map(l => l.witness));
+      const items = this.list().filter(e => e.owner === fixtureOwner).map(e => e.incident).filter(i => !i.resident &&
+        i.report.region === region && i.report.hazard === hazard && wanted.has(i.report.clientReportId));
+      if (!items.length) return null;
+      const counted = items.filter(i => !joined.has(i.id));
+      const summary = {
+        startedAt: items.map(i => i.receivedAt).sort()[0], endedAt: new Date().toISOString(), reports: items.length,
+        people: counted.reduce((n, i) => n + (i.report.people ?? 0), 0), rescued: counted.reduce((n, i) => n + i.rescued, 0),
+        items: counted.map(({ report, rescued, status }) => ({ place: report.landmark ?? null, priority: report.priority, people: report.people, rescued, status })),
+      };
+      this.db.prepare("INSERT INTO past_tests(region,hazard,summary,snapshot) VALUES (?,?,?,?)")
+        .run(region, hazard, JSON.stringify(summary), JSON.stringify(items));
+      for (const { id } of items) {
+        this.db.prepare("DELETE FROM witnesses WHERE witness=? OR parent=?").run(id, id);
+        for (const table of ["reservations", "decisions", "resident_audio"]) this.db.prepare(`DELETE FROM ${table} WHERE incident=?`).run(id);
+        this.db.prepare("DELETE FROM incidents WHERE id=?").run(id);
+      }
+      return summary;
+    });
+  }
+  pastTests(limit = 30): PastTest[] {
+    return this.db.prepare("SELECT id,region,hazard,summary FROM past_tests ORDER BY id DESC LIMIT ?").all(limit)
+      .map(({ summary, ...row }) => ({ ...row, ...JSON.parse(String(summary)) }) as PastTest);
+  }
   clear() {
-    this.transact(() => this.db.exec("DELETE FROM witnesses; DELETE FROM reservations; DELETE FROM decisions; DELETE FROM incidents"));
+    this.transact(() => this.db.exec("DELETE FROM past_tests; DELETE FROM witnesses; DELETE FROM reservations; DELETE FROM decisions; DELETE FROM incidents"));
   }
 }

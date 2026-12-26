@@ -3,30 +3,31 @@
   "region": "hyderabad",
   "attribution": "Open-Meteo historical weather and flood model • CC BY 4.0 • daily values for grid cells near Hyderabad",
   "weather": "https://archive-api.open-meteo.com/v1/archive?daily=precipitation_sum&latitude=17.385&longitude=78.4867&start_date=2025-09-25&end_date=2025-09-28&timezone=Asia%2FKolkata",
-  "river": "https://flood-api.open-meteo.com/v1/flood?daily=river_discharge&latitude=17.385&longitude=78.4867&start_date=2025-09-25&end_date=2025-09-28&timezone=Asia%2FKolkata",
+  "river": "https://flood-api.open-meteo.com/v1/flood?daily=river_discharge&latitude=17.385&longitude=78.4867&start_date=2025-09-25&end_date=2025-09-28",
+  "flowDates": "UTC daily means. Rainfall totals use IST dates.",
   "frames": [
     {
       "date": "2025-09-25",
       "rainMm": 6,
-      "flowM3s": 81.79,
+      "flowM3s": 84.7,
       "syntheticDepthM": 0.41
     },
     {
       "date": "2025-09-26",
       "rainMm": 16.9,
-      "flowM3s": 84.7,
+      "flowM3s": 148.28,
       "syntheticDepthM": 0.64
     },
     {
       "date": "2025-09-27",
       "rainMm": 10.5,
-      "flowM3s": 148.28,
+      "flowM3s": 164.96,
       "syntheticDepthM": 0.81
     },
     {
       "date": "2025-09-28",
       "rainMm": 3.3,
-      "flowM3s": 164.96,
+      "flowM3s": 159.32,
       "syntheticDepthM": 0.18
     }
   ],

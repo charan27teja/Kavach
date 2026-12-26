@@ -19,7 +19,8 @@ const need = z.strictObject({boats:quantity,teams:quantity}).refine(n=>n.boats+n
 const token = { id:z.uuid(),revision };
 const pair = { parent:z.uuid(),witness:z.uuid(),revision,otherRevision:revision };
 export const action = z.discriminatedUnion("action",[
-  z.strictObject({action:z.literal("ask"),id:z.uuid(),need,reason,neededBy:z.iso.datetime({offset:true}),share:z.uuid().optional()}),
+  z.strictObject({action:z.literal("ask"),id:z.uuid(),need,reason,neededBy:z.iso.datetime({offset:true}),share:z.uuid().optional(),
+    urgency:z.enum(["critical","urgent","standard"]).optional()}),
   z.strictObject({action:z.literal("decide"),...token,units:z.array(region).max(100),escalate:z.boolean(),reason}),
   z.strictObject({action:z.literal("move"),...token,status:z.enum(["en-route","arrived","returned"])}),
   z.strictObject({action:z.literal("join"),...pair}),
@@ -41,15 +42,17 @@ function check(test:unknown,status=409,message="The request changed. Refresh and
 }
 const permit = (ok:boolean) => check(ok,403,"This action belongs to another desk.");
 const time = () => new Date().toISOString();
-type Stored = {request:Request; parent:string|null; shared:string|null};
+type Stored = {request:Request; parent:string|null; shared:string|null; urgency:string|null};
 type RecordKind = "reading"|"forecast"|"warning";
 type Signal = {kind:RecordKind;id:string;region:string;revision:number;at:string;source:string;data:object};
 
 // The exercise database already has user_version=1. Keep the extension independently versioned.
 export class DeskStore {
   incidents:SqliteIncidents;
-  constructor(incidents:SqliteIncidents) {
+  private validateRequest:(value:Request)=>void;
+  constructor(incidents:SqliteIncidents,validateRequest:(value:Request)=>void=()=>{}) {
     this.incidents=incidents;
+    this.validateRequest=validateRequest;
     incidents.transact(()=>{
       this.db.exec("CREATE TABLE IF NOT EXISTS desk_versions (version INTEGER PRIMARY KEY, applied TEXT NOT NULL)");
       const version = Number(this.db.prepare("SELECT max(version) AS v FROM desk_versions").get()?.v ?? 0);
@@ -75,6 +78,13 @@ export class DeskStore {
         }
         this.db.prepare("INSERT INTO desk_versions VALUES (1,?)").run(time());
       }
+      // Keep routing metadata outside the strict shared HelpRequest contract.
+      this.db.exec("CREATE TABLE IF NOT EXISTS desk_urgency(request TEXT PRIMARY KEY REFERENCES desk_requests(id), urgency TEXT NOT NULL)");
+      if(this.db.prepare("SELECT 1 FROM sqlite_schema WHERE name='practice_requests'").get()) {
+        this.db.exec(`INSERT OR IGNORE INTO desk_urgency
+          SELECT r.id,json_extract(p.body,'$.urgency') FROM desk_requests r JOIN practice_requests p ON r.id=p.id
+          WHERE json_extract(p.body,'$.reserve')=1`);
+      }
     });
   }
   get db() {return this.incidents.db;}
@@ -89,8 +99,10 @@ export class DeskStore {
     }
   }
   private requests():Stored[] {
-    return this.db.prepare("SELECT * FROM desk_requests ORDER BY rowid DESC").all().map(row=>({
-      request:JSON.parse(String(row.body)),parent:row.parent as string|null,shared:row.shared as string|null}));
+    return this.db.prepare(`SELECT r.*, u.urgency FROM desk_requests r
+      LEFT JOIN desk_urgency u ON u.request=COALESCE(r.parent,r.id) ORDER BY r.rowid DESC`).all().map(row=>({
+      request:JSON.parse(String(row.body)),parent:row.parent as string|null,shared:row.shared as string|null,
+      urgency:row.urgency as string|null}));
   }
   private units() {return this.db.prepare("SELECT * FROM desk_units ORDER BY id").all() as Unit[];}
   private log(r:Request,desk:string,reason:string) {
@@ -98,12 +110,19 @@ export class DeskStore {
       .run(r.id,r.revision,desk,decisionActor.getStore() ?? "exercise",time(),r.status,reason);
   }
   private insert(request:Request,parent:string|null,shared:string|null) {
+    this.validateRequest(request);
     this.db.prepare("INSERT INTO desk_requests VALUES(?,?,?,?,?)")
       .run(request.id,request.revision,JSON.stringify(request),parent,shared);
     this.log(request,request.from,request.reason);
   }
   private reports() {
-    return this.incidents.list().map(e=>e.incident).filter(i=>!(i as Incident & {resident?:{withdrawnAt?:string}}).resident?.withdrawnAt);
+    // The resident app can attach a missing pin after delivery. Project it for
+    // review without rewriting the submission or marking the pin as verified.
+    type WithResident = Incident & {resident?:{withdrawnAt?:string;addedPoint?:Incident["report"]["point"]}};
+    return this.incidents.list().map(e=>e.incident as WithResident)
+      .filter(i=>!i.resident?.withdrawnAt)
+      .map(i=>!i.report.point && i.resident?.addedPoint
+        ? {...i,report:{...i.report,point:i.resident.addedPoint}} : i);
   }
   act(desk:string,input:Input) {
     const city=directory.find(c=>c.id===desk);
@@ -126,6 +145,7 @@ export class DeskStore {
         if(input.share) permit(this.reports().some(i=>i.id===input.share && i.report.region===desk));
         this.insert({exercise:true,id:input.id,revision:1,from:desk,to:city.home,destination:desk,
           neededBy:input.neededBy,need:input.need,reason:input.reason,status:"asked",units:[],declineReason:null},null,input.share??null);
+        if(input.urgency) this.db.prepare("INSERT INTO desk_urgency VALUES(?,?)").run(input.id,input.urgency);
         return;
       }
       const entry=this.requests().find(e=>e.request.id===input.id);
@@ -159,6 +179,7 @@ export class DeskStore {
         if(r.status==="returned") check(this.db.prepare("UPDATE desk_units SET current=home,booking=NULL WHERE booking=?").run(r.id).changes===r.units.length);
       }
       r.revision++;
+      this.validateRequest(r);
       check(this.db.prepare("UPDATE desk_requests SET revision=?,body=? WHERE id=? AND revision=?")
         .run(r.revision,JSON.stringify(r),r.id,input.revision).changes);
       this.log(r,desk,note);
@@ -180,12 +201,16 @@ export class DeskStore {
     const signals=this.db.prepare(`SELECT s.* FROM desk_signals s WHERE NOT EXISTS
       (SELECT 1 FROM desk_signals t WHERE s.kind=t.kind AND s.id=t.id AND s.region=t.region AND t.revision>s.revision)`).all()
       .filter(s=>allowed.has(String(s.region)) && (s.kind==="warning" || (!country && !state && s.kind==="forecast")))
-      .map(({body,...row})=>({...row,source:String(row.source),data:JSON.parse(String(body))}))
+      .map(({body,kind,id,region,revision,at,source})=>({kind:String(kind),id:String(id),region:String(region),
+        revision:Number(revision),at:String(at),source:String(source),data:JSON.parse(String(body))}))
       .filter(s=>s.data.active!==false);
     const active=items.filter(i=>!witnesses.has(i.id) && i.status!=="rescued");
     const cityUnits=JSON.parse(String(this.db.prepare("SELECT snapshot FROM rescue WHERE id=1").get()?.snapshot??'{"units":[]}')).units as
       {id:string;name:string;point:unknown;paused:boolean;region:string}[];
     const busy=new Set(this.db.prepare("SELECT unit FROM reservations").all().map(u=>u.unit));
+    if(this.db.prepare("SELECT 1 FROM sqlite_schema WHERE name='practice_loans'").get()) {
+      for(const loan of this.db.prepare("SELECT unit FROM practice_loans").all()) busy.add(loan.unit);
+    }
     const totals=scope.map(c=>{
       const list=active.filter(i=>i.report.region===c.id);
       return {...c,open:list.length,waiting:list.reduce((s,i)=>s+(i.outstanding??0),0),unknown:list.filter(i=>i.outstanding===null).length,
@@ -193,9 +218,13 @@ export class DeskStore {
     });
     const history=this.db.prepare("SELECT request,revision,desk,at,status,reason FROM desk_history ORDER BY seq").all()
       .filter(e=>requestIds.has(String(e.request)));
+    const positions=new Map(active.flatMap(i=>i.unitId && i.lastPosition ? [[i.unitId,i.lastPosition] as const] : []));
     const cityOnly=country||state ? {} : {
       links, matches:candidates(items,links),
-      crews:cityUnits.filter(u=>u.region===desk).map(({id,name,point})=>({id,name,point})),
+      crews:cityUnits.filter(u=>u.region===desk).map(({id,name,point})=>{
+        const last=positions.get(id);
+        return {id,name,point:last?.point??point,...(last?{reportedAt:last.at}:{})};
+      }),
       reports:items.map(({id,report,revision,status,outstanding,verifiedPoint,receivedAt})=>({id,report,revision,status,outstanding,verifiedPoint,receivedAt}))
     };
     return {exercise:true,desk,totals,requests,history,units,signals,...cityOnly,

@@ -5,11 +5,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { kavach } from "../src/kavach.ts";
+import { team } from "../integration/team.ts";
 import assert from "node:assert/strict";
 
 const dir = mkdtempSync(join(tmpdir(), "kavach-load-"));
 const file = join(dir, "load.sqlite");
-const app = kavach({ file, key: join(dir, "test.key") });
+const options = { file, key: join(dir, "test.key") };
+const combined = process.argv.includes("--team") ? team({...options,offline:true}) : undefined;
+const app = combined?.resident ?? kavach(options);
 const server = app.listen(0,"127.0.0.1");
 await once(server,"listening");
 const db = new DatabaseSync(file, { readOnly: true });
@@ -45,17 +48,27 @@ try {
   await Promise.all(Array.from({ length: 6 }, worker));
   latency.sort((a,b) => a - b);
   const percentile = (p: number) => +latency[Math.ceil(latency.length * p) - 1].toFixed(1);
-  const stored = new Set(db.prepare("SELECT receipt FROM incidents").all().map(r => r.receipt));
+  const rows=db.prepare("SELECT receipt FROM incidents").all();
+  const stored = new Set(rows.map(r => r.receipt));
   const lost = [...accepted].filter(id => !stored.has(id)).length;
-  console.log(JSON.stringify({ requests: latency.length, concurrency: 6, unique: stored.size, errors, lost,
-    peakSampledQueue: peak, endQueue: depth(), p50ms: percentile(.5), p95ms: percentile(.95) }));
+  const endQueue=depth();
+  const deadline=Date.now()+5000;
+  while(depth() && Date.now()<deadline) await new Promise(resolve=>setTimeout(resolve,50));
+  const manual=Number(db.prepare("SELECT count(*) n FROM report_jobs WHERE status='manual'").get()?.n);
+  console.log(JSON.stringify({ entry:combined?"team":"standalone",requests: latency.length, concurrency: 6, unique: stored.size, errors, lost,
+    duplicates:rows.length-stored.size, peakSampledQueue: peak, endQueue, afterDrain:depth(),manual, p50ms: percentile(.5), p95ms: percentile(.95) }));
   assert.equal(errors + lost, 0);
   assert.equal(stored.size, 50);
+  assert.equal(rows.length,50);
+  assert.equal(accepted.size,50);
+  assert.equal(depth(),0);
+  assert.equal(manual,50);
   assert.equal(db.prepare("SELECT count(*) n FROM report_jobs").get()?.n, 50);
 } finally {
   db.close();
   server.closeAllConnections();
   server.close();
-  app.locals.close();
+  if(combined) combined.close();
+  else app.locals.close();
   rmSync(dir, { recursive: true, force: true });
 }

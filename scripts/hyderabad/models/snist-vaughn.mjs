@@ -3,7 +3,7 @@
 // fitted cameras. The west side, from the grille wall to the red box, follows four ground photographs, one of which
 // labels the block I. Its east side is hidden in every picture, so those windows are plain guesses.
 import { Model, PI, cos, mat, sin } from "./kit.mjs";
-import { bush, grass, hedge, leaf, kerb, leafDark, leafLight, mass, quad, roof, shade, slabs, steel, strip, tree, water, win } from "./snist-kit.mjs";
+import { bush, grass, hedge, leaf, kerb, leafDark, leafLight, mass, quad, roof, shade, slabs, steel, strip, water, win } from "./snist-kit.mjs";
 const m = new Model("snist-vaughn");
 const grey = mat(0x989690, "stucco", 0.18), dim = mat(0x7f7d77, "stucco", 0.2), clay = mat(0x9e5e4e, "stucco", 0.16), clayDark = mat(0x7d463a, "smooth", 0.05, 0.6), trim = mat(0xa7a198, "stucco", 0.12), frame = mat(0xd9d7d0, "smooth", 0.05, 0.45), glass = mat(0x4a5866, "smooth", 0, 0.12, 0.45), blue = mat(0x8fb4c9, "smooth", 0, 0.1, 0.45), pink = mat(0xb87f78, "paving", 0.25), bars = mat(0xc9c6bf, "smooth", 0.05, 0.5);
 const opt = { top: roof, up: 0.9 };
@@ -84,10 +84,9 @@ m.at(-112, 0, -6.3, 0, () => {
 
   // Paved court along the front, a narrow lawn between it and the road, planting, and the kerb along the campus road.
   m.slab([[98.9, -20.6], [103.2, -19.4], [108, -19], [108, -12.6], [100, -12], [101.6, 7], [99, 7], [99, 24], [106.8, 24], [106.8, 43], [96, 41], [91, 31], [92.6, 21.6], [94.9, 17.6], [95, 8], [94.6, 0], [95.4, -9]], [], -0.6, 0.74, slabs);
-  m.slab([[86.4, -4.8], [85.2, 6], [83, 15], [75, 25.5], [64, 38], [55, 47], [57.5, 53.5], [64.6, 55.6], [90.4, 30.6], [90.6, 26], [92.4, 21.4], [94.8, 17.4], [94.9, 8], [94.5, 0], [95.3, -9], [98, -20.8], [96, -22], [87.6, -22.6], [86.6, -8]], [], -0.4, 0.53, grass).slab([[87.4, -47], [101.8, -47], [101.8, -39.4], [99, -39.4], [96.8, -23], [87.6, -22.8]], [], -0.4, 0.55, grass);
-  strip(m, [[87, -48], [86.8, -5.4], [85, 6.6], [82.6, 15.8]], 1.3, 0.14, pink, 0.06); kerb(m, [[86.3, -48], [86.1, -5.6], [84.3, 6.4], [81.9, 15.4], [74, 26], [63, 38.6], [53, 49]]);
+  m.slab([[86.4, -4.8], [85.2, 6], [83, 15], [75, 25.5], [64, 38], [55, 47], [57.5, 53.5], [64.6, 55.6], [90.4, 30.6], [90.6, 26], [92.4, 21.4], [94.8, 17.4], [94.9, 8], [94.5, 0], [95.3, -9], [98, -20.8], [96, -22], [87.6, -22.6], [86.6, -8]], [], -0.4, 0.6, grass).slab([[87.4, -47], [101.8, -47], [101.8, -39.4], [99, -39.4], [96.8, -23], [87.6, -22.8]], [], -0.4, 0.55, grass);
+  strip(m, [[87, -48], [86.8, -5.4], [85, 6.6], [82.6, 15.8]], 1.3, 0.14, pink, 0.18); kerb(m, [[86.3, -48], [86.1, -5.6], [84.3, 6.4], [81.9, 15.4], [74, 26], [63, 38.6], [53, 49]]);
   // Trees in front of the red box and along the south side, as photographed; their heights are estimates.
-  for (const [i, [u, v, h, r]] of [[87.4, 26.8, 8, 3.3], [79.6, 35.8, 10, 2.5], [67.6, 48.6, 8, 3.4], [70, 61.4, 4.2, 2.2], [75.4, 62, 3.8, 1.9], [81, 62.4, 4, 2], [87, 63.4, 4.4, 2.2], [101, 62.6, 3.6, 1.7], [121.6, 63.4, 5.6, 2.5], [130.6, 63.2, 5.4, 2.4], [135.8, 63, 5.8, 2.6], [144, 62.6, 5.8, 2.6]].entries()) tree(m, u, v, h, r, 120 + i);
   for (let i = 0; i < 4; i++) m.box(35, 0.14 * (4 - i), 0.45, 129.6, 0, 58.9 + i * 0.4, slabs); m.box(35, 0.58, 1.4, 129.6, 0, 58.1, slabs);
   for (const [u, v, r] of [[96, -30, 1.2], [97, -38, 1.2], [96.6, -44.5, 1], [94, -14, 0.6], [94.2, 3, 0.6], [93.6, 12, 0.6], [77, 38.5, 1.5], [83.5, 31, 1.3], [69, 47.5, 1.3]]) bush(m, u, v, r, u % 2 > 1 ? leafLight : leafDark, u, 0.1);
 });

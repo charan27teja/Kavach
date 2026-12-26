@@ -1,4 +1,7 @@
 import { h, mount } from "./dom.js";
+import { practiceSync } from "./practice-sync.js";
+import { exerciseEnvelope, sendDelivery } from "./practice-delivery.js";
+import { breakdown, dispatch, explanation, reviewFields } from "./rescue-review.js";
 
 const $ = id => document.getElementById(id);
 const url = "command/coordination";
@@ -19,9 +22,10 @@ const id = () => crypto.randomUUID().replaceAll("-", "");
 const seat = $("seat");
 seat.value = new URLSearchParams(location.search).get("seat") || "duty";
 if (!seat.value) seat.value = "duty";
-seat.onchange = () => location.replace("?seat=" + seat.value);
+const region = new URLSearchParams(location.search).get("region") || "hyderabad";
+seat.onchange = () => location.replace("?"+new URLSearchParams({seat:seat.value,region}));
 const session = id();
-let token = "", snapshot, generation = 0, streaming = false, locked = false, login;
+let token = "", snapshot, generation = 0, locked = false, login;
 const headers = () => ({ "content-type": "application/json", "x-session-id": session, authorization: token ? "Bearer " + token : "" });
 const time = at => new Date(at).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const title = word => word[0].toUpperCase() + word.slice(1);
@@ -40,7 +44,7 @@ async function api(path, body) {
       return refreshAfterLogin();
     }
     const data = await r.json().catch(() => ({}));
-    throw Error(data.error || "Check your practice desk and try again.");
+    throw Object.assign(Error(data.error || "Check your practice desk and try again."),{status:r.status});
   }
   return r.json();
 }
@@ -51,7 +55,7 @@ async function refreshAfterLogin() {
 }
 async function authorize() {
   token = (await api("practice/open", {})).token;
-  await api(url + "/seat", { seat: seat.value });
+  await api(url + "/seat", { seat: seat.value, ...(region==="hyderabad"?{}:{region}) });
 }
 async function perform(fn) {
   if (locked) return;
@@ -69,6 +73,7 @@ function alertRow(n) {
   return h("article", {},
     h("p", { class: acknowledged ? "done" : "" }, acknowledged ? "Acknowledged by " + stage + " at " + time(acknowledged)
       : title(stage) + " · " + (delivered ? "Delivered" : "Awaiting delivery receipt")),
+    acknowledged && !delivered && h("small", {}, "No separate delivery confirmation"),
     h("h3", {}, w.trigger + " · " + w.severity),
     h("p", {}, "First crossing " + w.observed + " " + w.unit + " · Threshold " + w.limit + " " + w.unit),
     h("p", {}, "Attempt " + n.attempts + (n.next ? " · Next check " + time(n.next) : "")),
@@ -115,9 +120,10 @@ function reserveRow({ request: r, parent, urgency }) {
   const move = moves[r.status];
   return h("article", {},
     h("h3", {}, (r.to === "national" ? "National" : "State") + " reserves · #" + r.id.slice(0,6)),
-    h("p", {}, title(urgency) + " · Hyderabad · Needed by " + time(r.neededBy) + " IST"),
-    h("p", {}, parent && "From #" + parent.slice(0,6) + " · ", r.need.boats || r.need.teams,
-      r.need.boats ? " boats" : " teams", " requested · ", r.units.length, " granted · ", r.status),
+    h("p", {}, (urgency ? title(urgency) : "Urgency unspecified") + " · Hyderabad · Needed by " + time(r.neededBy) + " IST"),
+    h("p", {}, parent && "From #" + parent.slice(0,6) + " · ",
+      [r.need.boats && r.need.boats+" boats",r.need.teams && r.need.teams+" teams"].filter(Boolean).join(" and "),
+      " requested · ", r.units.length, " granted · ", r.status),
     h("p", {}, r.reason), r.declineReason && h("p", {}, r.declineReason),
     seat === r.to && r.status === "asked" && [
       options.map((u,i) => h("label", { class: "check" }, controls[i], u.id)),
@@ -139,8 +145,11 @@ async function deliver(payload, replay) {
   $("receipt").textContent = "Waiting for a receipt…";
   $("replay").hidden = false;
   try {
-    const { incident } = await api("command/intake", payload);
-    $("receipt").textContent = (replay ? "Replay receipt" : "Saved") + " · " + channelLabel[payload.channel] + " · #" + incident.id.slice(0,8);
+    const {incident,duplicate}=await sendDelivery(payload,api,attempt=>{
+      $("receipt").textContent="Simulated "+channelLabel[payload.source.channel]+" · Attempt "+attempt+" of 3";
+    });
+    $("receipt").textContent = (duplicate ? "Already received" : replay ? "Replay saved" : "Saved") +
+      " · Simulated " + channelLabel[payload.source.channel] + " · #" + incident.id.slice(0,8);
   } catch (e) {
     $("receipt").textContent = "No receipt. Replay the last delivery to retry with the same ID.";
     throw e;
@@ -152,10 +161,7 @@ $("delivery").onsubmit = event => {
     const channel = $("channel").value;
     const details = $("original").value.trim();
     if (!details) throw Error("Enter a fictional message or transcript.");
-    const clientReportId = crypto.randomUUID();
-    lastDelivery = { channel, details, simulated:true, clientReportId, deliveryId:"test-" + clientReportId,
-      region:"hyderabad", hazard:"flood", priority:"urgent", people:$("count").valueAsNumber || null,
-      ...(channel === "phone" ? { call:{interrupted:true, seconds:12} } : {}) };
+    lastDelivery=exerciseEnvelope(channel,details,$("count").valueAsNumber || null,"test-"+crypto.randomUUID());
     return deliver(lastDelivery, false);
   });
 };
@@ -177,11 +183,14 @@ function processing(id) {
     }
     if (job.status === "manual") result.append(button("Retry processing", () => check(job.revision)));
   }
-  return h("div", {}, button("Check processing", () => check()), result);
+  const job = snapshot.processing?.[id];
+  return h("div", {}, job && h("p",{},job.status==="manual"?"Manual review · Original saved":
+    job.status==="read"?"Unverified reading available":"Original saved · Processing "+job.status),
+    button("Check processing", () => check()), result);
 }
 function suggestionRow(item) {
   const events = command => api("v1/incidents/" + item.id + "/events", { revision: item.revision, command });
-  const review = (action, changes) => api(url + "/reports/" + item.id + "/" + action, { revision: item.revision, ...changes });
+  const review = (action, changes) => api(url + "/reports/" + item.id + "/" + action, { ...reviewFields(item), ...changes });
   const row = h("article", {}, h("p", {}, title(item.priority) + " · " + item.score.waiting + " min waiting"),
     h("h3", {}, (item.people === 1 ? "1 person" : (item.people ?? "Unknown number of") + " people") + " · " + (item.landmark || "Landmark unconfirmed")),
     h("p", {}, item.details), h("p", {}, item.reason));
@@ -199,8 +208,7 @@ function suggestionRow(item) {
     h("p", {}, "Mark only confirmed factors. Unmarked factors have no extra weight."),
     Object.values(flags).map((label,i) => h("label", { class: "check" }, checks[i], label)),
     button("Save assessment", () => review("assessment", Object.fromEntries(Object.keys(flags).map((k,i) => [k,checks[i].checked]))))));
-  row.append(h("p", {}, "Danger " + item.score.danger + "/3 · People " + item.score.people +
-    " · Mobility " + item.score.mobility + " · Worsening " + item.score.rising + " · Wait " + item.score.waiting + " min"));
+  row.append(h("p", {}, breakdown(item)));
   if (!item.choices.length) {
     if (!item.reason) row.append(h("p", {}, "No available crew meets these requirements."));
     return row;
@@ -209,12 +217,13 @@ function suggestionRow(item) {
   const alternatives = h("select", { "aria-label": "Change suggested unit" },
     item.choices.map(u => h("option", { value: u.id }, u.name + " · Capacity " + u.capacity)));
   const confirm = h("input", { type: "checkbox" });
-  row.append(h("p", {}, "Suggested " + first.name + " · Smallest available crew with enough capacity"),
+  alternatives.onchange = () => { confirm.checked = false; };
+  row.append(h("p", {}, item.suggestion ? explanation(item) : "Suggested " + first.name + " · Smallest available crew with enough capacity"),
     h("div", { class: "line" }, h("label", {}, "Change unit", alternatives), button("Reject", () => review("reject", { unit: alternatives.value }))),
     h("label", { class: "check" }, confirm, "I verified access and the reported pin at " + item.pin.lat + ", " + item.pin.lng),
     button("Approve dispatch", async () => {
       if (!confirm.checked) throw Error("Verify access and the location before approval.");
-      await events({ action: "dispatch", unitId: alternatives.value, verifiedPoint: item.pin });
+      await events(dispatch(alternatives.value, item.pin, item.reviewId ? item : null));
     }, true));
   return row;
 }
@@ -237,23 +246,30 @@ $("watch").ontoggle = readings;
 function paint() {
   const city = snapshot.desk === snapshot.city;
   $("inbox").hidden = !city;
+  mount($("alerts"), JSON.stringify(snapshot.warnings), () => snapshot.warnings.length
+    ? snapshot.warnings.map(alertRow) : empty(city ? "No practice warnings." : "No warnings for this role."));
+  function empty(text) { return h("p", { class: "empty" }, text); }
+  if (snapshot.warningsOnly) {
+    document.querySelector("h1").textContent=snapshot.name+" · Officer alerts";
+    $("resources").hidden = true;
+    for (const option of seat.options) option.hidden=["state","national"].includes(option.value);
+    return;
+  }
   $("test").hidden = snapshot.seat !== "duty";
   $("watch").hidden = snapshot.seat !== "duty";
   void readings();
   $("new").hidden = !city;
   $("rescue").hidden = !city;
   const active = snapshot.reports.filter(r => r.unit && r.status !== "rescued");
-  mount($("suggestions"), JSON.stringify([snapshot.recommendations, active]), () => [
+  mount($("suggestions"), JSON.stringify([snapshot.recommendations, active, snapshot.processing]), () => [
     ...snapshot.recommendations.map(suggestionRow),
     ...active.map(r => h("article", {}, h("h3", {}, r.name + " · " + r.remaining + " remaining"),
       h("p", {}, r.blocked ? "Route blocked" : "Assignment " + r.status.replaceAll("_", " ")),
+      r.position && h("p", {}, "Last position · "+r.position.point.lat+", "+r.position.point.lng+" · "+time(r.position.at)+" IST"),
       h("div", { class:"line" }, h("a", { href: "/crew-practice.html?name=" + encodeURIComponent(r.name), target: "_blank", rel: "noopener" }, "Open crew view"),
         devices && button("Pair crew device", () => pairCrew(r.name))))),
     !active.length && !snapshot.recommendations.length && h("p", { class: "empty" }, "No open rescues. Submit a practice report with a pin from the resident view."),
   ]);
-  const empty = text => h("p", { class: "empty" }, text);
-  mount($("alerts"), JSON.stringify(snapshot.warnings), () => snapshot.warnings.length
-    ? snapshot.warnings.map(alertRow) : empty("No practice warnings. The duty officer can start a flood alert."));
   mount($("requests"), JSON.stringify([snapshot.requests, snapshot.available]), () => snapshot.requests.length
     ? snapshot.requests.map(requestRow) : snapshot.reserves?.requests.length ? [] : empty(city ? "No requests yet. Create one to allocate units or ask the state for help." : "No requests have reached this desk."));
   if (snapshot.reserves) mount($("reserves"), JSON.stringify(snapshot.reserves), () => snapshot.reserves.requests.map(reserveRow));
@@ -267,33 +283,10 @@ async function refresh() {
     if (ticket !== generation) return;
     snapshot = data;
     paint();
-    connection(streaming ? "Connected" : "Polling", true);
+    return true;
   } catch {
     if (ticket === generation) connection("Offline · retrying");
-  }
-}
-async function follow() {
-  while (true) {
-    try {
-      if (!snapshot) throw Error();
-      const response = await fetch("/api/" + url + "/live?since=" + snapshot.cursor, {
-        headers: headers(), signal: AbortSignal.timeout(120000), cache: "no-store" });
-      if (!response.ok) throw Error();
-      streaming = true;
-      await refresh();
-      const stream = response.body.pipeThrough(new TextDecoderStream()).getReader();
-      let buffer = "";
-      while (true) {
-        const { value, done } = await stream.read();
-        if (done) break;
-        const frames = (buffer + value).split("\n\n");
-        buffer = frames.pop();
-        if (frames.some(frame => Number(/^id: (\d+)/m.exec(frame)?.[1]) > snapshot.cursor)) await refresh();
-      }
-    } catch { /* Poll while reconnecting. */ }
-    streaming = false;
-    await refresh();
-    await new Promise(resolve => setTimeout(resolve, 4000));
+    return false;
   }
 }
 $("test").onclick = () => perform(() => api(url + "/notifications", { floodExercise: crypto.randomUUID() }));
@@ -316,16 +309,25 @@ for (const kind of ["boat", "team"]) {
 async function open() {
   try {
     await authorize();
-    devices = await api(url + "/mobile").catch(() => null);
+    devices = region==="hyderabad" ? await api(url + "/mobile").catch(() => null) : null;
     if (devices) {
+      $("residentLink").href = devices.resident;
       $("devices").hidden = false;
       $("phone").replaceChildren(entry(devices.resident,devices.qr));
     }
-    await refresh();
-    setInterval(refresh, 8000);
-    window.addEventListener("online", refresh);
-    window.addEventListener("offline", () => connection("Offline · retrying"));
-    await follow();
+    if (!await refresh()) throw Error("Desk unavailable");
+    if(snapshot?.regional) {
+      $("deskLinks").hidden = false;
+      const tier = seat.value==="national" ? "National" : seat.value==="state" ? "State" : "City";
+      $("regionDesk").href="/coordination?"+new URLSearchParams({city:region,tier});
+      $("deskLinks").querySelector("a").href="/admin?"+new URLSearchParams({city:region});
+    }
+    practiceSync({path:"/api/"+url+"/live",headers,since:snapshot.cursor,pollMs:8000,
+      status:label=>connection(label, label==="Connected" || label==="Polling"),
+      reload:async()=>{
+        if (locked || dialog.open) return false;
+        if (!await refresh()) throw Error("Desk unavailable");
+      }});
   } catch (e) {
     connection("Reconnecting…");
     setTimeout(open, 5000);

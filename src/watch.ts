@@ -8,12 +8,10 @@ import { cityOf } from "../public/command-cities.js";
 const history = JSON.parse(readFileSync(new URL("../data/landslide-history.json", import.meta.url), "utf8")).counts;
 
 // Exercise-only units and cutoffs. Never turn provider observations into public warnings.
-const profiles = [
-  { key: "jal", name: "Flood", metric: "River rise", unit: "m", threshold: 4, offset: 7 },
-  { key: "bhu", name: "Earthquake", metric: "Ground motion", unit: "mg", threshold: 80, offset: 42 },
-  { key: "cyclone", name: "Cyclone", metric: "Wind gust", unit: "km/h", threshold: 90, offset: 69 },
-  { key: "landslide", name: "Landslide", metric: "Slope movement", unit: "mm/h", threshold: 8, offset: 94 },
-];
+// @ts-expect-error Shared browser settings have no type declarations.
+import { profiles as settings } from "../public/test-meters.js";
+const profiles = (settings as {key:string; name:string; metric:string; unit:string; threshold:number}[])
+  .map((profile, index) => ({ ...profile, offset: [7, 42, 69, 94][index] }));
 const interval = 5000;
 export const limits = {watch:0.75, alert:1, emergency:1.2, clearSamples:3};
 export function drill(region: string, now: number, config = limits) {
@@ -56,16 +54,28 @@ export function watchRoutes(router: Router, db: DatabaseSync, environment?: (reg
   router.get("/watch/:region", (req, res) => {
     const region = req.params.region;
     if (!cityOf(region)) return res.status(404).json({error: "Unknown city"});
-    const tracks = drill(region, Date.now()).map(track => ({ ...track,
+    const practice = req.app.locals.practiceWatch;
+    const now = practice?.now() ?? Date.now();
+    practice?.follow(region,now);
+    const tracks = drill(region, now).map(track => ({ ...track,
+      ...(track.alert && practice?.status(track.alert.id)),
       acknowledged: track.alert ? receipt.get(track.alert.id)?.acknowledged ?? null : null }));
     res.set("Cache-Control", "no-store").json({exercise: true, tracks, history: history[region], context: environment?.(region) ?? null});
   });
   router.post("/watch/:region/ack", (req, res) => {
     const region = req.params.region;
     const id = req.body?.id;
-    if (!cityOf(region) || !id || !drill(region, Date.now()).some(t => t.alert?.id === id))
+    const practice = req.app.locals.practiceWatch;
+    const now = practice?.now() ?? Date.now();
+    if (!cityOf(region) || !id || !drill(region, now).some(t => t.alert?.id === id))
       return res.status(409).json({error: "This practice warning is no longer active."});
-    db.prepare("INSERT OR IGNORE INTO drill_ack VALUES (?,?)").run(id, Date.now());
+    if (practice) {
+      if (!practice.receive(region,id,res,req.body.action ?? "acknowledge"))
+        return res.status(409).json({error:"Check the current warning and its recipient."});
+      return res.json(practice.status(id));
+    }
+    if (req.body.action && req.body.action!=="acknowledge") return res.status(400).json({error:"Use the duty desk for delivery."});
+    db.prepare("INSERT OR IGNORE INTO drill_ack VALUES (?,?)").run(id, now);
     res.json(receipt.get(id));
   });
 }
