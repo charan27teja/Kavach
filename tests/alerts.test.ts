@@ -48,6 +48,7 @@ test("only an officer can warn, and every phone can read it", async (t) => {
   const [a] = (await d.call("v1/alerts")).body.alerts;
   assert.deepEqual([a.hazard, a.place, a.km, a.until - d.at.now], ["flood", "Moosa Nagar and Chaderghat", 3.5, 6 * 3600_000]);
   for (const who of ["b", "b", "c"]) await d.call("v1/alerts", undefined, { "x-session-id": session(who) });
+  assert.equal((await d.call("v1/alerts?in=app", undefined, { "x-session-id": session("9") })).body.alerts.length, 1, "the page inside the app gets it, and is not a phone of its own");
   const { app: { locals: { alerts } } } = d;
   const [hex] = alerts.hex();
   assert.equal(decodeWarning(fromHex(hex), d.at.now)?.id, sent.id);

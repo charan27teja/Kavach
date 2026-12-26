@@ -57,7 +57,8 @@ export function publicAlerts(store: SqliteIncidents, o: { clock?: () => number }
     /** What everybody may read. A phone counts as reached once it has fetched the warning. */
     open(req: express.Request, res: express.Response) {
       const list = all(), who = req.get("x-session-id") ?? "";
-      if (/^[a-f0-9]{32,64}$/.test(who)) for (const a of list) mark(online, a.id, who);
+      // The page inside the app asks too, but the app itself has already been counted.
+      if (req.query.in !== "app" && /^[a-f0-9]{32,64}$/.test(who)) for (const a of list) mark(online, a.id, who);
       res.set("Cache-Control", "no-store").json({ now: now(), alerts: list });
     },
     /** The packets for the desk's Bluetooth, the most urgent first. */

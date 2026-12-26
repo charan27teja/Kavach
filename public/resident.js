@@ -68,7 +68,7 @@ async function forecast() {
 /** The warnings that an officer has sent. The last ones stay while the desk does not answer. */
 let warnings = [];
 async function warned() {
-  const answer = await request("v1/alerts").catch(() => null);
+  const answer = await request("v1/alerts" + (inApp ? "?in=app" : "")).catch(() => null);
   if (!answer) return;
   warnings = answer.alerts;
   hazards.update({ alerts: warnings });
