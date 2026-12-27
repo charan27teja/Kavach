@@ -1,5 +1,6 @@
 // Pehara as a program: one window without a browser around it, full screen from the start.
-// It shows the same control room as http://127.0.0.1:3215/admin and starts the desk when it is not running yet.
+// It shows the same control room as http://127.0.0.1:3215/admin and starts the desk when it is not running yet. Once Pehara runs on a
+// server (data/deployment.json), it shows that one, and the desk on this computer only listens for Bluetooth.
 // Written in C# 5, the newest that the compiler inside every Windows understands. Build it with: npm run desktop
 using System;
 using System.Collections.Generic;
@@ -77,6 +78,27 @@ sealed class Desk
     public bool Began { get; private set; }
     public static readonly string Log = Path.Combine(Program.Home, "desk" + Program.Own + ".log");
     public static string Address { get { return "http://127.0.0.1:" + Program.Port; } }
+    /// <summary>
+    /// The server that everybody shares, from data/deployment.json, or null while the desk runs only here. The desk on this computer then
+    /// listens for Bluetooth, and the window shows the server. PEHARA_LINES=here in .env brings everything back to this computer.
+    /// </summary>
+    public static string Server
+    {
+        get
+        {
+            try
+            {
+                if (Program.Port != 3215) return null; // a trial desk shows itself
+                string env = Path.Combine(Program.Folder, ".env");
+                if (File.Exists(env)) foreach (string line in File.ReadAllLines(env)) { string said = line.Replace(" ", "").Replace("\"", "").Replace("'", "").ToLowerInvariant(); if (said == "pehara_lines=here" || said == "pehara_lines=off") return null; }
+                string text = File.ReadAllText(Path.Combine(Program.Folder, "data", "deployment.json")); int at = text.IndexOf("https://");
+                Uri u; string origin = at < 0 ? "" : text.Substring(at, Math.Max(0, text.IndexOf('"', at) - at));
+                return text.Contains("\"origin\"") && Uri.TryCreate(origin, UriKind.Absolute, out u) && u.GetLeftPart(UriPartial.Authority) == origin ? origin : null;
+            }
+            catch (Exception) { return null; }
+        }
+    }
+    public static string Page { get { return (Server ?? Address) + "/admin"; } }
     public bool Ours { get { try { return own != null && !own.HasExited; } catch (InvalidOperationException) { return false; } } }
 
     static bool Has(string folder) { return folder != null && File.Exists(Path.Combine(folder, "src", "pehara.ts")); }
@@ -397,7 +419,9 @@ abstract class Pane : Form
     protected static bool Own(string url)
     {
         Uri u;
-        return Uri.TryCreate(url, UriKind.Absolute, out u) && u.Scheme == "http" && u.IsLoopback && u.Port == Program.Port;
+        if (!Uri.TryCreate(url, UriKind.Absolute, out u)) return false;
+        string server = Desk.Server;
+        return u.Scheme == "http" && u.IsLoopback && u.Port == Program.Port || server != null && u.GetLeftPart(UriPartial.Authority) == server;
     }
 
     protected static bool Outside(string url) { return (url.StartsWith("http://") || url.StartsWith("https://")) && !Own(url); }
@@ -654,7 +678,7 @@ sealed class ControlRoom : Pane
                 Web.KeyDown += Keys_;
                 await core.AddScriptToExecuteOnDocumentCreatedAsync(Bar());
                 core.WebMessageReceived += (s, e) => { if (Own(e.Source)) Do(e.TryGetWebMessageAsString()); };
-                core.NavigationCompleted += (s, e) => { if (e.IsSuccess && first == null) { cover.Hide(); Web.Focus(); } else if (!e.IsSuccess) Lower(); };
+                core.NavigationCompleted += (s, e) => { if (e.IsSuccess && core.Source.Contains("/officer")) Lower(); if (e.IsSuccess && first == null) { cover.Hide(); Web.Focus(); } else if (!e.IsSuccess) Lower(); };
                 core.ProcessFailed += Broken;
             }
             updates.Page = await Task.Run(() => Updates.Here());
@@ -662,8 +686,8 @@ sealed class ControlRoom : Pane
             if (opened) await Fresh();
             else
             {
-                if (raising) Step("page", 0, Desk.Address.Replace("http://", "") + "/admin");
-                Web.CoreWebView2.Navigate(Desk.Address + "/admin" + (raising ? "#standing" : ""));
+                if (raising) Step("page", 0, Desk.Page.Replace("https://", "").Replace("http://", ""));
+                Web.CoreWebView2.Navigate(Desk.Page + (raising ? "#standing" : ""));
                 Impatient(first, 30000);
             }
             opened = true; lost = false; failed = 0; waiting = Updates.Kind.None;

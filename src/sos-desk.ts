@@ -225,7 +225,7 @@ export function sosDesk(store: SqliteIncidents, options: { cities: City[]; place
       if (who(packet)) { answers.push({ id: 0, answer: "none" }); continue; }
       const s = decodeSos(packet, now()), fresh = !!s && !find(s.id);
       if (fresh && c.n >= FRESH) return res.status(429).set("Retry-After", String(Math.ceil((c.until - now()) / 1000))).json({ error: "Too many new calls from one address. Try again in a minute." });
-      const r = take(packet, "internet", key);
+      const r = take(packet, req.query.heard === "bluetooth" ? "bluetooth" : "internet", key); // a laptop that listens for this server says how it heard them
       if (r.result === "new") c.n++;
       answers.push({ id: r.id ?? 0, answer: r.answer ?? "none" });
     }

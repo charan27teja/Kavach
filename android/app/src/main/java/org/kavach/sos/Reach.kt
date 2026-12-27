@@ -34,12 +34,14 @@ class Reach(private val ctx: Context, private val relay: Relay, private val pref
     private var busy = false
     private var askedAt = 0L
 
-    /** Without a setting it is the computer on the USB cable. */
-    val address get() = prefs.getString("desk", "")!!.trim().trimEnd('/').ifEmpty { CABLE }
+    /** Without a setting it is Pehara's server, and the computer on the USB cable when only that one answers. */
+    val address get() = set().ifEmpty { usual }
+    private fun set() = prefs.getString("desk", "")!!.trim().trimEnd('/')
+    @Volatile private var usual = SERVER
     /** The address that answered, and when. An address alone promises nothing: the cable may be out, or the link dead. */
     private var seen = "" to 0L
     fun desk() = seen.first == address && System.currentTimeMillis() - seen.second < 30_000
-    fun reachable() = internet() || local
+    fun reachable() = internet() || local || set().isEmpty()
     internal fun saw(where: String = address) { val news = !desk(); seen = where to System.currentTimeMillis(); if (news) changed() }
     private val look = Executors.newSingleThreadExecutor()
     private var looking = false
@@ -52,8 +54,10 @@ class Reach(private val ctx: Context, private val relay: Relay, private val pref
         if (looking || !reachable() || now - lookedAt < (if (desk()) 10_000 else 3000)) return
         looking = true; lookedAt = now
         look.execute {
-            val ok = runCatching { ask(where) }.getOrDefault(false)
-            main.post { looking = false; if (ok) saw(where) else if (desk()) { seen = "" to 0L; changed() } }
+            var found = where; var ok = false
+            // The server is asked first every time, so the app returns to it as soon as it can.
+            for (w in if (set().isEmpty()) listOf(SERVER, CABLE) else listOf(where)) if (runCatching { ask(w) }.getOrDefault(false)) { found = w; ok = true; break }
+            main.post { looking = false; if (set().isEmpty()) usual = if (ok) found else SERVER; if (ok) saw(found) else if (desk()) { seen = "" to 0L; changed() } }
         }
     }
     val number get() = prefs.getString("number", "")!!.filter { it.isDigit() || it == '+' }
@@ -192,7 +196,8 @@ class Reach(private val ctx: Context, private val relay: Relay, private val pref
         if (ctx.checkSelfPermission(Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED) runCatching { manager().sendTextMessage(to, null, text, null, null) }
     }
     companion object { private const val SENT = "org.kavach.sos.SMS_SENT"; /** Tests set another one, so that they never call for help at a real desk on the same computer. */
-        val CABLE: String = System.getProperty("pehara.cable") ?: "http://127.0.0.1:3217" }
+        val CABLE: String = System.getProperty("pehara.cable") ?: "http://127.0.0.1:3217"
+        val SERVER: String = System.getProperty("pehara.server") ?: "https://pehara.up.railway.app" }
 }
 
 /**

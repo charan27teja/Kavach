@@ -24,7 +24,8 @@ export async function buildRadio() {
 }
 export type RadioState = { on: boolean; note: string; heard: number; last: number | null; signal: number | null };
 
-export function startRadio(desk: SosDesk, log: (text: string) => void = console.log, callMe: (wish: number) => void = () => {}, alerts?: PublicAlerts) {
+/** The desk of this computer, or the bridge to a server (src/bridge.ts). */
+export function startRadio(desk: Pick<SosDesk, "hex" | "onChange" | "piece" | "who"> & { take(packet: Uint8Array, way: "bluetooth", from?: string): { result: string } }, log: (text: string) => void = console.log, callMe: (wish: number) => void = () => {}, alerts?: Pick<PublicAlerts, "hex" | "echo" | "onChange">) {
   const state: RadioState = { on: false, note: "Starting", heard: 0, last: null, signal: null };
   let child: ChildProcess | null = null, closed = false, sent = "", timer: NodeJS.Timeout | undefined, tries = 0;
   const steps = new Map<number, number>(); // how far each voice message is, for the log

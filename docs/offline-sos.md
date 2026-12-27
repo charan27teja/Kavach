@@ -32,7 +32,7 @@ Only one phone? `node scripts/sos-phone.ts 5 roof waist` on a second Windows com
 
 | Setting in the app | Needed for |
 | --- | --- |
-| Desk address | Internet: Home, My reports and the fast way of an SOS. Empty means the computer on the USB cable: the desk connects a phone that is plugged in by itself (`src/cable.ts`, needs Android's `adb` and USB debugging, `PEHARA_CABLE=off` switches it off). Other addresses must be HTTPS |
+| Desk address | Internet: Home, My reports and the fast way of an SOS. Empty means Pehara's server (`docs/deployment.md`), and the computer on the USB cable when only that one answers. The desk connects a phone that is plugged in by itself (`src/cable.ts`, needs Android's `adb` and USB debugging, `PEHARA_CABLE=off` switches it off). Other addresses must be HTTPS |
 | Desk number | SMS. It is the number of the desk's own phone |
 | This phone receives SMS for the desk | Only on the desk's own phone. It hands every SOS to the computer by Bluetooth and texts the answer back |
 | Voice agent number | A normal call when there is no internet. It stays empty until the phone line has a number (`docs/phone-line.md`) |

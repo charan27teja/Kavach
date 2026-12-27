@@ -29,7 +29,8 @@ https://address ─ front ──┼ signed in as officer .... the desk        12
 - `src/deployment.ts` decides who owns Telegram, SMS, Bluesky and the calls. `PEHARA_LINES=here` in `.env` takes them to this computer, `off` leaves them alone.
 - `relay/` is one small function on Vercel in Mumbai. The Central Water Commission and the Hyderabad water board answer only addresses in India, and the server stands in Singapore. The function passes on these two pages and nothing else. `PEHARA_RIVER_RELAY` holds its address. A desk in India does not need it.
 - The server is fixed to one tested commit, so a push to `teja` does not change it. Whoever wants a new version there names the commit.
-- Not on a server: Bluetooth and the USB cable. A phone with internet passes an SOS from others on to the server. A desk on a laptop still hears Bluetooth, but keeps what it hears for itself.
+- A server cannot hear Bluetooth. A desk on a laptop does it for the server (`src/bridge.ts`): it sends on every SOS, name, voice message and wish for a call that it hears, and repeats the server's answers and warnings by Bluetooth. It uses the open entrance of the app, needs no key, keeps nothing for itself, and sends later what it heard while the server was away. A phone with the app and internet does the same for an SOS. `Pehara.exe` starts such a desk and shows the server's control room.
+- The Android app uses the server when its **Desk address** is empty, and the computer on the USB cable when only that one answers.
 
 ## Set it up on Railway
 

@@ -7,12 +7,12 @@ android {
         applicationId = "org.kavach.sos"
         minSdk = 27
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.0"
+        versionCode = 3
+        versionName = "1.1"
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     lint { abortOnError = false }
-    testOptions { unitTests { isIncludeAndroidResources = true; all { it.systemProperty("robolectric.graphicsMode", "NATIVE"); it.systemProperty("pehara.cable", "http://127.0.0.1:9"); it.maxHeapSize = "1500m"; it.testLogging { showStandardStreams = true } } } }
+    testOptions { unitTests { isIncludeAndroidResources = true; all { it.systemProperty("robolectric.graphicsMode", "NATIVE"); it.systemProperty("pehara.cable", "http://127.0.0.1:9"); it.systemProperty("pehara.server", "http://127.0.0.1:8"); it.maxHeapSize = "1500m"; it.testLogging { showStandardStreams = true } } } }
 }
 dependencies {
     testImplementation("junit:junit:4.13.2")

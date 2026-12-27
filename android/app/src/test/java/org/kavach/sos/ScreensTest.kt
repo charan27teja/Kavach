@@ -141,7 +141,7 @@ class ScreensTest {
         val a = open(); touch(a, R.string.settings); shot(a, "more-8-settings"); val f = all(a.window.decorView).filterIsInstance<android.widget.EditText>().first()
         f.setText("http://evil.example"); touch(a, R.string.save); assertEquals(NOWHERE, hub.reach.address); assertNotNull(f.error)
         f.setText("https://desk.example/"); touch(a, R.string.save); assertEquals("https://desk.example", hub.reach.address)
-        app.getSharedPreferences("kavach", Context.MODE_PRIVATE).edit().putString("desk", " ").commit(); assertEquals("Without a setting it is the computer on the cable", Reach.CABLE, hub.reach.address)
+        app.getSharedPreferences("kavach", Context.MODE_PRIVATE).edit().putString("desk", " ").commit(); assertEquals("Without a setting it is the server", Reach.SERVER, hub.reach.address)
     }
     @Test fun `a call survives a restart of the app`() {
         var a = open(); touch(a, R.string.sos_action); touch(a, a.resources.getQuantityString(R.plurals.people, 3, 3)); val id = hub.relay.mine!!.sos.id
@@ -246,5 +246,16 @@ class ScreensTest {
         val a = start(); touch(a, R.string.skip); assertTrue(hub.about().empty); hub.call(Hazard.FLOOD); hub.amend { it.copy(people = 2, where = Where.ROOF, depth = Depth.KNEE) }; hub.asked += "MOVE"; val b = start(); rest(2000)
         touch(b, b.getString(R.string.my_name) + ": " + b.getString(R.string.add_name)); all(b.window.decorView).filterIsInstance<android.widget.EditText>()[0].setText("Asha"); touch(b, R.string.save); rest(3000)
         assertEquals("Asha", hub.about().name); assertNotNull(hub.relay.mine); assertTrue("back at the call", says(b, "Asha")); shot(b, "more-20-call-name")
+    }
+
+    @Test fun `without a setting the app uses the server, the cable when only that answers, and returns to the server`() {
+        app.getSharedPreferences("kavach", Context.MODE_PRIVATE).edit().putString("desk", "").commit(); val asked = java.util.Collections.synchronizedList(ArrayList<String>()); var alive = setOf(Reach.CABLE)
+        assertNotEquals(Reach.SERVER, Reach.CABLE); assertEquals(Reach.SERVER, hub.reach.address)
+        hub.reach.ask = { where -> asked += where; where in alive }
+        fun look() { org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(30)); Thread.sleep(3100); hub.reach.look(); Thread.sleep(300); rest(200) }
+        look(); assertEquals(listOf(Reach.SERVER, Reach.CABLE), asked.toList()); assertEquals(Reach.CABLE, hub.reach.address); assertTrue(hub.reach.desk())
+        alive = setOf(Reach.SERVER, Reach.CABLE); Thread.sleep(7000); look(); assertEquals(Reach.SERVER, hub.reach.address); assertTrue(hub.reach.desk())
+        alive = emptySet(); Thread.sleep(7000); look(); assertEquals("ready for the next try", Reach.SERVER, hub.reach.address); assertFalse(hub.reach.desk())
+        app.getSharedPreferences("kavach", Context.MODE_PRIVATE).edit().putString("desk", "https://desk.example").commit(); assertEquals("a setting always wins", "https://desk.example", hub.reach.address)
     }
 }

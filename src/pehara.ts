@@ -35,6 +35,7 @@ import type { PracticeReaders } from "./report-queue.ts";
 import { region, reportInput, type ReportInput } from "./shared/contracts.ts";
 import { silentDesk } from "./silent-desk.ts";
 import { planSteps } from "./plan-steps.ts";
+import { bridge } from "./bridge.ts";
 import { linesElsewhere } from "./deployment.ts";
 import { sosDesk } from "./sos-desk.ts";
 import { startRadio } from "./sos-radio.ts";
@@ -398,6 +399,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       try { startMobile(app, port, process.env).on("error", (e) => console.warn("The resident entry did not open: " + e.message)); } catch (e) { console.warn("The resident entry did not open: " + (e as Error).message); }
       app.locals.cable = cable(3217, process.env);
       app.locals.lines = openLines(app.locals.messages, lines, !elsewhere && process.argv.includes("--phone") ? answerCalls(port, key) : undefined);
-      if (process.platform === "win32" && process.env.PEHARA_BLUETOOTH?.trim().toLowerCase() !== "off") app.locals.radio = startRadio(app.locals.sos, console.log, app.locals.callMe, app.locals.alerts);
-    }).on("close", () => { environment.stop(); storms.stop(); ground.stop(); sky.stop(); river.stop(); soil.stop(); app.locals.radio?.close(); app.locals.cable?.close(); app.locals.lines?.stop(); for (const account of accounts) account?.stop(); });
+      if (process.platform === "win32" && process.env.PEHARA_BLUETOOTH?.trim().toLowerCase() !== "off") {
+        // A server cannot hear Bluetooth. This computer hears it for the server and keeps nothing for itself.
+        const far = elsewhere?.startsWith("https://") ? app.locals.bridge = bridge(elsewhere) : null;
+        if (far) console.log("Offline SOS: calls heard by Bluetooth go to " + elsewhere);
+        app.locals.radio = far ? startRadio(far.sos, console.log, far.callMe, far.alerts) : startRadio(app.locals.sos, console.log, app.locals.callMe, app.locals.alerts);
+      }
+    }).on("close", () => { environment.stop(); storms.stop(); ground.stop(); sky.stop(); river.stop(); soil.stop(); app.locals.radio?.close(); app.locals.bridge?.close(); app.locals.cable?.close(); app.locals.lines?.stop(); for (const account of accounts) account?.stop(); });
 }
