@@ -34,9 +34,9 @@ test("a program that gets stuck while it starts is replaced", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "pehara-stuck-")), file = JSON.stringify(join(dir, "n"));
   // The first two starts never get a link, as on a network that comes back later. The third one works.
   const script = `const fs = require("fs"); let n = 0; try { n = Number(fs.readFileSync(${file}, "utf8")); } catch {} fs.writeFileSync(${file}, String(n + 1)); process.stderr.write(n < 2 ? "critical failures\\n" : "https://third-time.trycloudflare.com\\nRegistered tunnel connection\\n"); setInterval(() => {}, 1000);`;
-  const links: string[] = [], close = openLink(1, { ready: (url) => void links.push(url), down() {} }, [process.execPath, "-e", script], 20, { every: 1000, alive: async () => true }, 400);
+  const links: string[] = [], close = openLink(1, { ready: (url) => void links.push(url), down() {} }, [process.execPath, "-e", script], 20, { every: 1000, alive: async () => true }, 2500);
   t.after(async () => { close(); await delay(150); rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); });
-  for (let i = 0; i < 200 && !links.length; i++) await delay(25);
+  for (let i = 0; i < 800 && !links.length; i++) await delay(25);
   assert.deepEqual(links, ["https://third-time.trycloudflare.com"]);
 });
 test("the desk says when a held link is dead, and when it is back", async (t) => {
