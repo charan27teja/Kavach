@@ -31,6 +31,8 @@ export function exerciseApi(desk: string, unitExists: (id: string) => boolean,
     if (res.locals.staff?.role === "admin") return item;
     // A crew sees its own share of the people, never the plans of the others.
     const own = res.locals.staff?.role === "operator" ? viewOf(item, res.locals.staff.unitId) : item, { runs, ...seen } = own;
+    // Only the officer calls back. The resident sees the own number.
+    if (res.locals.staff && seen.resident?.phone) seen.resident = { ...seen.resident, phone: undefined };
     return { ...seen, events: item.events.map(({ decisionBy, ...event }) => event) };
   }
   function visible(entry: Entry, res: express.Response) {

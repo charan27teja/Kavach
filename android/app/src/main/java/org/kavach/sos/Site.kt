@@ -118,7 +118,7 @@ class Site(private val a: Activity, private val look: Look, private val address:
             override fun onGeolocationPermissionsHidePrompt() { place = null }
             override fun onJsConfirm(v: WebView, url: String, text: String, r: JsResult): Boolean {
                 if (a.isFinishing) return false
-                AlertDialog.Builder(a).setMessage(text).setPositiveButton(R.string.yes) { _, _ -> r.confirm() }.setNegativeButton(R.string.no) { _, _ -> r.cancel() }.setOnCancelListener { r.cancel() }.show(); return true
+                AlertDialog.Builder(look.c).setMessage(text).setPositiveButton(android.R.string.ok) { _, _ -> r.confirm() }.setNegativeButton(android.R.string.cancel) { _, _ -> r.cancel() }.setOnCancelListener { r.cancel() }.show(); return true
             }
             override fun getDefaultVideoPoster(): Bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
         }

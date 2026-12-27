@@ -29,6 +29,7 @@ class Opening(c: Context, private val look: Look, private val page: () -> Look, 
     private var last = 0L
     private var t = 0f
     private var left = -1f
+    private var hidden: View? = null
     private var over = false
     /** Until the wave has passed the top, the phone's own bars belong to the opening. */
     val covers get() = !over && left < LEAVE * 0.75f
@@ -41,8 +42,9 @@ class Opening(c: Context, private val look: Look, private val page: () -> Look, 
         if (last != 0L && width > 0) { val dt = ((now - last) / 1e9f).coerceIn(0f, 0.034f) * SPEED; t += dt; if (left >= 0) left += dt else if (t >= READY && (ready() || t >= LONGEST)) left = 0f }
         last = now
         if (left >= 0) part((left / LEAVE).coerceAtMost(1f))
-        goal()?.alpha = 0f
-        if (left >= LEAVE) { over = true; goal()?.alpha = 1f; done(); return }
+        // The page can change under the opening, for example when the desk does not answer. The logo of the old one comes back.
+        goal().let { if (it !== hidden) { hidden?.alpha = 1f; hidden = it }; it?.alpha = 0f }
+        if (left >= LEAVE) { over = true; hidden?.alpha = 1f; goal()?.alpha = 1f; done(); return }
         invalidate(); Choreographer.getInstance().postFrameCallback(this)
     }
     @SuppressLint("ClickableViewAccessibility") // the pages under it are what a screen reader reads

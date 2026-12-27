@@ -12,16 +12,17 @@ import { breakdown, explanation, reconcile, reviewFields } from "./rescue-review
 import { testMeters, exerciseDesk, openByHazard, profiles } from "./test-meters.js";
 import { riverView } from "./musi-water.js";
 import { watchPanel } from "./watch.js";
-import { effect, loadCityGround, shapes, slopesOf, underWaterAt, wetAfter } from "./city-maps.js";
-import { slopePlan, slopesChecked, slopeState } from "./slopes.js";
+import { effect, loadCityGround, risk, shapes, slopesOf, underWaterAt, wetAfter } from "./city-maps.js";
+import { loose, slopePlan, slopesChecked, slopeState } from "./slopes.js";
 import { liveStrip } from "./live-strip.js";
 import { lakesNow, riverHeight } from "./river-height.js";
 import { plan as planNow } from "./do-now.js";
 import { doNowList, entries, left as stepsLeft, numbered, together } from "./do-now-list.js";
 import { standby } from "./standby.js";
 import { affectedCard } from "./affected.js";
+import { warnPhones } from "./warn-phones.js";
 import { follow } from "./live-trace.js";
-import { outlookSection } from "./outlook.js";
+import { outlook, outlookSection } from "./outlook.js";
 import { hazardSign, signs } from "./hazard-signs.js";
 import { artOf, carded, commandKey, desks, keyFor } from "./hazard-desks.js";
 import { kit, layers, placeModel, priorities, sources, unfit } from "./hazards.js";
@@ -512,6 +513,7 @@ const sign = () => JSON.stringify([city.id, shield, cases().map((i) => [i.status
 /** The tests on screen that are past their limit and still have made-up reports to send. */
 const arrivals = () => inView().filter((k) => testing(k) && sceneOf(k).reports.some((r) => !inCity.some((i) => i.report.clientReportId === r.report.clientReportId)));
 function happened(i, e, n) {
+  if (i.sos?.voice?.at === e.at) return ["Voice message received", "microphone"];
   if (e.actor === "resident" && n > 0) return [e.at === i.resident?.remindedAt ? "Resident still needs help" : "Resident updated the report", "update"];
   if (!n && i.resident?.recording) return ["Voice recording received", "microphone"];
   if (!n && i.resident?.spoken) return ["Voice report received", "microphone"];
@@ -541,14 +543,15 @@ function crowd(i) {
 const head = () => s("svg", { viewBox: "0 0 24 34", fill: "currentColor" }, s("circle", { cx: 12, cy: 7, r: 5.6 }), s("path", { d: "M2.5 32V24a9.5 9.500 0 0 1 19 0v8a1.500 1.500 0 0 1-1.500 1.500H4A1.500 1.500 0 0 1 2.500 32Z" }));
 /** One message, headed by the way it came in. */
 const quote = (i) => h("div", { class: "quote" }, h("i", {}, icon(i.resident?.recording || i.resident?.spoken ? "microphone" : sources[i.report.channel].icon, 21)),
-  h("div", {}, h("span", { class: "line" }, h("strong", {}, i.resident?.recording || i.resident?.spoken ? "Voice report" : sources[i.report.channel].label), h("time", {}, clock(i.receivedAt))),
+  h("div", {}, h("span", { class: "line" }, h("strong", {}, i.sos ? sources[i.report.channel].label + (i.sos.voice ? " with voice" : "") : i.resident?.recording || i.resident?.spoken ? "Voice report" : sources[i.report.channel].label), h("time", {}, clock(i.receivedAt))),
     h("q", {}, talk.first(i.id) ?? i.report.details),
     data.processing?.[i.id]?.status==="manual" && h("small", {}, "Original saved · Manual review"),
     !reads.of(i.id) && talk.english(i.id) && h("p", { class: "meaning" }, talk.english(i.id)),
     i.sos && h("small", {}, journey(i)),
-    i.resident?.phone && h("small", {}, "Contact · " + i.resident.phone),
+    i.resident?.phone && i.id !== selected && h("small", {}, "Phone · " + spaced(i.resident.phone)),
     i.post?.author && h("small", {}, i.post.url ? h("a", { href: i.post.url, target: "_blank", rel: "noopener noreferrer" }, "Open the post by @" + i.post.author + " on " + i.post.network) : (i.post.private ? "Direct message from @" : "Test post by @") + i.post.author),
-    i.resident?.recording && button("link", "play", "Listen to recording", async (event) => {
+    i.sos?.voice && h("small", {}, "Voice message · " + clock(i.sos.voice.at) + (i.sos.voice.way === "bluetooth" ? " · by Bluetooth" : " · by internet")),
+    i.resident?.recording && button(i.sos ? "soft" : "link", "play", i.sos ? "Listen to the voice message" : "Listen to recording", async (event) => {
       const target = event.currentTarget;
       target.disabled = true;
       try {
@@ -559,6 +562,15 @@ const quote = (i) => h("div", { class: "quote" }, h("i", {}, icon(i.resident?.re
         reader.readAsDataURL(await response.blob());
       } catch { target.disabled = false; say("Could not load the recording.", true); }
     })));
+const spaced = (n) => n.replace(/^\+91[ -]?(\d{5})[ -]?(\d{5})$/, "+91 $1 $2");
+/** The number of whoever reported it, so that the officer can call back and check. */
+function reach(i) {
+  const all = [i, ...witnesses(i)].filter((x) => x.resident?.phone), numbers = [...new Map(all.map((x) => [x.resident.phone, x])).values()];
+  return numbers.map((x) => h("div", { class: "reach" }, h("i", {}, icon("call", 20)),
+    h("span", {}, h("strong", {}, spaced(x.resident.phone)), h("small", {}, { sms: "Sent the text", telegram: "Given on Telegram", voice: "Called from this number", relay: "Sent the SOS" }[x.report.channel] ?? "Given with the report")),
+    h("button", { type: "button", class: "link", "data-k": "copy-" + x.id, onclick: () => navigator.clipboard.writeText(x.resident.phone).then(() => say("Number copied."), () => say("Could not copy the number.", true)) }, "Copy"),
+    h("a", { class: "ring", "data-k": "ring-" + x.id, href: "tel:" + x.resident.phone.replace(/[^+\d]/g, "") }, "Call back")));
+}
 function match(a, b) {
   const [parent, witness] = !point(a) && point(b) ? [b, a] : a.receivedAt <= b.receivedAt ? [a, b] : [b, a]; // Keep the report that has a location.
   return h("div", { class: "match" }, h("strong", {}, icon("merge", 18), "Are these the same people?"), quote(a.id === b.id ? a : b),
@@ -591,6 +603,7 @@ function casePage(id) {
     const i = chosen(), jobs = allRuns(i).map((job) => ({ job, u: data.units.find((x) => x.id === job.unitId) })).filter((x) => x.u), pair = twins(i)[0], { grade, facts: more } = known4(i);
     const moving = (job) => open(job) && !there(job) && !!trip.get(job.key), key = JSON.stringify([stamp(i), twins(i).map((x) => x.id), kin.late(i) ? 1 : 0, witnesses(i).length, jobs.map(({ job, u }) => [u.name, state(job), moving(job)]), data.processing?.[i.id], reads.key(i.id), [i, ...witnesses(i)].map((x) => talk.key(x.id)), advice?.evidence?.[i.id]]);
     mount(body, key, () => [heading(i, back, tabs[tab][0]), crowd(i),
+      reach(i),
       point(i) && map && shell.ruler(point(i)),
       h("ol", { class: "track" }, steps.map(([name, sign], n) => h("li", { class: n < reached[i.status] ? "done" : n === reached[i.status] ? "now" : "" }, h("i", {}, icon(n < reached[i.status] ? "check" : n ? sign ?? kit[kindOf(i).crew].icon : sources[i.report.channel].icon, 16)), name))),
       jobs.map(({ job, u }) => h("div", { class: "row still" }, picture(kit[u.equipment].model), h("span", { class: "about" }, h("strong", {}, short(u)), h("small", {}, i.runs ? "Takes " + people(job.report.people) : job.status === "assigned" ? "Waiting for their answer" : !open(job) ? "Back at base" : there(job) ? "Bringing people out" : job.lastPosition ? "Position updated live" : "Getting ready")), moving(job) ? button("soft follow", "follow", "Follow", () => rideWith(u, job)) : h("span", { class: "tag " + (open(job) ? "busy" : "safe") }, open(job) ? state({ ...job, runs: undefined })[1] : job.rescued + " safe"))),
@@ -921,7 +934,8 @@ function render() {
     const meter = meters.get(city.id,key);
     return meter.active && !meter.acknowledged;
   });
-  shell.update(display, shield, hazards, team, staged().length > 0, pending);
+  const waitingHere = inCity.filter((i) => open(i) && !linked(i.id));
+  shell.update(display, shield, hazards, team, staged().length > 0, pending, (h) => h === "all" ? waitingHere.length : waitingHere.filter((i) => keyOf(i) === h).length);
   const announcement = $("queueCount");
   if (announcement) {
     const active = cases().filter(open), summary = totals(active);
@@ -1163,9 +1177,34 @@ function showEffect() {
   map.lay?.();
   setTimeout(() => { if (affecting && JSON.parse(affecting)[0] === next) { map.pad({ top: 0, bottom: strip.node.hidden ? 0 : 76, left: spec.reached ? 230 : 0, right: 56 }); map.fit(focus, again === 260 && !before ? 0 : 1500); } }, 260);
 }
+// ---------- Warnings for all phones ----------
+/** Where a danger would strike, as one circle: the places it reaches, or the whole city. */
+function areaOf(key, value) {
+  const whole = { center: { ...city.center }, km: 45, place: "All of " + city.name };
+  if (!value || key === "cyclone") return whole;
+  const steep = key === "landslide" ? slopesOf(city) : null;
+  const hit = steep ? loose(steep, wetAfter(monitor.feeds.landslide, value)).slice(0, 6).map((p) => ({ name: p.name, point: p })) : (spread(key, monitor.feeds[key], value).reached?.groups ?? []).filter((g) => g.inside).flatMap((g) => g.rows).slice(0, 6);
+  if (!hit.length) return whole;
+  const mid = key === "bhu" ? epicentre() ?? city.center : { lat: hit.reduce((a, r) => a + r.point.lat, 0) / hit.length, lng: hit.reduce((a, r) => a + r.point.lng, 0) / hit.length }, names = hit.slice(0, 3).map((r) => r.name);
+  return { center: { lat: mid.lat, lng: mid.lng }, km: Math.min(45, Math.max(1, Math.ceil((Math.max(...hit.map((r) => kmBetween(mid, r.point))) + 0.6) * 10) / 10)), place: names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names.at(-1) : names[0] };
+}
+/** What the readings and the tests show now, the worst first. Nothing is sent from here: an officer decides. */
+function signals() {
+  if (!city) return [];
+  const ahead = outlook(monitor.feeds), list = [];
+  for (const { key } of profiles) {
+    const test = meters.get(city.id, key), real = risk(key, monitor.feeds[key], city, ahead).level ?? 0;
+    if (test.active) list.push({ key, test: true, level: test.level === "Emergency" ? 2 : 1, value: key === "landslide" ? null : test.value /* the app calls this number a moving slope, and here it is rain */, ...areaOf(key, test.value) });
+    else if (real > 0) list.push({ key, test: false, level: real, value: key === "cyclone" && ahead.wind ? Math.round(ahead.wind.value) : null, ...areaOf(key, 0) });
+  }
+  return list.sort((a, b) => b.level - a.level);
+}
+const phones = warnPhones({ request, say, signals, zones: (list) => map?.zones?.(list), look: (points) => { map?.pad({ top: 0, bottom: 0, left: 340, right: 0 }); map?.fit(points, 900); } });
+setInterval(() => { if (city && !document.hidden) void phones.sync(); }, 4000);
 function draw() {
   if (!data || !city) return;
   showEffect();
+  phones.update();
   if (tab === "analysis") page?.live?.({ ride: (u,i) => navigate('fleet', () => rideWith(u,i)), shield, pehara, crews: crews().map((u) => ({ u, name: short(u), ride: kit[u.equipment].model, job: task(u) })), cases: cases().filter(open), grade: (i) => known4(i).grade, places: allPlaces(), trip: trip.get, there, lost: isLost, place, inspect, visit });
   if (!map || switching) return;
   const map3d = !!$("map").dataset.fleet;
@@ -1648,7 +1687,7 @@ $("mapTools").append(
   fitMap,
 );
 $("atlas").querySelector(".credits summary").replaceChildren(mapIcon("map-info", 21));
-$("atlas").append(rideBox, river.button, river.node, diveButton, reachedBy.node, strip.node);
+$("atlas").append(rideBox, river.button, river.node, diveButton, reachedBy.node, strip.node, phones.bar, phones.box);
 $("picking").append("Tap the place on the map", button("soft", null, "Cancel", () => { aim(false); render(); }));
 document.addEventListener("pointerdown", (e) => { for (const d of menus()) if (!d.contains(e.target)) d.open = false; });
 document.addEventListener("keydown", (e) => {
@@ -1737,3 +1776,4 @@ setInterval(async () => {
     stepping = false;
   }
 }, 3500);
+/* Pehara, jury build of 26 December 2026. */

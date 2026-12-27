@@ -22,11 +22,15 @@ const mobileScripts = new Set(`
   emergency-data voice-report buildings city atlas/pm atlas/landmarks atlas/monument exercise-client
   crew-practice practice-report practice-sync mobile-shell
   hazard-desks resident-outlook outlook plain-words live-series
+  danger-view danger city-maps contours coast crew-plan musi-grid test-meters command-runs live-strip scenery
+  river-height slopes
 `.trim().split(/\s+/).map(name => "/" + name + ".js"));
-const styles = /^\/(?:city|command|flood-desk|voice|resident|resident-outlook|coordination|vendor\/maplibre\/maplibre-gl)\.css$/;
+const styles = /^\/(?:city|command|flood-desk|voice|resident|resident-outlook|danger-view|coordination|vendor\/maplibre\/maplibre-gl)\.css$/;
 const media = /^\/(?:(?:river|hyderabad|rescue|icons|cities)\.svg|resident\.webmanifest|(?:atlas|fonts|geo|pehara)(?:\/[\w.-]+)+\.(?:woff2|json|svg|png|webp|jpg|bin|pmtiles|glb))$/;
-const residentPost = /^\/api\/v1\/resident\/(?:reports|sos|[a-f0-9-]{36}\/changes)$/;
+const residentPost = /^\/api\/v1\/resident\/(?:reports|call|sos|sos\/voice|[a-f0-9-]{36}\/changes)$/;
 const mapModule = /^\/vendor\/maplibre\/maplibre-gl(?:-worker|-shared)?\.mjs$/;
+/** Public readings and warnings. They hold no report and no person, so everybody may read them. */
+const openly = /^\/api\/v1\/(?:alerts|sky|sky\/wind|sky\/clouds\/\d{13}|(?:environment|tests)\/[a-z-]{2,40})$/;
 const playback = /^\/api\/v1\/resident\/[a-f0-9-]{36}\/audio$/;
 const crewEvent = /^\/api\/v1\/incidents\/[a-f0-9-]{36}\/events$/;
 const qr = (url: string) => {
@@ -97,7 +101,7 @@ export function mobileAccess(desk: Express, origin: string, crewLogin: (name: st
       req.headers.authorization = "Bearer " + link.token;
       return next();
     }
-    if (req.method === "GET" && (path === "/api/v1/live" || path === "/api/v1/incidents" || /^\/api\/v1\/incidents\/[a-f0-9-]{36}$/.test(path) || playback.test(path)) ||
+    if (req.method === "GET" && (path === "/api/v1/live" || path === "/api/v1/incidents" || /^\/api\/v1\/incidents\/[a-f0-9-]{36}$/.test(path) || playback.test(path) || openly.test(path)) ||
         req.method === "POST" && (residentPost.test(path) || path === "/api/v1/reports")) return next();
     res.sendStatus(404);
   });

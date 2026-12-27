@@ -33,6 +33,18 @@ The browser checks the local cache every minute while visible. All command citie
 
 Residents can report floods, earthquakes, cyclones and landslides. Opening an older fire receipt keeps the current disaster selection. Relief points and hospitals are always on their map. Made-up reports, closed roads and an epicentre appear only while the control room runs that test in the same city, with a note that the markers are not real. `GET /api/v1/tests/:city` answers only which tests run.
 
+## Warn all phones
+
+The monitoring page notices a danger, an officer decides, and every phone with the app is told. A bar over the map appears as soon as a public reading reaches "Watch" or "Danger", or a test passes its limit. **Warn all phones** opens a small form with the area already filled in. The officer checks how serious it is, the area and how long it lasts, and sends it. Nothing is ever sent without that press. **It is over** takes a warning back.
+
+- A warning leaves in two ways at once. Phones that reach the desk ask `GET /api/v1/alerts` every few seconds. All others hear it by Bluetooth from the desk's computer and pass it on, over up to ten phones, like an SOS. The format has 20 bytes and is described in `src/alert-packet.ts`. The desk and the app are checked against the same `data/alert-vectors.txt`.
+- The bar counts the phones that fetched it, and those whose own broadcast the computer heard. More phones may have it.
+- The app shows a notification, which rings like an alarm when the danger is within 5 km or the place is unknown. **Warnings** says whether the reader stands in the area, how far its edge is and what to do, in English, Hindi and Telugu, without internet. The phone's place stays on the phone.
+- **Map** shows the satellite ground, clouds, wind, the path of a storm, water, the area of the warning and the reader. It needs a connection to the desk.
+- A warning from a test carries the word Test everywhere.
+- Limits: the area is one circle. A Bluetooth warning is not signed, so somebody with the right knowledge could send a false one. Sign it before any real use. Hindi and Telugu still need a native speaker's check.
+- The entrance for phones (`src/mobile-access.ts`) now also gives the public readings, the sky pictures and the warnings. Reports, crews and everything else of the desk stay closed.
+
 ## Test a hazard
 
 Every open hazard has a slider with a threshold marker and numeric input, right under its real reading. While it stands at zero, the page shows only real readings. The public charts remain connected while a test runs. Test values are independent of provider measurements and are never sent to public feeds or emergency authorities.

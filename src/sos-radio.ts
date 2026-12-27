@@ -7,7 +7,8 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import type { SosDesk } from "./sos-desk.ts";
-import { fromHex } from "./sos-packet.ts";
+import type { PublicAlerts } from "./public-alerts.ts";
+import { decodeWish, fromHex } from "./sos-packet.ts";
 
 const source = fileURLToPath(new URL("sos-radio.cs", import.meta.url));
 /** Builds the small program once, with the C# compiler that is part of Windows. Each version has its own name, because a running one cannot be replaced. */
@@ -23,11 +24,12 @@ export async function buildRadio() {
 }
 export type RadioState = { on: boolean; note: string; heard: number; last: number | null; signal: number | null };
 
-export function startRadio(desk: SosDesk, log: (text: string) => void = console.log) {
+export function startRadio(desk: SosDesk, log: (text: string) => void = console.log, callMe: (wish: number) => void = () => {}, alerts?: PublicAlerts) {
   const state: RadioState = { on: false, note: "Starting", heard: 0, last: null, signal: null };
   let child: ChildProcess | null = null, closed = false, sent = "", timer: NodeJS.Timeout | undefined, tries = 0;
-  const say = () => { const next = "S " + desk.hex().join(" "); if (child?.stdin?.writable && next !== sent) child.stdin.write((sent = next) + "\n"); };
-  const unhook = desk.onChange(say), beat = setInterval(say, 2000); // a crew that is sent changes the answer, and old ones end
+  const steps = new Map<number, number>(); // how far each voice message is, for the log
+  const say = () => { const next = "S " + [...(alerts?.hex() ?? []), ...desk.hex()].join(" "); if (child?.stdin?.writable && next !== sent) child.stdin.write((sent = next) + "\n"); };
+  const unhook = desk.onChange(say), unheed = alerts?.onChange(say), beat = setInterval(say, 2000); // a crew that is sent changes the answer, and old ones end
   beat.unref();
   async function open() {
     if (closed) return;
@@ -42,7 +44,18 @@ export function startRadio(desk: SosDesk, log: (text: string) => void = console.
         if (kind === "I") { state.on = true; tries = 0; state.note = "Listening"; log("Offline SOS: this computer listens by Bluetooth."); say(); }
         else if (kind === "E") { if (state.note !== rest.join(" ")) log("Offline SOS: " + rest.join(" ") + " Switch it on, it starts again by itself."); state.note = rest.join(" "); }
         else if (kind === "R") {
-          const [signal, from, hex] = rest, r = desk.take(fromHex(hex), "bluetooth", from);
+          if (alerts?.echo(rest[2], rest[1])) return; // a phone that passes our warning on
+          const [signal, from, hex] = rest, wish = decodeWish(fromHex(hex)), part = desk.piece(fromHex(hex));
+          if (wish) return callMe(wish);
+          if (part) {
+            state.last = Date.now(); state.signal = Number(signal);
+            const step = Math.floor((part.have / part.total) * 4);
+            if (part.first) { log("Offline SOS: a voice message came in by Bluetooth, " + signal + " dBm."); say(); }
+            else if (!part.done && step > (steps.get(part.id) ?? -1)) log("Offline SOS: voice message " + part.have + " of " + part.total + " pieces.");
+            steps.set(part.id, part.done ? -1 : step);
+            return;
+          }
+          const r = desk.take(fromHex(hex), "bluetooth", from);
           if (r.result === "refused") return;
           state.heard++; state.last = Date.now(); state.signal = Number(signal);
           if (r.result === "new") log("Offline SOS: a new call for help came in by Bluetooth, " + signal + " dBm.");
@@ -51,5 +64,5 @@ export function startRadio(desk: SosDesk, log: (text: string) => void = console.
     } catch (e) { state.note = (e as Error).message.split("\n")[0]; log("Offline SOS: Bluetooth did not start. " + state.note); }
   }
   void open();
-  return { state, close() { closed = true; clearInterval(beat); clearTimeout(timer); unhook(); child?.stdin?.end(); } };
+  return { state, close() { closed = true; clearInterval(beat); clearTimeout(timer); unhook(); unheed?.(); child?.stdin?.end(); } };
 }

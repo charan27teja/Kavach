@@ -56,7 +56,7 @@ export function practiceReaders(env: NodeJS.ProcessEnv, follow?: () => TextModel
   const text = (audio: boolean) => !!model()?.share && !audio;
   const device = !first && env.PEHARA_LOCAL_CHAT_URL ? localReader(env.PEHARA_LOCAL_CHAT_URL,
     z.string().trim().min(1).max(100).parse(env.PEHARA_LOCAL_MODEL)) : undefined;
-  if (follow) Object.defineProperty(readers, "local", { enumerable: true, get: () => model() ?? device });
+  if (follow) Object.defineProperty(readers, "local", { configurable: true, enumerable: true, get: () => model() ?? device });
   else if (first ?? device) readers.local = first ?? device;
   if (follow || first) readers.canShare = (_id, _revision, audio, provider) => provider === "local" && text(audio);
   // A provider key on its own never enables data sharing.

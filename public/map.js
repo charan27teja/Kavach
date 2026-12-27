@@ -713,6 +713,31 @@ export async function createMap(box, on) {
       map.addLayer({ id: "affect-name-near", type: "symbol", source: "affect", filter: of("dot", 1), layout: { ...words, "text-anchor": "left", "text-justify": "left", "text-offset": [0.9, 0], "text-optional": true }, paint: { ...ink, "text-halo-width": 2.2 } });
       ranges();
     },
+    /** The rivers over the photo of the ground, where they are hard to see. */
+    rivers(on) {
+      if (!GL || !on && !map.getLayer("river-glow")) return;
+      if (!map.getLayer("river-glow")) {
+        const above = map.getStyle().layers.find((l) => ["affect-area", "zone-area"].includes(l.id))?.id ?? map.getStyle().layers.find((l) => l.type === "symbol")?.id, wide = (k) => ["interpolate", ["exponential", 1.5], ["zoom"], 9, 2 * k, 12, 4.5 * k, 15, 12 * k];
+        for (const [id, color, k, blur] of [["river-glow", "#dff6ff", 1.9, 2], ["river-line", "#2f9be6", 1, 0]]) map.addLayer({ id, type: "line", source: "base", filter: ["==", ["get", "kind"], "river"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": color, "line-width": wide(k), "line-blur": blur, "line-opacity": 0.85 } }, above);
+      }
+      for (const id of ["river-glow", "river-line"]) map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
+    },
+    /** The areas of warnings, and where the reader stands. An empty list takes them away. */
+    zones(list, you = null) {
+      if (!GL) return;
+      const data = collection([...list.map((z) => ({ type: "Feature", properties: { level: z.level }, geometry: { type: "Polygon", coordinates: [z.ring.map(xy)] } })), ...(you ? [{ type: "Feature", properties: { you: 1 }, geometry: { type: "Point", coordinates: xy(you) } }] : [])]);
+      const source = map.getSource("zones");
+      if (source) return void source.setData(data);
+      if (!data.features.length) return;
+      map.addSource("zones", { type: "geojson", data });
+      const color = ["match", ["get", "level"], 2, "#d3222a", "#e07b00"], above = map.getStyle().layers.find((l) => l.type === "symbol")?.id;
+      map.addLayer({ id: "zone-area", type: "fill", source: "zones", filter: ["has", "level"], paint: { "fill-color": color, "fill-opacity": 0.13 } }, above);
+      map.addLayer({ id: "zone-glow", type: "line", source: "zones", filter: ["has", "level"], paint: { "line-color": "#ffffff", "line-width": 6, "line-opacity": 0.75, "line-blur": 1.5 } }, above);
+      map.addLayer({ id: "zone-edge", type: "line", source: "zones", filter: ["has", "level"], paint: { "line-color": color, "line-width": 2.8 } }, above);
+      map.addLayer({ id: "zone-you-ring", type: "circle", source: "zones", filter: ["has", "you"], paint: { "circle-radius": 17, "circle-color": "#1467d6", "circle-opacity": 0.22 } });
+      map.addLayer({ id: "zone-you", type: "circle", source: "zones", filter: ["has", "you"], paint: { "circle-radius": 7.5, "circle-color": "#1467d6", "circle-stroke-color": "#ffffff", "circle-stroke-width": 3 } });
+      map.addLayer({ id: "zone-you-name", type: "symbol", source: "zones", filter: ["has", "you"], layout: { "text-field": "You", "text-font": ["Noto Sans Bold"], "text-size": 14, "text-offset": [0, 1.5], "text-allow-overlap": true, "text-ignore-placement": true }, paint: { "text-color": "#0d3f86", "text-halo-color": "#ffffff", "text-halo-width": 2.4 } });
+    },
     /** The satellite ground and the sky over it, for the monitoring page. It is loaded when somebody first opens that page. */
     scenery: () => !GL ? null : (sky3 ??= import("./scenery.js").then((m) => m.scenery(map, reduced))),
     lay: () => depth?.lay(),
@@ -880,3 +905,4 @@ function flatMap(box, geo, origin, zoom, pick, changed) {
     },
   };
 }
+/* Pehara, jury build of 26 December 2026. */

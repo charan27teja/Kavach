@@ -22,8 +22,9 @@ import { soilMonitor, type Soil } from "./soil.ts";
 import { haversineKm } from "./geo.ts";
 import { startMobile } from "./mobile-access.ts";
 import { practiceReaders } from "./ai/practice-readers.ts";
-import { followModel } from "./ai/text-model.ts";
+import { followModel, review } from "./ai/text-model.ts";
 import { cable } from "./cable.ts";
+import { CONFIG } from "./config.ts";
 import { familiesDesk } from "./families-desk.ts";
 import { messages, type Place } from "./messages.ts";
 import { openLines } from "./message-lines.ts";
@@ -41,6 +42,7 @@ import type { AiGateway } from "./ai/gateway.ts";
 import { Advisor, SavedAnswers, type World } from "./advice.ts";
 import { TaggedPosts } from "./tagged.ts";
 import { BlueskyAccount } from "./bluesky.ts";
+import { publicAlerts } from "./public-alerts.ts";
 import { spokenRoutes } from "./spoken.ts";
 import { XAccount } from "./x.ts";
 // The page and the server make the same practice scene from the same file, so it is never sent between them.
@@ -236,6 +238,22 @@ export function pehara(options: { regional?: boolean; ground?: ReturnType<typeof
     },
   });
   app.use(sos.router);
+  // "Call me" in the app. The same wish comes by Bluetooth many times and perhaps by internet too, and rings once.
+  const wishes = new Set<number>(); let rang = 0;
+  const callMe = app.locals.callMe = (wish: number) => {
+    if (wishes.has(wish)) return true;
+    if (wishes.size > 1000) wishes.clear();
+    wishes.add(wish);
+    if (Date.now() - rang < 20_000 || !app.locals.lines) return false;
+    rang = Date.now(); console.log("The app asks for a call.");
+    Promise.resolve().then(() => app.locals.lines.ring()).catch((error: Error) => console.warn("The call did not start: " + error.message));
+    return true;
+  };
+  app.post("/api/v1/resident/call", express.json({ limit: "1kb" }), (req, res) => {
+    const wish = Number(req.body?.wish);
+    if (!Number.isInteger(wish) || wish < 1 || wish > 0xffffffff) return void res.status(400).json({ error: "Try again." });
+    res.status(callMe(wish) ? 200 : 429).json({ exercise: true });
+  });
   // Telegram, SMS and ring-back calls. They reach the desk only once src/message-lines.ts opens the services.
   const finders = new Map<string, ReturnType<typeof placeFinder>>(), finder = (id: string) => finders.get(id) ?? finders.set(id, placeFinder(id)).get(id)!;
   const inbox = app.locals.messages = messages(desk.locals.incidents, {
@@ -252,6 +270,10 @@ export function pehara(options: { regional?: boolean; ground?: ReturnType<typeof
   desk.locals.command.use("/families", kin.router);
   desk.locals.command.use("/silent", silentDesk(desk.locals.incidents, { clock: options.clock, beside: (point) => finder("hyderabad").beside(point) }).router);
   desk.locals.command.use("/plan", planSteps(desk.locals.incidents.db, { clock: options.clock, ...desk.locals.standby }).router);
+  // A warning that an officer sends to every phone. The phones ask for it over the internet and hear it by Bluetooth.
+  const alerts = app.locals.alerts = publicAlerts(desk.locals.incidents, { clock: options.clock });
+  desk.locals.command.use("/warnings", alerts.router);
+  app.get("/api/v1/alerts", alerts.open);
   app.use("/api/v1", spokenRoutes(options.voice ?? null));
   app.use(desk);
   return app;
@@ -337,10 +359,20 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const sky = skyMonitor(fetch, Date.now, "var/pehara-sky"), river = riverMonitor(fetch, Date.now, "var/pehara-river.json"), soil = soilMonitor(fetch, Date.now, "var/pehara-soil.json");
   let readers: PracticeReaders | undefined;
   try { readers = practiceReaders(process.env, followModel(process.env)); } catch (error) { console.warn("Reports wait for an officer, no model reads them. " + (error as Error).message); }
+  // The quick reader reads the reports first, and Gemma answers when it cannot. Without a clear yes to sharing nothing leaves this computer.
+  const quick = backupReader(process.env), gemma = readers && Object.getOwnPropertyDescriptor(readers, "local")?.get;
+  if (readers && quick && gemma) Object.defineProperty(readers, "local", { configurable: true, enumerable: true, get: () => {
+    const own = gemma() as PracticeReaders["local"];
+    return own && { ...own, async read(saved, signal) {
+      const began = performance.now();
+      try { return review(saved, await quick(saved.report.details), "Gemini", Math.round(performance.now() - began) / 1000); }
+      catch { return own.read(saved, signal); }
+    } } satisfies PracticeReaders["local"];
+  } });
   // Both are optional and come from .env: Gemini reads the posts, and an account on Bluesky or X receives them.
   const gemini = process.env.GEMINI_API_KEY?.trim(), reader = gemini ? hedged(createLiveGateway(24), 4000) : null;
   // The suggestions have a call budget of their own, so a busy desk never delays reading a message.
-  const adviser = gemini ? createLiveGateway() : null;
+  const adviser = gemini ? createLiveGateway(2, [...CONFIG.MODELS].reverse().filter((m) => m !== CONFIG.MODELS[0])) : null; // never the model that reads the calls for help
   const app = pehara({ environment, storms, ground, sky, river, soil, practiceReaders: readers, hear: listener(process.env), backup: backupReader(process.env), everywhere: process.env.PEHARA_CITIES?.trim() === "all", reader, adviser, voice: gemini ? { key: gemini } : null, answers: "var/pehara-answers.json", file: "var/pehara-exercise.sqlite", key });
   const accounts = [BlueskyAccount.from(process.env, app.locals.tagged, "var/pehara-bluesky.json"), XAccount.from(process.env, app.locals.tagged, "var/pehara-x.json")];
   app.listen(port, "127.0.0.1", (error?: Error) => { // Express also calls this when the port cannot be opened
@@ -361,6 +393,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       try { startMobile(app, port, process.env).on("error", (e) => console.warn("The resident entry did not open: " + e.message)); } catch (e) { console.warn("The resident entry did not open: " + (e as Error).message); }
       app.locals.cable = cable(3217, process.env);
       app.locals.lines = openLines(app.locals.messages, process.env, process.argv.includes("--phone") ? answerCalls(port, key) : undefined);
-      if (process.platform === "win32" && process.env.PEHARA_BLUETOOTH?.trim().toLowerCase() !== "off") app.locals.radio = startRadio(app.locals.sos);
+      if (process.platform === "win32" && process.env.PEHARA_BLUETOOTH?.trim().toLowerCase() !== "off") app.locals.radio = startRadio(app.locals.sos, console.log, app.locals.callMe, app.locals.alerts);
     }).on("close", () => { environment.stop(); storms.stop(); ground.stop(); sky.stop(); river.stop(); soil.stop(); app.locals.radio?.close(); app.locals.cable?.close(); app.locals.lines?.stop(); for (const account of accounts) account?.stop(); });
 }

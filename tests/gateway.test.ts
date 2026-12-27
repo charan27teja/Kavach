@@ -39,6 +39,11 @@ test("generateJson sends the documented request and validates the answer", async
   assert.equal("$schema" in a.response_format.schema, false);
   assert.deepEqual(g.stats(), { live_calls: 1, failures: 0, last_model: "m1", degraded: false });
 });
+test("a model at its limit rests, and the next one answers at once and keeps answering", async () => {
+  const s = sdk([429, '{"ok":true}', '{"ok":true}']), g = gw(s, { models: ["m1", "m2"], sleep: async () => { throw Error("no waiting"); } });
+  await ask(g); await ask(g);
+  assert.deepEqual(s.calls.map((c) => c.model), ["m1", "m2", "m2"]);
+});
 test("a server error is retried with backoff, then the next model is tried", async () => {
   const sleeps: number[] = [];
   const s = sdk([503, 503, 503, '{"ok":true}']);

@@ -11,6 +11,7 @@
     <color name="action">#006962</color>
     <color name="red">#BF0D30</color>
     <color name="alarm">#BF0D30</color>
+    <color name="amber">#A85400</color>
     <color name="teal">#00705A</color>
     <color name="calm">#00705A</color>
     <color name="on">#FFFFFF</color>

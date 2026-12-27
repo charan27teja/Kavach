@@ -6,7 +6,7 @@ import { haversineKm } from "./geo.ts";
 import { practiceReport } from "./practice-report.ts";
 import type { Incident } from "./shared/contracts.ts";
 import type { SqliteIncidents } from "./shared/sqlite-incidents.ts";
-import { type Answer, answerSms, codeOf, decodeSos, encodeAnswers, encodeSos, fromHex, type Sos, sosOfSms, toHex, wordOf } from "./sos-packet.ts";
+import { type Answer, answerSms, codeOf, decodePiece, decodeSos, encodeAnswers, encodeHeard, encodeSos, fromHex, type Sos, sosOfSms, toHex, wordOf } from "./sos-packet.ts";
 
 export type Way = "bluetooth" | "internet" | "sms";
 type Place = { name: string; point: { lat: number; lng: number } };
@@ -14,6 +14,8 @@ type City = { id: string; center: { lat: number; lng: number } };
 const OWNER = "offline-sos", QUIET = 10 * 60_000, OLD = 24 * 3600_000, AHEAD = 40;
 /** New cases a minute from one address. Many phones can share one address, and a listening box brings the calls of a whole street, so this is far above any real flood. */
 const FRESH = 600;
+/** Ten seconds of voice are about 12 KB. */
+const MOST_SOUND = 52_000;
 const clean = (s: Sos) => ({ update: s.update, people: s.people, vulnerable: s.vulnerable, where: s.where, safe: s.safe, hops: s.hops, ...(s.accuracy ? { accuracy: s.accuracy } : {}) });
 
 /** The same SOS always gets the same receipt, whoever brings it. */
@@ -128,6 +130,46 @@ export function sosDesk(store: SqliteIncidents, options: { cities: City[]; place
     return r ? answerSms(Number(r.number), answer(Number(r.number)), String(r.word)) : null;
   }
 
+  // ---- Voice messages ----
+  const coming = new Map<string, { id: number; take: number; total: number; parts: Map<number, Uint8Array>; at: number }>(), whole = new Map<number, { take: number; at: number }>();
+  /** Keeps the newest recording of a known SOS. Anything that is not the sound the app makes is refused. */
+  function voice(id: number, take: number, sound: Uint8Array, way: "bluetooth" | "internet"): "kept" | "known" | "refused" {
+    const clip = Buffer.from(sound), i = find(id);
+    if (!i || !i.sos || clip.length < 100 || clip.length > MOST_SOUND || clip.toString("latin1", 0, 4) !== "OggS") return "refused";
+    if ((i.sos.voice?.take ?? -1) >= take) return "known";
+    store.transact(() => {
+      const item = JSON.parse(String(store.db.prepare("SELECT snapshot FROM incidents WHERE id=?").get(i.id)!.snapshot)) as Incident, at = new Date(now()).toISOString();
+      item.sos = { ...item.sos!, voice: { at, way, take } };
+      item.resident = { grade: 0, ...item.resident, recording: true };
+      item.revision++;
+      item.events.push({ ...item.events.at(-1)!, actor: "resident", action: "locate", decisionBy: undefined, at, revision: item.revision });
+      store.db.prepare("INSERT INTO resident_audio(incident,mime,clip) VALUES (?,'audio/ogg',?) ON CONFLICT(incident) DO UPDATE SET mime=excluded.mime,clip=excluded.clip").run(i.id, clip);
+      store.db.prepare("UPDATE incidents SET revision=?,snapshot=? WHERE id=?").run(item.revision, JSON.stringify(item), i.id);
+      store.db.prepare("INSERT INTO decisions VALUES (?,?,?,?,?,?)").run(i.id, item.revision, "resident", at, "sos voice", JSON.stringify({ ...item, events: item.events.slice(-1) }));
+    });
+    changed();
+    return "kept";
+  }
+  /** One piece from the air. Returns how much of the message is here, or null when it is no piece. */
+  function piece(bytes: Uint8Array): { id: number; have: number; total: number; done: boolean; first: boolean } | null {
+    const p = decodePiece(bytes);
+    if (!p) return null;
+    const done = whole.get(p.id);
+    if (done && done.take >= p.take) { done.at = now(); return { id: p.id, have: p.total, total: p.total, done: true, first: false }; }
+    const key = p.id + ":" + p.take + ":" + p.total, c = coming.get(key) ?? { id: p.id, take: p.take, total: p.total, parts: new Map<number, Uint8Array>(), at: 0 };
+    c.parts.set(p.index, p.sound); c.at = now(); coming.set(key, c);
+    if (coming.size > 40) for (const [k, x] of [...coming].sort((a, b) => a[1].at - b[1].at).slice(0, coming.size - 40)) if (x !== c) coming.delete(k);
+    if (c.parts.size < c.total) return { id: p.id, have: c.parts.size, total: c.total, done: false, first: false };
+    // The SOS itself may still be on its way. Then the pieces wait for it.
+    const result = voice(p.id, p.take, Buffer.concat(Array.from({ length: c.total }, (_, n) => c.parts.get(n)!)), "bluetooth");
+    if (result === "refused") { if (find(p.id)) coming.delete(key); return { id: p.id, have: c.total, total: c.total, done: false, first: false }; }
+    coming.delete(key); whole.set(p.id, { take: p.take, at: now() }); if (whole.size > 500) whole.delete(whole.keys().next().value!);
+    changed();
+    return { id: p.id, have: p.total, total: p.total, done: true, first: true };
+  }
+  /** The recordings the desk has, for phones that still repeat theirs. */
+  const heardVoices = () => { const list = [...whole].filter(([, w]) => now() - w.at < 60_000).sort((a, b) => b[1].at - a[1].at).slice(0, 6).map(([id, w]) => ({ id, take: w.take })); return Array.from({ length: Math.ceil(list.length / 3) }, (_, i) => encodeHeard(list.slice(i * 3, i * 3 + 3))); };
+
   const router = express.Router(), calls = new Map<string, { n: number; until: number }>();
   /** A phone that has internet brings its own SOS and those it carries for others. */
   router.post("/api/v1/resident/sos", express.json({ limit: "4kb" }), (req, res) => {
@@ -146,9 +188,18 @@ export function sosDesk(store: SqliteIncidents, options: { cities: City[]; place
     }
     res.json({ exercise: true, answers });
   });
+  /** With internet the recording comes in one piece. Only for an SOS that is already here. */
+  router.post("/api/v1/resident/sos/voice", express.raw({ type: "audio/ogg", limit: MOST_SOUND }), (req, res) => {
+    const q = z.object({ id: z.string().regex(/^[0-9a-f]{8}$/i), take: z.coerce.number().int().min(0).max(255) }).safeParse(req.query);
+    if (!q.success || !Buffer.isBuffer(req.body)) return res.status(400).json({ error: "Send one recording and the number of its SOS." });
+    const id = parseInt(q.data.id, 16), result = voice(id, q.data.take, req.body, "internet");
+    if (result === "refused") return res.status(404).json({ error: "The desk does not know this SOS, or cannot use the recording." });
+    whole.set(id, { take: q.data.take, at: now() });
+    res.json({ exercise: true, kept: true });
+  });
   router.use("/api/v1/resident/sos", ((_e, _req, res, _next) => { res.status(400).json({ error: "Send JSON." }); }) as express.ErrorRequestHandler);
 
-  return { take, bySms, newsBySms, answers, answer, find, router, onChange(f: () => void) { listeners.add(f); return () => listeners.delete(f); }, hex: () => answers().map(toHex),
+  return { take, voice, piece, bySms, newsBySms, answers, answer, find, router, onChange(f: () => void) { listeners.add(f); return () => listeners.delete(f); }, hex: () => [...heardVoices(), ...answers()].map(toHex),
     stats: () => ({ inTheAir: [...heard.values()].filter((h) => now() - h.last < QUIET).length }) };
 }
 export type SosDesk = ReturnType<typeof sosDesk>;

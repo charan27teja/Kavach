@@ -11,6 +11,7 @@ import { review, type Facts } from "../src/ai/text-model.ts";
 import type { Ask, Incoming, Via } from "../src/intake.ts";
 import { pehara } from "../src/pehara.ts";
 import { openLines, smsFilter } from "../src/message-lines.ts";
+import { numberOf } from "../src/contact.ts";
 import { depthOf, hazardOf, headcount, type Heard, type Messages } from "../src/messages.ts";
 import type { PracticeReaders } from "../src/report-queue.ts";
 import type { SqliteIncidents } from "../src/shared/sqlite-incidents.ts";
@@ -121,7 +122,7 @@ test("one person who needs medicine is not the headcount, and a number does not 
   assert.match(last(d.sent).text, /ఎంత మందికి/, "still asked for the number");
   await d.say("p", "5");
   assert.equal(d.all()[0].report.people, 5);
-  assert.match(last(d.sent).text, /ధన్యవాదాలు/);
+  assert.match(last(d.sent).text, /అత్యవసర డెస్క్[^]*5 మంది/);
 });
 
 test("a report without a kind of danger asks for it, and buttons answer it", async (t) => {
@@ -186,7 +187,7 @@ test("a voice note is written down, read like a text and kept for the officer", 
   await d.say("l", "", { media });
   const [i] = d.all();
   assert.deepEqual([i.report.people, i.resident!.recording, i.report.channel], [5, true, "telegram"]);
-  assert.match(d.sent[0].text, /మాకు అర్థమైంది/, "answered in Telugu");
+  assert.match(d.sent[0].text, /అత్యవసర డెస్క్/, "answered in Telugu");
   assert.equal(Buffer.from(d.store.db.prepare("SELECT clip FROM resident_audio WHERE incident=?").get(i.id)!.clip as Uint8Array).toString(), "sound");
   const silent = await desk(t, []);
   await silent.say("m", "", { media });
@@ -216,17 +217,26 @@ test("the sender hears when a crew is coming and when everybody is safe, once ea
   assert.match(last(d.sent).text, /dropped at safety/);
 });
 
-test("only the officer sees the talk, and nobody sees the address of the sender", async (t) => {
+test("only the officer sees the talk, and the number of the sender stands on the report alone", async (t) => {
   const d = await desk(t, [[/uppal/i, { place: "Uppal", people: 2, english: "Two people in flood water in Uppal." }]]);
   await d.inbox.receive({ via: "sms", id: "1", from: "+919811122233", to: "+919811122233", text: "2 people in flood water, Uppal" });
   assert.equal((await d.call("command/messages")).status, 401);
   await d.officer();
   const { body } = await d.call("command/messages"), id = d.all()[0].id;
-  assert.deepEqual(body.talks[id].map((m: any) => m.who), ["resident", "pehara"]);
-  // Telegram gives whole seconds, so an answer can look older than the question. The talk keeps the order of arrival.
+  assert.deepEqual(body.talks[id].map((m: any) => m.who), ["resident", "pehara", "pehara"], "what we know, then the precautions");
+  // A delayed second SMS from the same number gets its own case and conversation.
   await d.inbox.receive({ via: "sms", id: "2", from: "+919811122233", to: "+919811122233", text: "one of us is hurt", at: Date.now() - 5000 });
-  assert.deepEqual((await d.call("command/messages")).body.talks[id].map((m: any) => m.who), ["resident", "pehara", "resident", "pehara"]);
-  assert.doesNotMatch(JSON.stringify(body) + JSON.stringify((await d.call("command")).body), /9811122233/);
+  assert.equal(d.all().length, 2);
+  const second = d.all().find(i => i.id !== id)!;
+  assert.equal(second.report.details, "one of us is hurt");
+  assert.equal(second.resident?.phone, "+919811122233");
+  const talks = (await d.call("command/messages")).body.talks;
+  assert.deepEqual(talks[id], body.talks[id]);
+  assert.deepEqual(talks[second.id].map((m: any) => m.who), ["resident", "pehara"]);
+  assert.doesNotMatch(JSON.stringify(body), /9811122233/, "not in the talk");
+  const shown = (await d.call("command")).body.incidents[0];
+  assert.equal(shown.resident.phone, "+919811122233", "so that the officer can call back");
+  assert.doesNotMatch(JSON.stringify(shown.report), /9811122233/);
   assert.equal((await d.call("command/messages", { to: id, text: "Stay on the roof." })).status, 200);
   assert.deepEqual([last(d.sent).to, last(d.sent).text], ["+919811122233", "Pehara desk: Stay on the roof."]);
 });
@@ -239,8 +249,7 @@ test("a call that rings back asks only for what is missing and ends as one repor
   assert.match(await step({ SpeechResult: "Water is in our house in Attapur" }), /How many people/);
   assert.match(await step({ Digits: "4" }), /How deep is the water/);
   assert.equal(d.all()[0].report.depth, "unknown", "the levels in our own question are not an answer");
-  assert.match(await step({ Digits: "2" }), /landmark/);
-  assert.match(await step({ SpeechResult: "I do not know" }), /rescue desk has your report[\s\S]*1 1 2/);
+  assert.match(await step({ Digits: "2" }), /I have noted: 4 people, flood, water to the knees, Attapur\.[\s\S]*with the rescue desk[\s\S]*1 1 2/);
   const [i] = d.all();
   assert.deepEqual([d.all().length, i.report.channel, i.report.people, i.report.depth, i.report.hazard], [1, "voice", 4, "knee", "flood"]);
   assert.equal(d.sent.length, 0, "a caller hears the answers and gets no texts");
@@ -250,15 +259,24 @@ test("a call that rings back asks only for what is missing and ends as one repor
   assert.match((await d.call("command/messages")).body.waiting[0].text, /nothing was heard/);
 });
 
-test("testers write as they like, others need the word or a sign of danger", () => {
+test("SMS classification does not require a prefix or a fixed danger word", () => {
   const filter = smsFilter({ SMS_TESTERS: "+91 98111 22233, 9811122244" });
   assert.deepEqual(filter("where is my boat", "+919811122233"), { text: "where is my boat", sure: true });
   assert.deepEqual(filter("hi", "09811122244"), { text: "hi", sure: true });
-  assert.equal(filter("hi", "+919800000009"), null);
-  assert.equal(filter("are you coming to the party", "+919800000009"), null);
+  assert.equal(filter("  ", "+919800000009"), null);
+  assert.deepEqual(filter("we can't get out", "+919800000009"), { text: "we can't get out", sure: false });
   assert.deepEqual(filter("Pehara: 3 people in Uppal", "+919800000009"), { text: "3 people in Uppal", sure: true });
   for (const text of ["we are stuck, water everywhere", "ఇంట్లోకి నీళ్లు వచ్చాయి", "aag lag gayi", "my father is bleeding"]) assert.deepEqual(filter(text, "+919800000009"), { text, sure: false }, text);
   assert.equal(smsFilter({ SMS_KEYWORD: "ALL" })("hi", "+919800000009")!.sure, true);
+});
+
+test("simple unprefixed SMS appeals work without a model, even from the same number", async (t) => {
+  const d = await desk(t, null), from = "+919800000008";
+  const pleas = ["Help", "We can't get out", "Send a boat", "Help me at Uppal", "Fire near Uppal", "No way out"];
+  for (const text of [...pleas, "బాగున్నాను", "see you at dinner", "no help needed"]) {
+    await d.inbox.receive({ via: "sms", id: text, from, to: from, text, unsure: true });
+  }
+  assert.deepEqual(d.all().map(i => i.report.details).sort(), pleas.sort());
 });
 
 test("a text that may be private goes to our own model only, and stays only if it is a call for help", async (t) => {
@@ -281,7 +299,7 @@ test("the answers say what was understood, how things stand and what to do, and 
   const d = await desk(t, [[/uppal/i, { place: "Uppal", people: 3, english: "Three people, water to the waist, flood in Uppal." }], [/^where/i, { about: "question", english: "They ask where the boat is." }], [/^ok/i, { about: "other", english: "Thanks." }],
     [/^what should/i, { about: "question", english: "They ask what they should do." }], [/^no, 6/i, { people: 6, english: "Six people." }], [/uppal[^]*no, 6/i, { place: "Uppal", people: 6, english: "Six people, water to the waist, flood in Uppal." }]]);
   await d.say("v", "3 of us in Uppal, water to the waist");
-  assert.match(d.sent[0].text, /^We understood: 3 people, flood, water to the waist, Uppal\./);
+  assert.match(d.sent[0].text, /registered: 3 people, flood, water to the waist, Uppal\./);
   const revision = d.all()[0].revision;
   await d.say("v", "where is the boat?");
   assert.match(last(d.sent).text, /No crew has been sent yet/, "it never sounds as if somebody were coming");
@@ -294,7 +312,7 @@ test("the answers say what was understood, how things stand and what to do, and 
   assert.equal(d.all()[0].revision, revision, "questions change nothing in the report");
   await d.say("v", "no, 6 people");
   assert.equal(d.all()[0].report.people, 6);
-  assert.match(last(d.sent).text, /^We understood: 6 people/);
+  assert.match(last(d.sent).text, /^PEHARA EMERGENCY DESK\nYour report is updated: 6 people/);
 });
 
 test("the officer reads a foreign message in English, and the demo phone can be rung from the desk", async (t) => {
@@ -339,7 +357,7 @@ test("voice and photos leave this computer only after a written yes", async () =
 });
 
 test("SMS, the phone line and the desk share one link, and private texts are dropped", async (t) => {
-  const d = await desk(t, [[/uppal/i, { place: "Uppal", people: 2, english: "Two people in flood water in Uppal." }], [/^Mum/, { about: "other", english: "Somebody asks for a call." }]]), asked: { url: string; body: any }[] = [], links: string[] = [];
+  const d = await desk(t, [[/uppal/i, { place: "Uppal", people: 2, english: "Two people in flood water in Uppal." }], [/^Mum|dinner/, { about: "other", english: "A private message." }]]), asked: { url: string; body: any }[] = [], links: string[] = [];
   const get = (async (url: any, init: any) => {
     asked.push({ url: String(url), body: init?.body && JSON.parse(init.body) });
     return Response.json(String(url).endsWith("/webhooks") && init?.method === "GET" ? [] : { id: "hook-1", state: "Sent" });
@@ -363,12 +381,23 @@ test("SMS, the phone line and the desk share one link, and private texts are dro
   for (let i = 0; i < 50 && !asked.some((a) => a.body?.textMessage); i++) await delay(20);
   assert.equal(d.all().length, 1, "one report, although the phone delivered it twice");
   assert.equal(d.all()[0].report.details, "2 people in flood water, Uppal");
+  assert.equal(await text("3", "PEHARA 2 people in flood water, Uppal"), 204);
+  assert.equal(await text("3", "PEHARA 2 people in flood water, Uppal"), 204);
+  assert.equal(await text("4", "See you at dinner tonight"), 204);
+  for (let i = 0; i < 50 && d.all().length < 2; i++) await delay(20);
+  assert.equal(new Set(d.all().map(i => i.id)).size, 2, "same phone and words, two distinct gateway IDs");
+  assert.ok(d.all().every(i => i.report.details === "2 people in flood water, Uppal"));
   assert.equal(asked.find((a) => a.body?.textMessage)!.body.phoneNumbers[0], "+919811122233");
-  assert.equal(d.read.filter((x) => /dinner/.test(x)).length, 0, "a text without a sign of danger is never read");
+  assert.equal(await text("5", "The stairs are gone and we are upstairs"), 204);
+  for (let i = 0; i < 50 && d.all().length < 3; i++) await delay(20);
+  assert.ok(d.all().some(i => i.report.details === "The stairs are gone and we are upstairs"));
+  assert.equal(d.all().length, 3);
+  assert.ok(d.read.some(x => /dinner/.test(x)), "the on-device classifier checks ordinary messages");
   assert.equal(d.store.db.prepare("SELECT count(*) n FROM message_log WHERE text LIKE '%Mum%' OR text LIKE '%dinner%'").get()!.n, 0, "and neither is kept");
   const list = lines.list() as any[];
   assert.deepEqual(list.map((l) => [l.id, l.state]), [["telegram", "off"], ["sms", "on"], ["call", "off"], ["phone", "on"]]);
   assert.match(list[1].qr, /^data:image\/gif/);
+  assert.equal(list[1].open, "smsto:+919800000077:");
   assert.doesNotMatch(JSON.stringify(list), /hooks|pehara\.example/, "the address that takes messages is never shown");
   assert.equal((await fetch("http://127.0.0.1:" + port + "/api/command")).status, 404, "the desk is not behind the link");
 });
@@ -387,8 +416,98 @@ test("the app's SOS by text joins the Bluetooth case, is not questioned, and hea
   const talk = (await d.call("command/messages")).body as unknown as { talks: Record<string, { text: string }[]> };
   assert.match(talk.talks[own[0].incident.id][0].text, /4 people on a roof/);
   assert.doesNotMatch(JSON.stringify(talk), /9811122244/);
-  // An ordinary text afterwards still adds to the same case.
+  // A separate ordinary SMS must leave the app's SOS untouched.
   await d.inbox.receive({ via: "sms", id: "s2", from, to: from, text: "One of us is hurt, water is rising" });
   assert.equal(d.store.list().filter((e) => e.incident.sos).length, 1);
-  assert.match(d.store.get(own[0].incident.id)!.incident.report.details, /hurt/);
+  assert.doesNotMatch(d.store.get(own[0].incident.id)!.incident.report.details, /hurt/);
+  assert.equal(d.all().length, 2);
+  assert.equal(d.all().find(i => !i.sos)!.report.details, "One of us is hurt, water is rising");
+});
+
+test("a complete call for help gets two messages: how it stands, then the precautions for that danger", async (t) => {
+  const d = await desk(t, [[/moosa/i, { place: "Moosa Nagar", people: 4, priority: "critical", english: "Four people on the roof, water to the chest, flood." }], [/fire/i, { place: "Uppal", people: 2, priority: "critical", english: "Two people, fire in the building." }]]);
+  const sms = (from: string, id: string, text: string) => d.inbox.receive({ via: "sms", id, from, to: from, text });
+  await sms("+919800000011", "a1", "4 of us on the roof near Moosa Nagar, water to the chest");
+  assert.equal(d.sent.length, 2);
+  assert.match(d.sent[0].text, /^PEHARA EMERGENCY DESK\nYour emergency is registered: 4 people, flood, water to the chest, Moosa Nagar\.\nPriority: CRITICAL\.[^]*112/);
+  assert.match(d.sent[1].text, /^PRECAUTIONS[^]*highest floor/);
+  assert.doesNotMatch(d.sent.map((m) => m.text).join(), /thank you|crew is coming/i);
+  await sms("+919800000012", "b1", "fire in our building in Uppal, 2 people");
+  assert.match(d.sent.at(-1)!.text, /^PRECAUTIONS[^]*by the stairs/);
+});
+
+test("a badly heard call is understood, and nobody is asked twice where they are", async (t) => {
+  const d = await desk(t, [[/sreenidhi institute[^]*(three|3) people/i, { place: "Sreenidhi Institute of Science and Technology", people: 3, priority: "urgent", english: "Three people at Sreenidhi Institute of Science and Technology, water up to the waist." }],
+    [/sreenidhi institute/i, { place: "Sreenidhi Institute of Science and Technology", people: 1, priority: "urgent", english: "I am at Sreenidhi Institute of Science and Technology, water is coming up to our waist level." }],
+    [/nowhere/i, { place: "Nowhere", people: 2, english: "Two people in flood water at Nowhere." }], [/ghatkesar/i, { place: "Ghatkesar", people: null, english: "They are in Ghatkesar." }]]);
+  const phone = (sid: string) => { const c = new Calls(d.inbox, true); return (b: object = {}) => c.step({ CallSid: sid, Direction: "outbound-api", To: "+919811122233", ...b }, "https://pehara.example/next"); };
+  let step = phone("CA" + "b".repeat(32));
+  await step(); await step({ Digits: "1" });
+  // Word for word what the telephone made of a real call on 26 December 2026.
+  const people = await step({ SpeechResult: "I am at Srinivi Institute of Science and Technology There's there's some water coming up up to our base level. And" });
+  assert.match(people, /How many people/, "I am is not a headcount, and the place and the depth are known");
+  const end = await step({ SpeechResult: "three people" });
+  assert.match(end, /I have noted: 3 people, flood, water to the waist, Sreenidhi Institute of Science and Technology\.[^]*Hangup/);
+  const [i] = d.all();
+  assert.deepEqual([i.report.people, i.report.depth, !!i.report.point], [3, "waist", true]);
+  step = phone("CA" + "c".repeat(32));
+  await step(); await step({ Digits: "1" });
+  assert.match(await step({ SpeechResult: "2 people in flood water at Nowhere" }), /Where are you\?/);
+  assert.match(await step({ SpeechResult: "nowhere I said" }), /I did not find that place\. Say only the name of your area/);
+  assert.match(await step({ SpeechResult: "Got Kesar" }), /How deep/, "found, so no street and no landmark is asked for");
+  assert.doesNotMatch(await step({ Digits: "2" }), /landmark|Where are you/);
+});
+
+test("Telegram asks once for a number to call back on, and no model ever reads it", async (t) => {
+  const d = await desk(t, [[/uppal/i, { place: "Uppal", people: 3, english: "Three people in flood water in Uppal." }]]);
+  await d.say("p", "Flood water in our house in Uppal, 3 people");
+  assert.match(d.sent[0].text, /112/);
+  assert.match(last(d.sent).text, /PRECAUTIONS[\s\S]*Which phone number/);
+  assert.deepEqual(last(d.sent).ask, { pin: true, phone: true }, "Uppal is large, so the button for the location stays too");
+  const read = d.read.length;
+  await d.say("p", "", { phone: "919811122233" });
+  let [i] = d.all();
+  assert.equal(i.resident!.phone, "+919811122233");
+  assert.match(last(d.sent).text, /ending in 2233/);
+  assert.equal(d.read.length, read, "a shared contact needs no model");
+  await d.say("p", "no, call me on 98765 43210 please");
+  [i] = d.all();
+  assert.equal(i.resident!.phone, "+919876543210", "the newest one counts");
+  await d.say("p", "Water is rising in Uppal, my number is 98765 43210");
+  assert.doesNotMatch(d.read.join(" ") + JSON.stringify(d.all().map((x) => x.report)), /98765|43210|9811122233/, "neither the model nor the report text");
+  await d.officer();
+  assert.doesNotMatch(JSON.stringify((await d.call("command/messages")).body), /43210|9811122233/, "and not the talk");
+  assert.equal(d.sent.filter((s) => /Which phone number/.test(s.text)).length, 1, "asked once");
+  await d.say("p", "/new"); await d.say("p", "Fire in the kitchen in Uppal, 3 people");
+  assert.equal(last(d.all()).resident!.phone, "+919876543210", "the next report of the same person has it at once");
+});
+
+test("a number before the report is kept for it, and other digits are no phone numbers", async (t) => {
+  const d = await desk(t, [[/uppal/i, { place: "Uppal", people: 3, english: "Three people in flood water in Uppal." }]]);
+  await d.say("q", "+91 98111 22233");
+  assert.equal(d.all().length, 0);
+  await d.say("q", "Flood water in our house in Uppal, 3 people");
+  assert.equal(d.all()[0].resident!.phone, "+919811122233");
+  assert.doesNotMatch(d.sent.map((s) => s.text).join(), /Which phone number/);
+  for (const [text, number] of [["98111 22233", "+919811122233"], ["0 98111-22233", "+919811122233"], ["९८१११२२२३३", "+919811122233"], ["+44 20 7946 0958", "+442079460958"], ["5 people", null], ["17.3616, 78.4747", null], ["1234567890", null], ["500007", null]] as const) assert.equal(numberOf(text), number, text);
+});
+
+test("a call back carries the number that was rung, and older texts get theirs", async (t) => {
+  const d = await desk(t, [[/attapur/i, { place: "Attapur", people: 4, english: "Four people, water in the house in Attapur." }]]);
+  await d.inbox.receive({ via: "call", id: "c:1", from: "c", to: "+919811122233", text: "Water in the house in Attapur, 4 people" });
+  assert.equal(d.all()[0].resident!.phone, "+919811122233");
+});
+
+test("an SMS that answers the officer's chat stays in that report, the next call for help is a new one", async (t) => {
+  const d = await desk(t, [[/uppal/i, { place: "Uppal", people: 2, english: "Two people in flood water in Uppal." }], [/second floor/i, { about: "other", english: "They are on the second floor." }]]);
+  const sms = (id: string, text: string, from = "+919811122233") => d.inbox.receive({ via: "sms", id, from, to: from, text });
+  await sms("1", "2 people in flood water, Uppal");
+  await d.officer();
+  const [first] = d.all();
+  assert.equal((await d.call("command/messages", { to: first.id, text: "Which floor are you on?" })).status, 200);
+  await sms("2", "we are on the second floor");
+  assert.equal(d.all().length, 1, "the answer is no new report");
+  assert.ok((await d.call("command/messages")).body.talks[first.id].some((m: any) => m.who === "resident" && /second floor/.test(m.text)));
+  await sms("3", "2 people in flood water, Uppal", "+919811122244");
+  assert.equal(d.all().length, 2);
 });

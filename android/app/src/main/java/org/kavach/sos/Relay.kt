@@ -23,8 +23,9 @@ class Relay(private val now: () -> Long, private val chance: () -> Float = { Ran
     val held = LinkedHashMap<Int, Held>()
     /** Off: this phone only calls for itself. */
     var helps = true
+    val warnings = Warnings(now, chance)
 
-    enum class News { NOTHING, HEARD, CALL, UPDATE, ANSWER }
+    enum class News { NOTHING, HEARD, CALL, UPDATE, ANSWER, WARNING }
     fun hear(b: ByteArray, from: String, signal: Int): News {
         val t = now()
         Packet.readAnswers(b)?.let { list ->
@@ -36,6 +37,7 @@ class Relay(private val now: () -> Long, private val chance: () -> Float = { Ran
             }
             return news
         }
+        Warning.decode(b, t)?.let { return if (warnings.take(it, from)) News.WARNING else News.NOTHING }
         val s = Packet.decode(b, t) ?: return News.NOTHING
         val own = mine
         if (own != null && s.id == own.sos.id) { // somebody repeats my call
@@ -70,7 +72,10 @@ class Relay(private val now: () -> Long, private val chance: () -> Float = { Ran
         held.values.filter { wanted(it, t) }.sortedWith(compareByDescending<Held> { it.sos.priority }.thenByDescending { it.newsAt }).take(12)
             // When three phones around already repeat it, one more adds only noise. Now and then this phone still does.
             .filter { it.around(t - CROWD_TIME) < CROWD || chance() > 0.7f }.forEach { others += Packet.encode(it.sos) }
-        val own = mine?.takeIf { it.answer != Answer.SAFE || t - it.newsAt < NEWS }?.let { Packet.encode(it.sos) } ?: return others
+        // A warning is short and rare, so it goes first. An own call for help still gets every second turn.
+        val warn = if (helps) warnings.round() else emptyList()
+        if (warn.isNotEmpty()) others.addAll(0, warn)
+        val own = mine?.takeIf { it.answer != Answer.SAFE || t - it.newsAt < NEWS }?.let { Packet.encode(it.sos) } ?: return if (warn.isNotEmpty() && others.size == warn.size) others + null else others
         // An answer could be a mistake or a bad joke, so my own call gets slower but never stops until I am safe.
         val calm = mine!!.answer != Answer.NONE && t - mine!!.newsAt > NEWS
         if (calm) return others + listOf(own) + if (others.isEmpty()) List(6) { null } else emptyList()

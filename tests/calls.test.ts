@@ -22,7 +22,7 @@ test("a call asks only for what is missing, and the report is on the desk before
   const calls = new Calls(intake, true), CallSid = sid(), say = (extra: object) => calls.step({ CallSid, Direction: "outbound-api", From: "+15005550006", To: me, ...extra }, "https://x.example/next");
   assert.match(await say({}), /press 1.*2 दबाइए.*3 నొక్కండి/s);
   const first = await say({ Digits: "1" });
-  assert.match(first, /Tell me where you are/);
+  assert.match(first, /Tell me what happened/);
   assert.match(first, /speechTimeout="auto"/, "a fixed pause made Twilio return silence on a real call");
   assert.match(await say({ SpeechResult: "we are four people on the roof" }), /Where are you\?/);
   assert.equal(intake.needs("call", CallSid)[0], "place");
@@ -30,14 +30,12 @@ test("a call asks only for what is missing, and the report is on the desk before
   const admin = await login(app);
   let [c] = (await admin("desk")).cases;
   assert.deepEqual([c.via, c.place, c.people, c.depth], ["call", "Chaderghat", 4, "unknown"], "saved before the call is over");
-  assert.match(await say({ SpeechResult: "up to the chest" }), /landmark are you closest to/);
-  const end = await say({ SpeechResult: "next to the mosque" });
-  assert.match(end, /The rescue desk has your report.*call 1 1 2 now.*<Hangup\/>/s);
+  const end = await say({ SpeechResult: "up to the chest" }); // the place was asked for once already, so nobody asks for a landmark too
+  assert.match(end, /with the rescue desk.*call 1 1 2 now.*<Hangup\/>/s);
   assert.ok(!/on the way|coming to you/.test(end));
   const list = (await admin("desk")).cases;
   [c] = list;
   assert.deepEqual([list.length, c.depth, c.priority, c.phone], [1, "chest", "critical", me]);
-  assert.match(c.details, /next to the mosque/);
 });
 
 test("Telugu and Hindi callers are heard and answered in their language", async (t) => {

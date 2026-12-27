@@ -4,6 +4,9 @@ import { cityOf, cities } from "./command-cities.js";
 import { artOf, carded, desks, keyFor, residentKey } from "./hazard-desks.js";
 import { hazardSign, signs } from "./hazard-signs.js";
 import { safetyCard } from "./resident-outlook.js";
+import { series } from "./live-series.js";
+import { dangerView } from "./danger-view.js";
+import { keyOf, levelWords, verdict } from "./danger.js";
 import { vessel } from "./vessel.js";
 import { metres } from "./roads.js";
 import { residentMap } from "./resident-map.js";
@@ -44,7 +47,7 @@ function notify(message, bad = false) {
 }
 // The same public forecast as the control room, and whether a practice test runs in this city.
 const safety = safetyCard();
-// The separate entry for phones serves reports only. It has no forecast, no list of tests and no live voice.
+// The separate entry for phones has the forecast and the warnings, but no live voice.
 const entry = !!document.querySelector('a[href="/quick"]');
 let tests = [];
 function showTests() {
@@ -54,13 +57,32 @@ function showTests() {
   safety.test(running);
 }
 async function forecast() {
-  if (entry) return;
   const where = city;
   const snapshot = await request("v1/environment/" + where.id).catch(() => null);
   if (where !== city) return;
   // The server may still be fetching its first forecast. Ask again soon instead of calling it missing.
   if (Object.values(snapshot?.feeds ?? {}).some(feed => feed.status === "loading")) return void setTimeout(forecast, 3000);
   safety.update(snapshot, city.name);
+  if (snapshot) hazards.update({ feeds: series(snapshot), city });
+}
+/** The warnings that an officer has sent. The last ones stay while the desk does not answer. */
+let warnings = [];
+async function warned() {
+  const answer = await request("v1/alerts" + (inApp ? "?in=app" : "")).catch(() => null);
+  if (!answer) return;
+  warnings = answer.alerts;
+  hazards.update({ alerts: warnings });
+  showWarning();
+}
+function showWarning() {
+  const box = $("warned");
+  if (!box) return;
+  const now = verdict(warnings, point), a = now.alert;
+  box.hidden = !a;
+  safety.node.hidden = !!a; // "calm" beside a warning would only confuse
+  if (!a) return;
+  box.className = "warned l" + a.level;
+  box.replaceChildren(h("strong", {}, hazardSign(keyOf[a.hazard], 23), signs[keyOf[a.hazard]].name + ": " + levelWords[a.level].toLowerCase()), h("small", {}, a.place + ". " + now.title + (now.ask ? "" : ".") + " Tap to see the map." + (a.test ? " (Test)" : "")));
 }
 async function checkTests() {
   if (entry) return;
@@ -74,6 +96,8 @@ const atlas = residentMap({ notify, changeCity, onPin: setPoint, nearby: message
   nearbyText = message;
   if ($("nearby")) $("nearby").textContent = message;
 } });
+const hazards = dangerView({ atlas, notify, where: () => point, locate, help: () => reportForm(true) });
+$("atlas").append(hazards.node);
 document.querySelector(".emergency")?.prepend(icon("call", 18));
 document.querySelector(".end .plain")?.prepend(icon("shield", 19));
 function header() {
@@ -95,7 +119,8 @@ function header() {
   showTests();
 }
 function canLeave() {
-  return !sending && (page !== "form" || confirm("Leave this report and discard the draft?"));
+  const form = document.querySelector(".report-form"), written = !!clip?.audio || !!clip?.busy || ["details", "landmark", "phone"].some((name) => form?.elements[name]?.value.trim());
+  return !sending && (page !== "form" || !written || confirm("Leave this report and discard the draft?"));
 }
 function changeCity(next) {
   if (sending || next === city) return;
@@ -112,7 +137,7 @@ function changeCity(next) {
 }
 // The bar at the bottom of the app opens parts of the page by their address, and reads there which one is open.
 let shown = "home", part = "home";
-const parts = { home: () => home(), reports: () => mine(), speak: () => entry ? reportForm(false, true) : void speak() };
+const parts = { home: () => home(), map: () => openMap(), reports: () => mine(), speak: () => entry ? reportForm(false, true) : void speak() };
 function follow(name = location.hash.slice(1)) {
   if (name === shown || !Object.hasOwn(parts, name)) return;
   if (!canLeave()) return history.replaceState(null, "", "#" + shown);
@@ -121,13 +146,21 @@ function follow(name = location.hash.slice(1)) {
   clip = null;
   parts[name]();
 }
+/** The map of hazards takes the whole screen. Its words stand on the map itself. */
+function openMap() {
+  render("map", heading("Danger map"));
+  void hazards.show(city);
+  // The app asks the phone itself. In a browser nobody is asked before they press the button.
+  if (!point) { if (inApp) locate(); else void navigator.permissions?.query({ name: "geolocation" }).then((p) => { if (p.state === "granted" && shown === "map") locate(); }).catch(() => {}); }
+}
 function render(next, ...children) {
-  part = next === "mine" ? "reports" : next === "form" ? (children[1]?.textContent === "Speak to report" ? "speak" : "report") : "home";
+  if (next !== "map") hazards.hide();
+  part = next === "map" ? "map" : next === "mine" ? "reports" : next === "form" ? (children[1]?.textContent === "Speak to report" ? "speak" : "report") : "home";
   for (const url of links) URL.revokeObjectURL(url);
   links.clear();
   atlas.collapse();
   page = next;
-  if (inApp) history.replaceState(null, "", "#" + (shown = part));
+  if (inApp) history.replaceState(null, "", "#" + (shown = part)); else shown = part;
   $("resident").replaceChildren(connection, ...children.flat().filter(Boolean));
   status();
   $("panel").scrollTop = 0;
@@ -147,6 +180,8 @@ function setPoint(pin) {
   accuracy = pin.accuracy;
   if ($("unknown")) $("unknown").checked = false;
   atlas.setPin(point);
+  hazards.update({});
+  showWarning();
   showLocation();
 }
 function locate() {
@@ -196,15 +231,16 @@ function home() {
   const model = key === "jal" ? vessel(64, 218) : picture(desks[key].ride, true);
   render("home",
     h("div", { class: "scene", "aria-hidden": "true" }, h("div", { class: "sky on", "data-pehara": artOf(key) }), model),
-    !entry && safety.node,
+    h("button", { type: "button", id: "warned", class: "warned", hidden: true, onclick: openMap }), safety.node,
     heading(words[key][0]), locationBox(),
     h("button", { class: "speak", type: "button", onclick: speak },
       h("i", {}, icon("microphone", 27)), h("span", {}, "Speak to report", h("small", {}, "తెలుగు, हिन्दी, English"))),
     h("div", { class: "resident-actions" },
       btn("Request rescue", "rescue", () => reportForm(true), "rescue-button"),
       btn(words[key][1], desks[key].map.icon, () => reportForm(false), "report-button")),
-    h("div", { id: "mineLink" }), disclaimer());
+    btn("Danger map", "map-city", openMap, "soft see-map"), h("div", { id: "mineLink" }), disclaimer());
   showLocation();
+  showWarning();
   refreshLink();
 }
 function refreshLink() {
@@ -518,9 +554,11 @@ status();
 void prepare();
 void forecast();
 void checkTests();
+void warned();
+setInterval(() => { if (!document.hidden) void warned(); }, 6000);
 setInterval(() => { if (!document.hidden) void forecast(); }, 60000);
 setInterval(() => { if (!document.hidden) void checkTests(); }, 4000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) { void forecast(); void checkTests(); } });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { void forecast(); void checkTests(); void warned(); } });
 void refresh().then(() => { if (outbox.length) void retry(); });
 window.addEventListener("online", () => retry());
 window.addEventListener("offline", refresh);

@@ -1,5 +1,4 @@
-// The desk picks the crews, the assistant explains why and the officer sends them.
-import { assistantName } from "./assistant.js";
+// Who could go next. The same panel as in JalPehara: the desk picks the crews, the model says why, the officer sends them.
 import { h, icon } from "./dom.js";
 import { picture } from "./command-art.js";
 import { kit } from "./hazards.js";
@@ -8,8 +7,9 @@ import { listed } from "./crew-plan.js";
 const SHOWN = 3;
 /** Only an active connection gets a live badge. */
 export function origin(a, list) {
-  if (a.on && !a.down) return [assistantName+" suggests", a.pending ? "Thinking" : "Live", assistantName];
-  return list.length && list.every((s) => s.source !== "rules") ? [assistantName+" suggests", "", assistantName] : ["Suggested next", "", "Rules"];
+  if (a.on && !a.down) return ["Suggested next", a.pending ? "Thinking" : "Live", "AI"];
+  if (list.some((s) => s.source !== "rules")) return ["Suggested next", "Saved answers", "AI"];
+  return ["Suggested next", "Rules", "Rules"];
 }
 export function advicePanel(a, list, { report, unit, place, short, sure, send, sendAll, inspect, all, showAll, folded, fold }) {
   const [title, state, by] = origin(a, list), ready = list.filter((s) => sure(report(s.incident)));

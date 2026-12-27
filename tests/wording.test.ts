@@ -16,17 +16,17 @@ test("the resident offers Speak to report and connects to the Pehara desk", () =
   assert.doesNotMatch(voice, /assistantName|\bgemma\b/i);
 });
 
-test("AI service labels use Gemma and keep local reader names", async t => {
+test("no label claims a model that did not do the work, and local reader names stay", async t => {
   Object.assign(globalThis, { matchMedia: () => ({ matches: false }) });
   t.after(() => Reflect.deleteProperty(globalThis, "matchMedia"));
   const { assistantName, readerName } = await import(at("assistant.js").href);
   const { origin } = await import(at("command-advice.js").href);
-  assert.equal(assistantName, "Gemma");
-  assert.equal(readerName({ by: "gemini" }), "Gemma");
-  assert.equal(readerName({ model: "models/gemini-live-1" }), "Gemma");
+  assert.equal(assistantName, "AI");
+  assert.equal(readerName({ by: "gemini" }), assistantName);
+  assert.equal(readerName({ model: "models/gemini-live-1" }), assistantName);
   assert.equal(readerName({ by: "local", model: "Local reader" }), "Local reader");
   assert.equal(readerName({ by: "rules" }, "Local review"), "Local review");
-  assert.deepEqual(origin({ on: true }, []), ["Gemma suggests", "Live", "Gemma"]);
+  assert.deepEqual(origin({ on: true }, []), ["Suggested next", "Live", "AI"]);
   assert.equal(origin({ on: false }, [{ source: "rules" }])[2], "Rules");
   for (const file of readdirSync(at("")).filter(f => /\.(html|webmanifest|js|css)$/.test(f))) {
     const code = readFileSync(at(file), "utf8");
