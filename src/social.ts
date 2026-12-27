@@ -24,6 +24,8 @@ export abstract class SocialAccount {
   handle = "";
   state: "wait" | "on" | "down" = "wait";
   note = "";
+  /** When the network answered last. */
+  seen: number | null = null;
 
   constructor(s: Setup) {
     this.network = s.network;
@@ -61,6 +63,7 @@ export abstract class SocialAccount {
         try {
           await this.once();
           failed = 0;
+          this.seen = Date.now();
           this.#set("on", "reading posts that tag @" + this.handle + ", replies " + (this.replies ? "on" : "off"));
         } catch (error) {
           if (this.#stop.signal.aborted) return;

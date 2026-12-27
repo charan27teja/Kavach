@@ -13,7 +13,7 @@ import { sosInSms } from "./sos-packet.ts";
 import type { Speak } from "./speech.ts";
 import { publicLink } from "./held-link.ts";
 
-export type Link = { via: Via; state: "off" | "wait" | "on" | "down"; note: string; url?: string; hook?: string };
+export type Link = { via: Via; state: "off" | "wait" | "on" | "down"; note: string; url?: string; hook?: string; seen?: number; phone?: number }; // when the service answered last, and when the SMS phone was online last
 type Env = Record<string, string | undefined>;
 type Inbox = Pick<Intake, "receive" | "connect"> & Partial<Pick<Intake, "needs" | "missed" | "talking">>;
 type Get = typeof fetch;
@@ -70,6 +70,7 @@ export class Channels {
   #rang = new Map<string, number>();
   #again = 8000;
   #look = 60_000;
+  #beat?: NodeJS.Timeout;
 
   constructor(env: Env, intake: Inbox, get: Get = fetch, speak: Speak | null = null, about: { demo: boolean; again?: number; look?: number; phone?: LineIn; commands?: { command: string; description: string }[]; meant?: (text: string, from: string) => { text: string; sure: boolean } | null } = { demo: true }) {
     this.#meant = about.meant;
@@ -119,13 +120,29 @@ export class Channels {
       setTimeout(() => void this.#sent(id), 25_000).unref();
     });
     if (whatsapp) this.#intake.connect("whatsapp", (to, text, ask) => this.#whatsappSend(to, text, ask));
+    this.#beat = setInterval(() => void this.#pulse(), 45_000);
+    this.#beat.unref();
+    setTimeout(() => void this.#pulse(), 4000).unref();
     const port = Number(e.HOOK_PORT || 3100);
     this.#server = this.hooks().listen(port, "127.0.0.1", () => void this.#open(port, hooked));
     if (this.#phone) this.#server.on("upgrade", (req, socket, head) => this.#phone!.upgrade(req, socket, head));
     this.#server.on("error", () => { this.#phone?.down("Port " + port + " is in use"); for (const via of hooked) this.#set(via, { state: "down", note: "Port " + port + " is in use" }); });
   }
+  /** Whether the services still answer, and whether the SMS phone is online. Read only. */
+  async #pulse() {
+    const on = (via: Via) => ["on", "down"].includes(this.#links[via].state) && !!this.#link;
+    if (on("sms")) {
+      const phones = await this.#sms("devices").catch(() => null);
+      if (Array.isArray(phones)) Object.assign(this.#links.sms, { seen: Date.now(), phone: Math.max(0, ...phones.map((p: { lastSeen?: string }) => Date.parse(p.lastSeen ?? "") || 0)) || undefined });
+    }
+    if (on("call") && Date.now() - (this.#links.call.seen ?? 0) > 110_000) {
+      const account = await this.#twilio(".json").catch(() => null);
+      if (account) { this.#links.call.seen = Date.now(); if (account.status && account.status !== "active") this.#set("call", { state: "down", note: "The call account is " + account.status }); else if (/^The call account/.test(this.#links.call.note)) this.#set("call", { state: "on", note: "" }); }
+    }
+  }
   async stop() {
     this.#stopped = true;
+    clearInterval(this.#beat);
     if (this.#smsHook) await this.#sms("webhooks/" + encodeURIComponent(this.#smsHook), undefined, "DELETE").catch(() => {});
     this.#abort.abort();
     this.#server?.close();
@@ -158,7 +175,7 @@ export class Channels {
       try {
         await once();
         failed = 0;
-        this.#set(via, { state: "on", note: "" });
+        this.#set(via, { state: "on", note: "", seen: Date.now() });
         if (every) await wait(every);
       } catch (error) {
         if (this.#stopped) return;
