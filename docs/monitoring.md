@@ -35,14 +35,14 @@ Residents can report floods, earthquakes, cyclones and landslides. Opening an ol
 
 ## Test a hazard
 
-Each card has a **Test** slider with a threshold marker and numeric input. Open the hazard in the list and press **Test this alert**. While no test runs, the page shows only real readings. The public charts remain connected while a test runs. Test values are independent of provider measurements and are never sent to public feeds or emergency authorities.
+Every open hazard has a slider with a threshold marker and numeric input, right under its real reading. While it stands at zero, the page shows only real readings. The public charts remain connected while a test runs. Test values are independent of provider measurements and are never sent to public feeds or emergency authorities.
 
 | Card | Exercise reading | Test threshold |
 | --- | --- | --- |
 | Flood | River rise | 4 m |
 | Earthquake | Ground acceleration | 80 mg (0.08 g) |
 | Cyclone | Wind gust | 90 km/h |
-| Landslide | Slope movement | 8 mm/h |
+| Landslide | Rain in a day | 65 mm |
 
 While a slider is above zero, the graph and the number of that hazard follow it. The line is marked **Test**, carries the limit in red and starts from zero. The real reading steps back to one small line underneath, and the real graph returns at zero or with **Live**. The movement of a test line is invented, and it crosses the limit only when the slider does.
 
@@ -91,3 +91,28 @@ Run `npm run exercise` and open [the reporting exercise](http://127.0.0.1:3100/e
 For optional Gemini review of fictional text, pass a local, untracked configuration file with `npm run exercise -- <path>`. Set `GEMINI_API_KEY` and `PEHARA_TEXT_REVIEW=true` there. The browser asks before sharing the selected report text. Cancel uses local review. The reader accepts audio or images as an internal interface for S01, but this route only submits text. Never send personal material. The persistent command desk stays isolated from model calls.
 
 Run `npm run check` and `npm test` before sharing changes.
+
+## Do this now
+
+When the Musi is on watch or in danger, Flood on the Monitoring page opens with a list of what to do first. Pehara proposes, the officer decides.
+
+- **When it appears.** `riverHeight(musi).level` in `public/river-height.js` is 0 calm, 1 watch, 2 danger, and null without a fresh reading. The list follows this level, not a depth: the gauge stands 58 km downstream and no public gauge stands inside the city. In a test it follows the slider (watch from 3 m, danger from 4 m).
+- **The order.** `public/geo/first.json` holds how far the river must rise to reach each area that flooded in 2025, the hospitals, the bus stations and two schools, and the nearest dry ground for a boat and for people. `node scripts/hyderabad/first.mjs http://127.0.0.1:3215` makes it again. The heights are right to about a metre. The rules are in `public/do-now.js`.
+- **Watch** only prepares: free boats to the river, a word to the first places. **Danger** also closes the two low crossings and moves people out, lowest ground first.
+- **Approve** sends all free boats together. They drive along the streets and wait on dry ground. A boat that is given a report leaves the list. A boat with a report is never taken away from it. "Mark done" is a tick by the officer: Pehara does not call a hospital by itself.
+- **Checked by people.** Open flood reports within 1 km of a listed area confirm the alarm and move that area up. Several posts of one public account count once. If the gauge is calm but people report water beside the river, the page says so.
+- **Kept by the desk** in `plan_steps` and `plan_boats` (`src/plan-steps.ts`, `/api/command/plan`, officers only). Ticks expire after 24 hours. Ending a test empties its list and puts its boats back. A test never ends a real alarm.
+
+For the message to the administrator: the server has the readings in `musi` of `/api/v1/environment/hyderabad`, and `riverHeight(musi)` gives the level and one sentence that says why. It has no page code in it, so the server can use the same function.
+
+## Landslide
+
+Slopes come down when steep ground is full of water and more rain arrives. The section shows these three things for Hyderabad.
+
+- **How wet the ground is.** [NASA POWER](https://power.larc.nasa.gov/) publishes `GWETTOP`, the wetness of the top of the soil, for every day, about three days late, free and without a key. `src/soil.ts` reads 45 days twice a day. One value stands for a square of about 50 km, so it describes the whole city, not one slope. On 13 October 2020, the day of the Bandlaguda collapse, it was 97%.
+- **The rain** of the next 24 hours, from the forecast the desk already has.
+- **The slopes.** `python scripts/hyderabad/slopes.py` finds buildings within 70 m of ground of 12 degrees or more and writes `public/geo/slopes.json`: 12 places, the number of buildings, the nearest school on flat ground, and three past collapses with their sources. The height map is smoothed over 40 m, so a real cut or wall is steeper than the number.
+
+**Limits, our own.** Watch from 15.6 mm of rain in a day, or when the ground is 85% wet. Danger from 64.5 mm (heavy rain of the India Meteorological Department), or from 35 mm on ground that is 80% wet. In the NASA series from 2015 to 2026 that last case happened on 14 days, and 13 October 2020 is one of them. A cloudburst on dry ground at a building site, like Bachupally on 7 May 2024, can only be caught by the rain.
+
+**Which slopes can slide** is an estimate in `public/slopes.js`: loose ground stands up to about 28 degrees when it is dry and 14 when it is full of water. The slider adds rain to the wetness of today. No sensor stands on any slope, and the page says so.

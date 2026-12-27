@@ -274,3 +274,6 @@ Wind and rain, fetched while the desk runs: NOAA Global Forecast System, public 
 Height of the Musi, fetched while the desk runs: Central Water Commission, Ministry of Jal Shakti, Government of India
 (non-commercial use with credit). Levels of Osman Sagar and Himayat Sagar: Hyderabad Metropolitan Water Supply and
 Sewerage Board.
+Wetness of the ground, fetched while the desk runs: the NASA Langley Research Center (LaRC) POWER Project, funded through
+the NASA Earth Science/Applied Science Program. Past landslides: NASA Global Landslide Catalog and the newspapers named in
+public/geo/slopes.json.

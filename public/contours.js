@@ -8,7 +8,6 @@ export const WIND = [{ from: 50, name: "Strong wind", color: "#f1cf3a" }, { from
 export const SHAKING = [{ from: 14, name: "Light", color: "#6fcfdd" }, { from: 39, name: "Moderate", color: "#79d481" }, { from: 92, name: "Strong", color: "#f2dc35" }, { from: 180, name: "Very strong", color: "#f39a1f" }];
 /** Rain classes of the India Meteorological Department, in mm over 24 hours. */
 export const RAIN = [{ from: 2.5, name: "Light rain", color: "#8cc8f5" }, { from: 15.6, name: "Moderate rain", color: "#2f7fc9" }, { from: 64.5, name: "Heavy rain", color: "#f0b429" }, { from: 115.6, name: "Very heavy rain", color: "#e8590c" }, { from: 204.5, name: "Extremely heavy rain", color: "#b3123a" }];
-export const SLOPE = [{ from: 2, name: "Slow", color: "#f1cf3a" }, { from: 4, name: "Watch", color: "#f29a2e" }, { from: 8, name: "Alert", color: "#e2502c" }, { from: 12, name: "Fast", color: "#a5123c" }];
 export const DEPTH = [{ from: 0.1, name: "Up to 1 m", color: "#8fd0f2" }, { from: 1, name: "1 to 2 m", color: "#3f9fdb" }, { from: 2, name: "2 to 4 m", color: "#1f6fb8" }, { from: 4, name: "Over 4 m", color: "#123f86" }];
 /** The class a value belongs to, or null below the first one. */
 export const classOf = (scale, value) => scale.findLast((c) => value >= c.from) ?? null;
@@ -117,11 +116,10 @@ export function between(points, reachKm = 330) {
 
 // ---------- Inside a city ----------
 const clamp = (low, x, high) => Math.min(high, Math.max(low, x));
-/** What the ground does to it. High ground catches more wind, low ground by the rivers shakes more, and only steep ground slides. */
+/** What the ground does to it. High ground catches more wind and low ground by the rivers shakes more. */
 const grounds = {
   cyclone: (steep, rise) => 1 + clamp(-0.08, rise / 220, 0.2),
   bhu: (steep, rise) => 1 - clamp(-0.28, rise / 75, 0.18),
-  landslide: (steep) => clamp(0, steep / 80, 1),
 };
 /** The strength in every square kilometre. `ground` comes from scripts/hyderabad/mesh.py. */
 export function cityGrid(key, ground, value) {
@@ -131,14 +129,6 @@ export function cityGrid(key, ground, value) {
 }
 /** Thin lines between the classes, as on a contour map. They have no fill and no name. */
 export const lines = (grid, scale, levels) => levels.map((from) => ({ from, color: (classOf(scale, from) ?? scale[0]).color, shapes: contour(grid, from) })).filter((b) => b.shapes.length);
-/** Steep ground as smooth hills: the steepest reaches `value`, and it fades out at the edge of the mapped ground. */
-export function slopeGrid(ground, value) {
-  const { west, south, step, cols, rows } = ground;
-  let list = ground.steep;
-  for (let n = 0; n < 4; n++) list = list.map((_, k) => { const i = k % cols, j = (k - i) / cols; let sum = 0, all = 0; for (let v = Math.max(0, j - 1); v <= Math.min(rows - 1, j + 1); v++) for (let u = Math.max(0, i - 1); u <= Math.min(cols - 1, i + 1); u++) { sum += list[v * cols + u]; all++; } return sum / all; });
-  const top = [...list].sort((a, b) => a - b)[Math.floor(list.length * 0.992)];
-  return sample({ west, south, east: west + step * (cols - 1), north: south + step * (rows - 1) }, cols, rows, (_, k) => { const i = k % cols, j = (k - i) / cols, edge = Math.min(i, j, cols - 1 - i, rows - 1 - j); return value * Math.min(1, list[k] / top) * Math.min(1, edge / 3); });
-}
 /** The value of a grid at one place, or null outside it. */
 export function valueAt(grid, { lng, lat }) {
   const x = (lng - grid.west) / grid.dx, y = (lat - grid.south) / grid.dy, i = Math.floor(x), j = Math.floor(y);

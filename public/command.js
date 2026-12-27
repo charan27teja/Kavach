@@ -12,9 +12,13 @@ import { breakdown, explanation, reconcile, reviewFields } from "./rescue-review
 import { testMeters, exerciseDesk, openByHazard, profiles } from "./test-meters.js";
 import { riverView } from "./musi-water.js";
 import { watchPanel } from "./watch.js";
-import { loadCityGround, shapes, underWaterAt } from "./city-maps.js";
+import { effect, loadCityGround, shapes, slopesOf, underWaterAt, wetAfter } from "./city-maps.js";
+import { slopePlan, slopesChecked, slopeState } from "./slopes.js";
 import { liveStrip } from "./live-strip.js";
-import { lakesNow } from "./river-height.js";
+import { lakesNow, riverHeight } from "./river-height.js";
+import { plan as planNow } from "./do-now.js";
+import { doNowList, entries, left as stepsLeft, numbered, together } from "./do-now-list.js";
+import { standby } from "./standby.js";
 import { affectedCard } from "./affected.js";
 import { follow } from "./live-trace.js";
 import { outlookSection } from "./outlook.js";
@@ -215,6 +219,7 @@ async function sync() {
     void kin.sync(city.id, pehara.hazard ?? "all", next.version + next.links.length);
     news();
     void advise();
+    if (!localMaps) waiters.look(city.id === "hyderabad" ? city.id : null);
   } catch (error) {
     if (n !== sequence) return;
     if (!data) throw error;
@@ -939,7 +944,7 @@ function render() {
   entrance.update({ rows: rankedQueue().all, feeds: monitor.feeds, crews: crews(), free: (u) => !task(u) && !u.paused && !u.onLoan, tests: profiles.filter((p) => testing(p.key)), offline });
   if (tab === "monitoring") future.update(monitor.feeds, city.name);
   watches.update(city, seen(), monitor.feeds,
-    Object.fromEntries(Object.entries(peharas).map(([k, v]) => [k, counts[v.hazard]])));
+    Object.fromEntries(Object.entries(peharas).map(([k, v]) => [k, counts[v.hazard]])), tab === "monitoring" ? { jal: stepList(), landslide: slopeList() } : {});
   draw();
 }
 /** Any new report in this city reaches the officer, whichever hazard is on screen. The first look at a city is only the start. */
@@ -1008,14 +1013,62 @@ function updateRiver(focus = false) {
   map.musi.update(visible, rise, monitor.feeds.jal.feed);
   if (visible && focus && !sending?.picking && !watching()) map.musi.focus();
 }
+/** Boats that wait near the river before anybody calls. */
+const waiters = standby({ request, drives: !team, changed: () => { if (data && city && !switching) render(); }, boat: (id) => data?.units.find((u) => u.id === id) });
+const unfoldedSteps = new Set();
+/** What to do now about the river, worked out from the gauge and the lakes, or from the slider while a test runs. */
+function stepsNow() {
+  if (city?.id !== "hyderabad" || !waiters.first || !data) return null;
+  const test = meters.get(city.id, "jal"), run = test.value > 0 ? "test" : "live";
+  const level = run === "test" ? (test.active ? 2 : test.level === "Watch" ? 1 : 0) : riverHeight(monitor.feeds.jal.musi)?.level ?? null;
+  return { run, ...planNow({ level, rise: run === "test" ? test.value : null, first: waiters.first, moving: waiters.moving, done: waiters.done(run),
+    boats: data.units.filter((u) => u.region === city.id && u.equipment === "boat" && !task(u) && !u.paused && !u.onLoan).map((u) => ({ id: u.id, name: short(u), point: u.point })),
+    reports: voices("jal", run) }) };
+}
+/** Where a line of a list leads: down between the standing houses of one place, or to all of its places at once. */
+const lead = (points) => points.length > 1 ? map?.fit(points, 1200) : map?.dive ? dive(points[0]) : map?.focus(points[0], 16, 1600);
+/** Reports of one hazard for a list: where, and who sent it. In reality made-up ones do not count. */
+const voices = (key, run) => inCity.filter((i) => keyOf(i) === key && open(i) && point(i) && (run === "test" || !isMadeUp(i))).map((i) => ({ point: point(i), who: i.post?.author ?? i.simulation?.sender ?? i.id }));
+/** What to do now about the slopes, from the wetness of the ground and the rain, or from the slider. */
+function slopeSteps() {
+  const slopes = slopesOf(city), row = monitor.feeds.landslide, test = meters.get(city.id, "landslide"), run = test.value > 0 ? "test" : "live";
+  if (!slopes) return null;
+  const now = slopeState(row.soil, Number.isFinite(row.amount) ? row.amount : null), level = run === "test" ? (test.active ? 2 : test.level === "Watch" ? 1 : 0) : now?.level ?? null, wet = now?.ground.old ? null : now?.ground.wet ?? null;
+  return { run, wet, mm: run === "test" ? test.value : now?.mm ?? 0, slopes, ...slopePlan({ level, wet, mm: run === "test" ? test.value : now?.mm ?? 0, slopes, test: run === "test", done: waiters.done(run), reports: voices("landslide", run) }) };
+}
+function slopeList() {
+  const plan = slopeSteps();
+  if (!plan) return null;
+  const percent = (v) => Math.round(v * 100) + "%";
+  return { slopes: plan.slopes, go: (p) => lead([p]), left: stepsLeft(plan), level: plan.level, preview: (mm) => effect("landslide", monitor.feeds.landslide, city, mm).replace(/^Test: /, ""),
+    key: JSON.stringify([plan.run, plan.level, plan.confirmed, plan.after, plan.steps.map((e) => [e.id, e.done, e.calls])]),
+    node: () => doNowList(plan, { unfolded: unfoldedSteps, words: { check: slopesChecked(plan), unknown: "No fresh reading of the ground, so no list. ", calm: "The slopes hold.", chip: "Can slide",
+      foot: "After this rain the ground is about " + percent(plan.after ?? 0) + " wet. Steepest slopes first, from our height map. Our estimate, no sensor stands there." },
+    act: { minutes: () => null, reports: () => watches.reports("landslide"), go: lead, tick: (id, done) => void act(() => waiters.tick(plan.run, id, done)) } }) };
+}
+/** The same for the list beside the map. `key` changes only when something on it has to be drawn again. */
+function stepList() {
+  const plan = stepsNow();
+  if (!plan) return null;
+  const gauge = plan.run === "live" ? riverHeight(monitor.feeds.jal.musi)?.gauge ?? null : null, free = data.units.filter((u) => u.equipment === "boat" && u.region === city.id && !task(u) && !u.paused && !u.onLoan).length;
+  const minutes = (b) => waiters.minutes(b), send = (ok, run) => act(run, ok);
+  return { left: stepsLeft(plan), level: plan.level, key: JSON.stringify([plan.run, plan.level, plan.confirmed, free, waiters.out, gauge?.level, entries(plan).map((e) => [e.title, e.why, e.done, e.wet, e.boats?.map((b) => [b.title, b.done, b.moving, minutes(b)])])]),
+    node: () => doNowList(plan, { gauge, boats: free, out: plan.run === "live" ? waiters.out : 0, unfolded: unfoldedSteps, act: {
+      back: () => void send("The boats are back", () => waiters.back()),
+      minutes, reports: () => watches.reports("jal"), go: lead,
+      send: (boats) => void send(boats.length === 1 ? "1 boat is on its way" : boats.length + " boats are on their way", () => waiters.send(plan.run, boats)),
+      tick: (id, done) => void send(null, () => waiters.tick(plan.run, id, done)) } }) };
+}
 /** The monitoring page has one large map. It shows the whole region, or how the chosen hazard reaches this city. */
 let affecting = "", grounded = false, trying = null; // the test value while its slider is still being moved
 let opened = "all"; // the hazard opened in the list of readings while the desk shows all of them
 const seen = () => shield === "all" ? opened : shield;
 const watching = () => tab === "monitoring" && !selected;
 /** The camera is down in the city, not over the region. */
-const inside = () => (map?.zoomLevel?.() ?? 0) >= (watching() && seen() === "jal" ? 14 : 12);
-const distant = () => watching() && seen() !== "jal" && !inside();
+const inside = () => (map?.zoomLevel?.() ?? 0) >= (watching() && inTown() ? 14 : 12);
+/** The river and the slopes are looked at from over the city, everything else from over the country. */
+const inTown = () => seen() === "jal" || (seen() === "landslide" && !!slopesOf(city));
+const distant = () => watching() && !inTown() && !inside();
 const diveButton = h("button", { type: "button", id: "dive", hidden: true, onclick: () => inside() ? surface() : dive() });
 let dived = false, far = null;
 /** The places the watched disaster reaches. Hidden while it reaches none. */
@@ -1026,8 +1079,8 @@ const reachedBy = affectedCard({
 const epicentre = () => sceneOf("bhu").quakes[0]?.point ?? null;
 const spread = (key, row, value) => shapes(key, row, city, value, { epicentre: key === "bhu" ? epicentre() : null, water: key === "jal" && city.id === "hyderabad" ? underWaterAt(value, showEffect) : null });
 /** One flight from the storm over the sea to the streets of the city. In Hyderabad it ends beside the Musi. */
-function dive() {
-  if (!city || !map?.dive?.(city.id === "hyderabad" ? { lng: 78.49225, lat: 17.3798 } : city.center)) return;
+function dive(point = city?.id === "hyderabad" ? { lng: 78.49225, lat: 17.3798 } : city?.center) {
+  if (!city || !map?.dive?.(point)) return;
   dived = true;
   shell.mapChanged();
 }
@@ -1071,7 +1124,7 @@ let sky = null, skyAsked = false, flooded = 0;
 const strip = liveStrip();
 /** Only the strip. The sky calls this when it has something new, so it must not touch the sky again. */
 function showStrip() {
-  strip.show(watching() && !!sky && !localMaps && !inside() && ["all", "cyclone", "landslide"].includes(seen()), city?.name, monitor.feeds, sky?.clouds() ?? null);
+  strip.show(watching() && !!sky && !localMaps && !inside() && !inTown() && ["all", "cyclone", "landslide"].includes(seen()), city?.name, monitor.feeds, sky?.clouds() ?? null);
 }
 function showSky() {
   const on = watching() && !!map?.scenery, key = seen();
@@ -1092,7 +1145,7 @@ function showEffect() {
   showDive();
   showSky();
   const on = watching(), key0 = seen(), spec = on ? drawing() : null, value = spec?.value ?? 0;
-  if (on) void loadCityGround(city).then((fresh) => { if (fresh && !grounded) { grounded = true; affecting = affecting.replace("[", "[ "); showEffect(); } });
+  if (on) void loadCityGround(city).then((fresh) => { if (fresh && !grounded) { grounded = true; affecting = seen() === "landslide" ? "" : affecting.replace("[", "[ "); render(); } });
   reachedBy.show(spec?.reached ?? null);
   const next = spec ? city.id + key0 + (value > 0) : "", key = JSON.stringify([next, value, spec && [spec.areas.length, spec.lines.length, spec.dots.map((d) => [d.point, d.r, d.large])]]);
   if (key === affecting) return;
@@ -1130,19 +1183,24 @@ function draw() {
     const arrived = u && atPickup(job);
     reports.push({ item: i, kind: keyOf(i), point: point(i), place: place(i), crew: arrived ? u : null, coming: u && !arrived ? u.equipment : null, via: cameBy(i), grade: known4(i).grade, state: state(i), waiting: waiting(i), ago });
   }
-  for (const u of country || (watching() && !inside()) ? [] : crews()) {
-    const job = task(u), track = job && job.status !== "assigned" ? trip.get(job.key)?.track : null, key = "unit:" + u.id, arrived = job && atPickup(job);
+  const steps = !watching() ? null : seen() === "jal" ? stepsNow() : seen() === "landslide" ? slopeSteps() : null; // the list beside the map puts its numbers and its boats on it
+  for (const u of country ? [] : crews()) {
+    const job = task(u), order = job ? null : waiters.order(u.id);
+    if (watching() && !inside() && !(steps?.level && seen() === "jal" && u.equipment === "boat")) continue;
+    const track = job && job.status !== "assigned" ? trip.get(job.key)?.track : order ? waiters.track(u.id) : null, key = "unit:" + u.id, arrived = job && atPickup(job);
     if (!job && !shown("crews")) continue;
     const point = track ? track.where() : job?.lastPosition?.point ?? u.point;
     if (track || !arrived) convoy.push({ id: key, kind: u.equipment, point, track, parked: arrived });
     if (arrived && riding?.key !== key) continue; // its picture stands beside the report
-    units.push({ unit: u, task: job, point, live: track ? (now) => track.where(now) : null, leg: arrived || !track ? null : way(key, track, job.verifiedPoint, map3d) });
+    units.push({ unit: u, task: job, point, live: track ? (now) => track.where(now) : null, leg: arrived || !track ? null : way(key, track, job ? job.verifiedPoint : order.to, map3d) });
   }
   const packed = bundle(reports, Math.round((map.zoomed?.() ?? 12) * 4) / 4, selected);
   const { list, legs } = markers({ mixed: shield === "all", reports: packed.single, groups: packed.groups, quiet: hushed, units, selected, riding: riding?.key, draft: sending?.point && sending.picking === false && !sending.sure ? null : sending?.point, color: getComputedStyle(document.body).getPropertyValue("--hue").trim(),
     places: country ? [] : allPlaces().filter(p => kinds.includes(p.kind)), closures, quakes, priorityIcon,
     short, under: river.wet, act: { report: (i) => inspect(i.id), group: closer, look: lookAt, unit: (u, job) => job && trip.get(job.key) && !there(job) ? rideWith(u, job) : job ? inspect(job.id) : (tab = "fleet", selected = "", render()), place: visit } });
   if (shown("live")) list.push(...monitor.pins());
+  if (steps?.level) for (const p of together(numbered(steps), 2400 / 2 ** Math.round(map.zoomed?.() ?? 12))) list.push({ key: "do:" + p.id, signature: "do" + p.ns + p.wet, point: p.point, build: () => h("div", { class: "spot" }, h("b", { class: "do-pin" + (p.wet ? " wet" : ""), title: p.title }, p.ns.join(", "))) });
+  if (steps?.slopes && !steps.level) steps.slopes.places.slice(0, 5).forEach((p, i) => list.push({ key: "do:slope" + i, signature: "slope" + i, point: p, build: () => h("div", { class: "spot" }, h("b", { class: "do-pin", title: p.name + ", " + Math.round(p.deg) + "° slope" }, String(i + 1))) }));
   if (river.open) void river.look();
   const signature = JSON.stringify([city.id, shield, list.map((p) => [p.key, p.signature, p.live ? "live" : p.point]), legs, [...trips()]]);
   if (signature !== drawn) { drawn = signature; map.pins(list, legs); map.convoy?.(convoy); }
@@ -1404,6 +1462,8 @@ async function setMeter(key, value) {
   if (crossed && !shown && busy) return false;
   if (crossed) started.set(city.id + key, Date.now());
   meters.set(city.id,key,value);
+  if (key === "jal" && !before.value !== !value) void waiters.fresh()?.then(sync); // a test starts and ends with an empty list
+  if (key === "landslide" && !before.value !== !value) void waiters.freshSlopes();
   if (key === "jal") updateRiver(!dragged && !before.value && value > 0);
   // The main desk already shows every hazard. From another one, passing a limit opens the hazard that did.
   if (crossed && !shown && !await selectDesk(city.id,key)) { meters.set(city.id,key,before.value); return false; }
@@ -1442,6 +1502,8 @@ async function goLive() {
   if (!city || switching) return;
   for (let n = 0; busy && n < 20; n++) await new Promise((done) => setTimeout(done, 150));
   const touched = !meters.idle(city.id), running = Object.keys(peharas).filter((k) => testing(k) || inCity.some((i) => isMadeUp(i) && keyOf(i) === k)), id = city.id;
+  if (meters.get(id, "jal").value) void waiters.fresh()?.then(sync);
+  if (meters.get(id, "landslide").value) void waiters.freshSlopes();
   for (const { key } of profiles) meters.set(id, key, 0);
   previewRise = null;
   updateRiver();
@@ -1501,6 +1563,7 @@ function enter(id, key) {
   render();
   draw();
   frame();
+  if (!localMaps) waiters.look(id === "hyderabad" ? id : null);
   setTimeout(() => { if (!selected && !switching && id===city?.id && key===shield) frame(); }, 90);
   rehearse();
 }
@@ -1540,7 +1603,7 @@ $("desk").append(entrance.operations, entrance.monitoring, foldButton);
 fold(false, false);
 const inbox = arrivalsPanel({open:openReport, place, waiting, keyOf, simulated:isMadeUp, ago, available, popup:false});
 const watches = watchPanel({ after: future.node,
-  request, say, meters, setMeter, localMaps, acknowledged:render, endTests: goLive, moving(value, key) {
+  say, meters, setMeter, localMaps, acknowledged:render, endTests: goLive, moving(value, key) {
     showMode(value > 0);
     trying = key === seen() ? value : null;
     showEffect();
@@ -1557,7 +1620,6 @@ const watches = watchPanel({ after: future.node,
     navigate("monitoring");
     return true;
   },
-  locate: point => map?.focus(point, 13),
   reports: async (key) => { if (key !== shield && !(await selectDesk(city.id, key))) return; selected = ""; sending = null; aim(false); setWide(false);
     level = ring = via = term = ""; scope = "open"; tab = "emergencies"; render(); },
 });

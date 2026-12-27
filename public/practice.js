@@ -52,6 +52,8 @@ const tales = {
   },
 };
 
+/** Neighbourhoods with houses on steep ground, see geo/slopes.json. A slide in a flat street would help nobody practise. */
+const slopes = { hyderabad: [["Moula Ali", 17.46171, 78.55714], ["Deen Dayal Nagar", 17.41158, 78.40943], ["Mallikarjuna Nagar", 17.45126, 78.52655], ["Syed Nagar", 17.40555, 78.43207], ["Falaknuma", 17.33365, 78.46775]] };
 const memo = new Map();
 /** Reports, crews, places and closed roads for one city under one Pehara. `file` is /pehara/places.json, `written` the scenes made by hand. */
 export function scene(city, key, file, written) {
@@ -62,7 +64,7 @@ export function scene(city, key, file, written) {
     const descriptions = key === "cyclone"
       ? ["Strong winds have damaged the roof. People are stranded.", "Trees across the road. Access is blocked.", "Windows broken by wind. Need assistance."]
       : ["Debris has trapped residents near the slope.", "Mud has blocked the access road.", "New cracks reported along the slope."];
-    const reports = file[city.id].hoods.slice(0, 5).map(([landmark, lat, lng], n) => ({
+    const reports = ((key === "landslide" && slopes[city.id]) || file[city.id].hoods).slice(0, 5).map(([landmark, lat, lng], n) => ({
       grade: [4, 3, 2, 2, 1][n], facts: [], later: n > 2,
       report: { clientReportId: uuid(id + n), region: city.id, hazard: key, channel: "app",
         priority: n === 0 ? "critical" : n === 1 ? "urgent" : "standard", people: n + 2,

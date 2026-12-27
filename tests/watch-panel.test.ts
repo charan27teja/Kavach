@@ -1,6 +1,5 @@
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { replay } from "../src/forecast.ts";
 // @ts-expect-error Shared browser model.
 import { series } from "../public/live-series.js";
 // @ts-expect-error Shared browser model.
@@ -114,30 +113,17 @@ test("the flood slider tracks the latest flow without treating discharge as a te
   assert.doesNotMatch(root.textContent, /Now · 17 m³\/s/);
 });
 
-test("the flood replay lists each area as a working button and marks the peak", async t => {
-  const { root, watchPanel } = await watchFixture(t);
-  const frames = JSON.parse(JSON.stringify(replay())), visited: object[] = [], meters = testMeters();
-  meters.set("hyderabad", "jal", 5);
-  const panel = watchPanel({ meters, request: async () => ({ frames }), locate: (p: object) => visited.push(p),
-    say: (text: string) => assert.fail(text), switchTo: async () => true, reports() {}, setMeter: async () => true });
-  panel.update({ id: "hyderabad", name: "Hyderabad", center: { lat: 17.385, lng: 78.4867 } }, "jal", series(null));
-  const press = async (label: RegExp) => {
-    const button = root.buttons().find(b => label.test(b.textContent));
-    assert.ok(button, "No button " + label);
-    await button.events.click();
-  };
-  assert.match(root.textContent, /Test: over the banks, 1 m above the limit\s+\+5 m/, "the number follows the slider");
-  assert.match(root.textContent, /Real reading now: —/);
-  await press(/Replay the flood of September 2025/);
-  assert.doesNotMatch(root.textContent, /\[object|undefined|NaN/);
-  for (const zone of frames[0].zones) {
-    await press(new RegExp(zone.name));
-    assert.deepEqual(visited.at(-1), zone.point);
+test("the slider is there as soon as a hazard is open, and nothing is replayed", async t => {
+  const { root, watchPanel } = await watchFixture(t), meters = testMeters(), city = { id: "hyderabad", name: "Hyderabad", center: { lat: 17.385, lng: 78.4867 } };
+  const panel = watchPanel({ meters, say: (text: string) => assert.fail(text), switchTo: async () => true, reports() {}, setMeter: async () => true });
+  for (const [key, words] of [["jal", "What if the river rises"], ["bhu", "What if the ground shakes"], ["cyclone", "What if a storm comes"], ["landslide", "What if it rains all day"]]) {
+    panel.update(city, key, series(null));
+    assert.ok(root.textContent.includes(words), words);
+    assert.doesNotMatch(root.textContent, /Test this alert|replay/i);
   }
-  await press(/^Next$/);
-  await press(/^Next$/);
-  assert.match(root.textContent, /2025-09-27.*10\.5 mm rain · 164\.96 m³\/s/);
-  await press(/Add 850/);
-  assert.match(root.textContent, /evacuate/);
-  assert.doesNotMatch(root.textContent, /\[object|undefined|NaN/);
+  meters.set("hyderabad", "jal", 5);
+  panel.update(city, "jal", series(null));
+  assert.match(root.textContent, /Test: over the banks, 1 m above the limit\s+\+5 m/, "the number follows the slider");
+  assert.match(root.textContent, /Real reading now: —/, "and the real reading stays in view");
+  assert.doesNotMatch(root.textContent, /replay|\[object|undefined|NaN/i);
 });

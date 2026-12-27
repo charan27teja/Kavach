@@ -60,7 +60,8 @@ export function series(snapshot) {
       bulletinAt: storms?.at, bulletin: storms ? (storms.names.length ? storms.names.join(", ") : "No current India entries") : "India bulletin unavailable",
     },
     landslide: {
-      ...rainfall, map: "Precipitation grid", note: "Rainfall is context only. No live ground movement or slope sensors are connected.",
+      ...rainfall, map: "Precipitation grid", note: "Wetness of the ground and rain. No sensor stands on the slopes.",
+      soil: snapshot?.soil ?? null, // how wet the ground is, only for Hyderabad
       archive: snapshot?.landslideHistory, around: snapshot?.around ?? [],
     },
   };
