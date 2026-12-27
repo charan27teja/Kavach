@@ -47,7 +47,7 @@ function notify(message, bad = false) {
 }
 // The same public forecast as the control room, and whether a practice test runs in this city.
 const safety = safetyCard();
-// The separate entry for phones has the forecast and the warnings, but no live voice.
+// The separate entry for phones, also on a server. It has everything for residents, but not which tests the desk runs.
 const entry = !!document.querySelector('a[href="/quick"]');
 let tests = [];
 function showTests() {
@@ -137,7 +137,7 @@ function changeCity(next) {
 }
 // The bar at the bottom of the app opens parts of the page by their address, and reads there which one is open.
 let shown = "home", part = "home";
-const parts = { home: () => home(), map: () => openMap(), reports: () => mine(), speak: () => entry ? reportForm(false, true) : void speak() };
+const parts = { home: () => home(), map: () => openMap(), reports: () => mine(), speak: () => void speak() };
 function follow(name = location.hash.slice(1)) {
   if (name === shown || !Object.hasOwn(parts, name)) return;
   if (!canLeave()) return history.replaceState(null, "", "#" + shown);
@@ -251,7 +251,7 @@ function refreshLink() {
 
 /** The assistant fills the report during a call. A recording remains available if the connection fails. */
 async function speak() {
-  const line = !entry && navigator.onLine && await request("v1/voice").catch(() => null);
+  const line = navigator.onLine && await request("v1/voice").catch(() => null);
   if (!line?.on) { notify("Record a message or write your report."); return reportForm(false, true); }
   const { talk } = await import("./voice.js"), { spokenReport } = await import("./voice-report.js"), id = crypto.randomUUID();
   if (!point) locate(); // asks for the position now, so that it is there when the caller agrees to share it

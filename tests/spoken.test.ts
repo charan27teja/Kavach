@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -177,4 +178,23 @@ test("the water level is understood from the caller's own words, and never guess
   const text = instructions("en", null, false, []);
   assert.match(text, /number of people and, in a flood, how deep the water is are the only questions/);
   assert.match(text, /or the caller cannot say, call send_report immediately/, "nobody is held up");
+});
+
+test("a visitor on the residents' entrance speaks to the assistant too, and never sees the key", async (t) => {
+  const { mobileAccess } = await import("../src/mobile-access.ts"), { spokenRoutes } = await import("../src/spoken.ts"), { default: express } = await import("express"), { request } = await import("node:http");
+  const asked: string[] = [], get = (async (url: string | URL | Request, init?: RequestInit) => { asked.push(String(url) + JSON.stringify(init?.headers ?? "")); return new Response(JSON.stringify({ name: "auth_tokens/once" }), { status: 200, headers: { "content-type": "application/json" } }); }) as typeof fetch;
+  const app = express(), desk = app.use("/api/v1", spokenRoutes({ key: "secret-key-of-the-server", get })), server = mobileAccess(desk, "http://127.0.0.1:41998", async () => "none").app.listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r)); t.after(() => { server.closeAllConnections(); server.close(); });
+  const call = (path: string, body?: object, origin = "http://127.0.0.1:41998") => new Promise<{ status: number; text: string }>((done, fail) => { const r = request({ host: "127.0.0.1", port: (server.address() as { port: number }).port, path, method: body ? "POST" : "GET", headers: { host: "127.0.0.1:41998", origin, "x-session-id": "a".repeat(48), "content-type": "application/json" } }, (res) => { let text = ""; res.on("data", (x) => (text += x)).on("end", () => done({ status: res.statusCode!, text })); }); r.on("error", fail).end(body && JSON.stringify(body)); });
+  assert.deepEqual(JSON.parse((await call("/api/v1/voice")).text), { on: true });
+  const pass = await call("/api/v1/voice", { language: "en", city: "hyderabad" });
+  assert.equal(pass.status, 200); assert.ok(asked.length, "the server asks for a pass"); assert.doesNotMatch(pass.text, /secret-key-of-the-server/);
+  assert.equal((await call("/api/v1/place", { place: "Uppal", city: "hyderabad" })).status, 200);
+  assert.equal((await call("/api/v1/voice", { language: "en", city: "hyderabad" }, "https://evil.example")).status, 403);
+  // Every file that the assistant loads, also the microphone that is loaded only once somebody speaks.
+  const seen = new Set<string>(), open = ["voice.js", "voice.css"];
+  for (let f; (f = open.pop()); ) { if (seen.has(f)) continue; seen.add(f); const file = "../public/" + f; app.get("/" + f, (_q, r) => void r.sendFile(fileURLToPath(new URL(file, import.meta.url)))); if (f.endsWith(".js")) for (const [, a, b] of readFileSync(new URL(file, import.meta.url), "utf8").matchAll(/from "\.\/([\w-]+\.js)"|addModule\("\/([\w-]+\.js)"/g)) open.push(a ?? b); }
+  assert.ok(seen.has("voice-mic.js")); for (const f of seen) assert.equal((await call("/" + f)).status, 200, f);
+  const page = readFileSync(new URL("../public/resident.js", import.meta.url), "utf8");
+  assert.doesNotMatch(page, /!entry && navigator.onLine|entry \? reportForm/, "the page asks for the assistant on every entrance");
 });
