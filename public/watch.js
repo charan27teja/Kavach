@@ -6,6 +6,8 @@ import { hazardSign, signs } from "./hazard-signs.js";
 import { chart, stamp } from "./live-chart.js";
 import { groundTrace } from "./live-trace.js";
 import { effect, overall, risk } from "./city-maps.js";
+import { heightChart, heightLine, lakeBars, riverHeight, when } from "./river-height.js";
+import { rainTiles, slopeLists, slopeState, soilDay, wetChart, wetLine } from "./slopes.js";
 import { outlook, outlookLine } from "./outlook.js";
 import { plainWords } from "./plain-words.js";
 import { move, testTrace } from "./test-trace.js";
@@ -36,9 +38,10 @@ function flowChange(row) {
   return delta === 0 ? "Unchanged since yesterday" :
     (delta > 0 ? "Up " : "Down ")+Math.abs(delta)+" m³/s since yesterday";
 }
-const tries = { jal:"River rise", bhu:"Ground shaking", cyclone:"Storm gust", landslide:"Slope movement" };
+/** What the slider asks. The real reading stands above it. */
+const tries = { jal:"What if the river rises", bhu:"What if the ground shakes", cyclone:"What if a storm comes", landslide:"What if it rains all day" };
 
-export function watchPanel({ after = "", request, say, switchTo, locate, reports, meters, setMeter, endTests, localMaps = false, acknowledged, moving = () => {} }) {
+export function watchPanel({ after = "", say, switchTo, reports, meters, setMeter, endTests, localMaps = false, acknowledged, moving = () => {} }) {
   const root = document.getElementById("watch");
   const end = document.getElementById("liveButton");
   end.remove();
@@ -47,54 +50,19 @@ export function watchPanel({ after = "", request, say, switchTo, locate, reports
   end.textContent = "End all tests";
   end.title = "Archives the test reports of all hazards in this city. Resident reports stay.";
   end.onclick = () => void endTests();
-  let city, active, replayBox, version = "", typing = false, shape = "";
-  let currentFeeds, currentCounts, forecast;
-  const unfolded = new Set(); // hazards whose test somebody has opened
-  function replayView() {
-    if (replayBox) return replayBox;
-    const box = el("replay");
-    replayBox = box;
-    const launch = action("link-row",async () => {
-      launch.disabled = true;
-      try {
-        const {frames} = await request("command/replay/hyderabad");
-        if (replayBox !== box) return;
-        let index = 0, gate = 0;
-        function draw() {
-          const frame = frames[index];
-          const step = delta => { index += delta; gate = 0; draw(); };
-          const prev = action("soft",()=>step(-1),"Prev");
-          const next = action("soft",()=>step(1),"Next");
-          prev.disabled = index === 0;
-          next.disabled = index === frames.length-1;
-          box.replaceChildren(h("h3",{},"Hyderabad replay"),
-            el("alert-row",prev,frame.date,next),
-            el("source",h("strong",{},"Open-Meteo archive"),frame.rainMm+" mm rain · "+frame.flowM3s+" m³/s modelled flow"),
-            h("small",{},"Select an area to zoom."),
-            action("link-row",()=>{ gate = 1-gate; draw(); },gate ? "Remove 850 m³/s release" : "Add 850 m³/s"),
-            h("strong",{},"Runs at or above 1 m"),
-            ...frame.zones.map(zone => {
-              const f = zone.scenarios[gate];
-              return action("zone",()=>locate(zone.point),
-                el("source",zone.name,h("small",{},f.step+" · "+f.validRuns+" runs")),
-                h("b",{},Math.round(f.chanceWaist*100)+"%"));
-            }),
-            h("small",{},"For officer review only. No warning or dispatch is sent."),
-            el("alert-row",action("soft",()=>{index=gate=0;draw();},"Reset replay"),
-              action("soft",()=>box.replaceChildren(launch),"Close replay")));
-        }
-        draw();
-      } catch(error) { if (replayBox === box) say(error.message,true); }
-      finally { launch.disabled = false; }
-    },"Replay the flood of September 2025", icon("next",15));
-    box.append(launch);
-    return box;
-  }
-
+  let city, active, version = "", typing = false, shape = "";
+  let currentFeeds, currentCounts, forecast, todo = {}; // what to do now about the flood and the slopes, see do-now.js and slopes.js
   const sourceOf = row => h("small",{class:"feed-source"},row.source.replace(" · "," and "),
     row.feed.received && ", "+(row.feed.status === "cached" ? "saved "+plain(stamp(row.feed.received)) : time(row.feed.received).slice(0,5)+" IST"));
+  /** What was measured where this desk is: the height of the river, the wetness of the ground. Null where only a forecast is known. */
+  const measuredOf = (key,row) => {
+    if (key==="jal") { const height = riverHeight(row.musi); return height?.gauge ? height : null; }
+    return key==="landslide" ? slopeState(row.soil,Number.isFinite(row.amount) ? row.amount : null) : null;
+  };
   /** What the reading means. Missing data is never called calm. */
   function wordsOf(key,row) {
+    const height = measuredOf(key,row);
+    if (height) return { text: height.text, level: height.level ?? "x" };
     const words = plainWords(key,row), level = levelOf(row);
     if (words) return { text: plain(words.text), level: words.level };
     return { text: level === "Loading" ? "Connecting" : key==="jal" ? "Flow unavailable" : "No reading right now", level: "x" };
@@ -159,32 +127,47 @@ export function watchPanel({ after = "", request, say, switchTo, locate, reports
     return box;
   }
 
-  /** The page shows what is real. The test waits behind one line, and stays open while it runs. */
-  function foldedTest(key, state, controls) {
-    const box = h("details",{class:"test-fold", open: state.value > 0 || unfolded.has(key)},h("summary",{},"Test this alert"),controls);
-    box.addEventListener("toggle",()=>{ if (box.open) unfolded.add(key); else unfolded.delete(key); });
-    return box;
+  /** The Musi as it was measured: the gauge below the city, the lakes above it, and the flow of the model last. */
+  function measured(row, height, plot, facts) {
+    const { station } = row.musi, { gauge, lakes } = height;
+    return [el("graph",h("small",{class:"graph-name"},"Height of the Musi at the "+station.name+" gauge, metres"),heightChart(row.musi)),
+      h("small",{class:"feed-source"},"Measured "+when(gauge.at)+(gauge.old ? " (old)" : "")+", "+station.km+" km downstream, Central Water Commission"),
+      lakes ? lakeBars(lakes) : h("small",{},"No report on the lakes right now."),
+      h("details",{class:"model-flow"},h("summary",{},"Flow of the river model: "+row.value),plot,h("ul",{class:"facts"},facts),sourceOf(row))];
+  }
+
+  /** The slopes: how wet the ground is, the rain, and where houses stand on steep ground. */
+  function measuredSlopes(row, state, slopes, go) {
+    return [el("graph",h("small",{class:"graph-name"},"How wet the ground is, from dry to full"),wetChart(row.soil)),
+      h("small",{class:"feed-source"},"Measured "+soilDay(state.ground.at)+(state.ground.old ? " (old)" : "")+", NASA, one value for the whole city"),
+      rainTiles(state.ground,state.mm),
+      ...slopes ? slopeLists(slopes,go,state.ground.wet) : []];
   }
 
   /** One hazard: a line of the list, and everything about it once it is open. While its slider is above zero the line, the
    *  number and the graph follow the slider, marked as a test, and the real reading steps back to one small line. */
   function reading(profile) {
     const {key,name,unit} = profile, row = currentFeeds[key], state = meters.get(city.id,key), open = active === key, count = currentCounts[key];
+    const height = measuredOf(key,row), value0 = height?.value ?? row.value, now = todo[key] ?? null;
     const words = wordsOf(key,row), level = risk(key,row,city,forecast).level ?? "x";
     const about = h("small",{class:"in-words l"+words.level}), number = h("b",{class:"value"});
     const head = action("reading-head",()=>void switchTo(open ? "all" : key),hazardSign(key,24),
-      h("span",{class:"about"},h("strong",{},name),about), open ? "" : chart(row,"line"), number);
+      h("span",{class:"about"},h("strong",{},name),about), open ? "" : height?.gauge ? heightLine(row.musi) : height?.ground ? wetLine(row.soil) : chart(row,"line"), number);
     head.setAttribute("aria-expanded",String(open));
     head.dataset.focus = key+"-open";
     const box = h("section",{class:"reading-row"+(open ? " open" : ""),"data-hazard":key,"data-level":String(level),style:{"--ink":signs[key].hue}},head);
     function follow(value) {
       box.classList.toggle("testing",value > 0);
       number.classList.toggle("over",value >= profile.threshold);
-      number.textContent = value ? (key==="jal" ? "+" : "")+value+" "+unit : row.value;
+      number.textContent = value ? (key==="jal" ? "+" : "")+value+" "+unit : value0;
       about.className = value ? "in-words test" : "in-words l"+words.level;
-      about.textContent = value ? "Test: "+previewText(profile,value,city).replace(/^./,c=>c.toLowerCase()) : words.text;
+      about.textContent = value ? "Test: "+(now?.preview?.(value) ?? previewText(profile,value,city)).replace(/^./,c=>c.toLowerCase()) : words.text;
     }
-    if (!open) { follow(state.value); return box; }
+    if (!open) {
+      follow(state.value);
+      if (now?.left) box.append(action("link-row do-open l"+now.level,()=>void switchTo(key),now.left+(now.left===1 ? " thing" : " things")+" to do now",icon("next",16)));
+      return box;
+    }
     const trace = testTrace("wide",city.id+"/"+key,profile), status = levelOf(row), known = status === "Live" || status === "Cached";
     const plot = chart(row,"wide"), facts = factsOf(key,row);
     const controls = meter(profile,state,value=>{
@@ -193,15 +176,14 @@ export function watchPanel({ after = "", request, say, switchTo, locate, reports
       trace.start();
       if (value > 0) requestAnimationFrame(() => trace.start()); // the canvas joins the page only after this list is built
     });
-    box.append(el("reading-open",
-      el("real-only",key==="bhu" && !localMaps ? groundTrace("wide",plot) : el("graph",h("small",{class:"graph-name"},row.title+", "+row.unit),plot),
-        h("ul",{class:"facts"},facts)),
+    box.append(el("reading-open",controls,now ? now.node() : "",
+      el("real-only",height?.gauge ? measured(row,height,plot,facts) : height?.ground ? measuredSlopes(row,height,now?.slopes,now?.go) : key==="bhu" && !localMaps ? groundTrace("wide",plot) : el("graph",h("small",{class:"graph-name"},row.title+", "+row.unit),plot),
+        height ? "" : h("ul",{class:"facts"},facts)),
       el("test-only",el("graph",h("small",{class:"graph-name"},"Test line, "+unit+". Not a real reading."),trace.node),
-        h("small",{class:"real-now"},known ? (status === "Cached" ? "Cached · " : "Real reading now: ")+row.value : "Real reading now: — ("+status.toLowerCase()+")")),
-      sourceOf(row), foldedTest(key,state,controls),
+        h("small",{class:"real-now"},known ? (height?.gauge ? "Real height now: " : height?.ground ? "Real wetness of the ground: " : status === "Cached" ? "Cached · " : "Real reading now: ")+value0 : "Real reading now: — ("+status.toLowerCase()+")")),
+      height ? "" : sourceOf(row),
       state.active ? alertOf(profile,state) : state.level==="Watch" && h("small",{class:"near-limit"},"Close to the test limit"),
-      count?.reports ? reportsOf(key,count) : "",
-      state.active && key==="jal" && city.id==="hyderabad" ? replayView() : ""));
+      count?.reports ? reportsOf(key,count) : ""));
     return box;
   }
 
@@ -209,7 +191,7 @@ export function watchPanel({ after = "", request, say, switchTo, locate, reports
     // Never rebuild a control while somebody is using it. Its own change repaints the panel.
     if (!city || typing || root.querySelector("input:active")) return;
     const readings = profiles.map(p=>meters.get(city.id,p.key));
-    const next = JSON.stringify([city.id,active,currentFeeds,currentCounts,readings]);
+    const next = JSON.stringify([city.id,active,currentFeeds,currentCounts,readings,todo.jal?.key,todo.landslide?.key]);
     if (version === next) return;
     version = next;
     const focus = document.activeElement?.dataset.focus, scroll = root.scrollTop;
@@ -242,20 +224,20 @@ export function watchPanel({ after = "", request, say, switchTo, locate, reports
   }
   return {
     show() { root.scrollTop = 0; },
+    reports,
     leave() {
-      unfolded.clear();
-      city=replayBox=null;
+      city=null;
       version=shape="";
       typing=false;
       root.replaceChildren();
     },
-    update(next,key,feeds,counts={}) {
+    update(next,key,feeds,counts={},steps={}) {
       if (city !== next) this.leave();
-      if (active !== key || !meters.get(next.id,"jal").active) replayBox=null;
       city=next;
       active=key;
       currentFeeds=feeds;
       currentCounts=counts;
+      todo=steps;
       refresh();
     },
   };

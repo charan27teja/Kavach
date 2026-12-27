@@ -4,7 +4,7 @@ export const profiles = [
   { key: "jal", name: "Flood", metric: "River rise", unit: "m", threshold: 4, step: 0.1 },
   { key: "bhu", name: "Earthquake", metric: "Ground motion", unit: "mg", threshold: 80, step: 1 },
   { key: "cyclone", name: "Cyclone", metric: "Wind gust", unit: "km/h", threshold: 90, step: 1 },
-  { key: "landslide", name: "Landslide", metric: "Slope movement", unit: "mm/h", threshold: 8, step: 0.1 },
+  { key: "landslide", name: "Landslide", metric: "Rain in a day", unit: "mm", threshold: 65, step: 5 },
 ];
 
 export function testMeters() {

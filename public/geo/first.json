@@ -1,0 +1,174 @@
+{
+ "note": "Metres the Musi has to rise until it stands there. Made by scripts/hyderabad/first.mjs.",
+ "crossings": [
+  {
+   "name": "Moosarambagh bridge",
+   "lat": 17.3795,
+   "lng": 78.5163,
+   "rise": 2.9
+  },
+  {
+   "name": "Chaderghat causeway",
+   "lat": 17.3802,
+   "lng": 78.4925,
+   "rise": null
+  }
+ ],
+ "areas": [
+  {
+   "name": "Durga Nagar",
+   "lat": 17.3807,
+   "lng": 78.5172,
+   "rise": 3.3,
+   "year": 2025,
+   "wait": {
+    "name": "Bharat Petroleum",
+    "lat": 17.38193,
+    "lng": 78.51794
+   },
+   "hall": {
+    "name": "Kare School",
+    "lat": 17.36216,
+    "lng": 78.50209,
+    "km": 2.6
+   }
+  },
+  {
+   "name": "Krishna Nagar",
+   "lat": 17.3869,
+   "lng": 78.5069,
+   "rise": 3.3,
+   "year": 2025,
+   "wait": {
+    "name": "Bharati Vidya Bhavan High School",
+    "lat": 17.3899,
+    "lng": 78.50978
+   },
+   "hall": {
+    "name": "Narayana Boys Campus",
+    "lat": 17.39762,
+    "lng": 78.49273,
+    "km": 1.9
+   }
+  },
+  {
+   "name": "Moosa Nagar",
+   "lat": 17.3797,
+   "lng": 78.4947,
+   "rise": 3.4,
+   "year": 2025,
+   "wait": {
+    "name": "Thumbay Hospital New Life",
+    "lat": 17.37687,
+    "lng": 78.49034
+   },
+   "hall": {
+    "name": "Chanchalguda Junior College",
+    "lat": 17.36576,
+    "lng": 78.49704,
+    "km": 1.6
+   }
+  },
+  {
+   "name": "Shankar Nagar",
+   "lat": 17.3831,
+   "lng": 78.4996,
+   "rise": 3.5,
+   "year": 2025,
+   "wait": {
+    "name": "Bismillah hotel",
+    "lat": 17.38163,
+    "lng": 78.50227
+   },
+   "hall": {
+    "name": "YMCA",
+    "lat": 17.39549,
+    "lng": 78.49122,
+    "km": 1.6
+   }
+  },
+  {
+   "name": "Mahatma Gandhi Bus Station",
+   "lat": 17.3788,
+   "lng": 78.4842,
+   "rise": 4.6,
+   "year": 2025,
+   "wait": {
+    "name": "Osmania Medical College",
+    "lat": 17.38253,
+    "lng": 78.48388
+   },
+   "hall": {
+    "name": "Little Flower Primary School",
+    "lat": 17.39252,
+    "lng": 78.47405,
+    "km": 1.9
+   }
+  }
+ ],
+ "places": [
+  {
+   "name": "Vivek Vardhini school",
+   "kind": "school",
+   "lat": 17.37998,
+   "lng": 78.48311,
+   "rise": 3.5
+  },
+  {
+   "name": "Central bus stand",
+   "kind": "station",
+   "lat": 17.37849,
+   "lng": 78.48171,
+   "rise": 3.9
+  },
+  {
+   "name": "Fever Hospital",
+   "kind": "hospital",
+   "lat": 17.39636,
+   "lng": 78.50095,
+   "rise": 4
+  },
+  {
+   "name": "Mumtaz High School",
+   "kind": "school",
+   "lat": 17.39138,
+   "lng": 78.50604,
+   "rise": 4
+  },
+  {
+   "name": "Mahatma Gandhi Bus Station",
+   "kind": "station",
+   "lat": 17.37811,
+   "lng": 78.48463,
+   "rise": 4.6
+  },
+  {
+   "name": "Hyderabad Eye Hospital",
+   "kind": "hospital",
+   "lat": 17.39425,
+   "lng": 78.49897,
+   "rise": 4.7
+  },
+  {
+   "name": "Petla Burz maternity hospital",
+   "kind": "hospital",
+   "lat": 17.36846,
+   "lng": 78.46742,
+   "rise": 4.8
+  },
+  {
+   "name": "Tilak Nagar health centre",
+   "kind": "hospital",
+   "lat": 17.39225,
+   "lng": 78.50851,
+   "rise": 5.2
+  },
+  {
+   "name": "Osmania General Hospital",
+   "kind": "hospital",
+   "lat": 17.37289,
+   "lng": 78.47351,
+   "rise": 7.4
+  }
+ ]
+}

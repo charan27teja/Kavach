@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { cycloneMonitor, pastStorms, readStorm } from "../src/cyclones.ts";
 // @ts-expect-error Browser code has no type file.
-import { affected, closest, effect, inside, overall, risk, shapes, testStorm, underWater, useGround, zoneAt } from "../public/city-maps.js";
+import { affected, closest, effect, inside, overall, risk, shapes, testStorm, underWater, useGround, useSlopes, zoneAt } from "../public/city-maps.js";
 // @ts-expect-error Browser code has no type file.
 import { series } from "../public/live-series.js";
 // @ts-expect-error Browser code has no type file.
@@ -118,11 +118,28 @@ test("a disaster lists the places it reaches: from the sea to the city, and the 
   assert.equal(way.title, "On the way to Hyderabad");
   assert.ok(way.rows.length >= 4 && way.rows.every((r: any) => r.value >= 50));
   assert.ok(home.rows[0].value >= home.rows.at(-1).value && home.rows.some((r: any) => /Hills/.test(r.name)), "high ground catches more wind");
-  const shake = affected("bhu", all.bhu, city, 100).groups[0], slide = affected("landslide", all.landslide, city, 12).groups[0];
-  assert.ok(shake.rows[0].value > 92 && slide.rows[0].value <= 12);
+  const shake = affected("bhu", all.bhu, city, 100).groups[0];
+  assert.ok(shake.rows[0].value > 92);
   for (const key of ["jal", "bhu", "cyclone", "landslide"]) assert.equal(affected(key, all[key], city), null, key + " reaches nothing on a quiet day");
   const wet = feeds({ rain: 80 }).all;
   assert.equal(affected("landslide", wet.landslide, city).groups[0].rows[0].name, "Hyderabad");
   useGround(null);
 });
 
+
+test("the slopes of Hyderabad are drawn where they are, and turn red with the rain that brings them down", () => {
+  useSlopes(JSON.parse(readFileSync(new URL("../public/geo/slopes.json", import.meta.url), "utf8")));
+  const { all, view } = feeds(), days = (wet: number) => ({ days: [{ at: Date.now() - 3 * 24 * H, wet, mm: 0 }] }), dry = { ...all.landslide, soil: days(0.29) }, soaked = { ...feeds({ rain: 66 }).all.landslide, soil: days(0.87) };
+  const red = (row: object, value = 0) => shapes("landslide", row, city, value).areas.filter((a: any) => a.color === "#d3222a").length;
+  assert.ok(shapes("landslide", dry, city).areas.length > 10, "steep ground is always marked");
+  assert.deepEqual([red(dry), red(dry, 10)], [0, 0], "dry ground holds, also after a little rain");
+  assert.ok(red(dry, 65) > 0 && red(dry, 130) > red(dry, 65) && red(soaked) > 0);
+  assert.equal(effect("landslide", dry, city, 10), "Test: 10 mm of rain in a day, slopes hold");
+  assert.match(effect("landslide", dry, city, 100), /^Test: 100 mm of rain in a day, \d+ slopes can slide$/);
+  assert.equal(risk("landslide", { ...dry, soil: days(0.9) }, city, view).text, "Watch", "soaked ground is a warning before the rain");
+  assert.equal(risk("landslide", soaked, city, view).text, "Danger");
+  const names = shapes("landslide", dry, city).dots.map((d: any) => d.tip.split(" · ")[0]);
+  assert.deepEqual(names, ["Bandlaguda", "Bachupally", "Banjara Hills"]);
+  assert.equal(affected("landslide", dry, city, 100), null);
+  useSlopes(null);
+});

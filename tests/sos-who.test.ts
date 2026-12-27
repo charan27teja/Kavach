@@ -16,7 +16,7 @@ function desk(t: TestContext) {
 }
 
 test("a name in any script survives its packets, and the app writes the same bytes", () => {
-  for (const line of readFileSync(new URL("../data/who-vectors.txt", import.meta.url), "utf8").split("\n").filter((l) => l && !l.startsWith("#"))) {
+  for (const line of readFileSync(new URL("../data/who-vectors.txt", import.meta.url), "utf8").split(/\r?\n/).filter((l) => l && !l.startsWith("#"))) {
     const [id, edition, name, age, needs, packets] = line.split("|"), who: Who = { name: name || null, age: age ? +age : null, needs: (needs ? needs.split(",") : []) as Need[] }, parts = packets.split(" ").map((h) => decodeWhoPart(fromHex(h))!);
     assert.deepEqual(encodeWho(+id, who, +edition).map(toHex), packets.split(" "));
     assert.ok(parts.length <= 4 && parts.every((p) => p.id === +id && p.edition === +edition && p.total === parts.length));

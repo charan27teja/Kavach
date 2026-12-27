@@ -1,0 +1,1 @@
+{ "framework": null, "regions": ["bom1"], "functions": { "api/relay.mjs": { "maxDuration": 30 } } }

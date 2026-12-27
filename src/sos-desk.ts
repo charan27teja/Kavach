@@ -213,7 +213,8 @@ export function sosDesk(store: SqliteIncidents, options: { cities: City[]; place
   const router = express.Router(), calls = new Map<string, { n: number; until: number }>();
   /** A phone that has internet brings its own SOS and those it carries for others. */
   router.post("/api/v1/resident/sos", express.json({ limit: "4kb" }), (req, res) => {
-    const key = req.socket.remoteAddress ?? "", seen = calls.get(key), c = seen && seen.until > now() ? seen : { n: 0, until: now() + 60_000 };
+    // Behind our own public door every phone arrives from this machine, so the address it reports is counted.
+    const from = req.socket.remoteAddress ?? "", key = (from.endsWith("127.0.0.1") && req.get("cf-connecting-ip")) || from, seen = calls.get(key), c = seen && seen.until > now() ? seen : { n: 0, until: now() + 60_000 };
     calls.set(key, c); if (calls.size > 5000) calls.clear();
     const body = z.strictObject({ packets: z.string().regex(/^[0-9a-f]{40}$/i).array().min(1).max(50) }).safeParse(req.body);
     if (!body.success) return res.status(400).json({ error: "Send up to 50 SOS packets." });

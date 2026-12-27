@@ -372,6 +372,17 @@ export function operations(options: { file: string; exercise?: boolean; commandF
       db.prepare("SELECT 1 FROM practice_loans WHERE unit=?").get(id) ? undefined : crew(id)) : undefined;
     if (store) {
       app.locals.incidents = store; // the support desks and the tagged posts work on the same exercise
+      // Free boats can be told to wait near the river before anybody calls, see src/plan-steps.ts.
+      app.locals.standby = {
+        free(id: string) {
+          const u = crew(id);
+          const busy = !u || u.kind !== "boat" || u.paused || u.stops.length || u.aboard.length || db.prepare("SELECT 1 FROM practice_loans WHERE unit=?").get(id) || db.prepare("SELECT 1 FROM reservations WHERE unit=?").get(id);
+          return busy ? null : { name: u.name, point: { lat: u.point.lat, lng: u.point.lng } };
+        },
+        place(at: { unit: string; point: Point }[]) {
+          change("Administrator", home.id, (d) => { for (const { unit, point } of at) { const u = d.units.find((x) => x.id === unit); if (u) Object.assign(u, { point, measured: Date.now(), source: "manual", trail: [] }); } });
+        },
+      };
       api.use((req,res,next) => {
         if (!/^\/(access|login|logout|desk|units|command|v1)(\/|$)/.test(req.path))
           return res.status(404).json({error:"Not available here."});

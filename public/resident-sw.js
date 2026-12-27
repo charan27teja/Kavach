@@ -1,6 +1,6 @@
 // Bump with changes to the offline bundle. Never cache API traffic or user input.
 const prefix = "pehara-resident-";
-const version = prefix + "v27";
+const version = prefix + "v28";
 const before = "kavach-resident-"; // old name
 const files = new Set(`
   resident resident.webmanifest resident.js resident-client.js resident-map.js resident-voice.js practice-sync.js
@@ -9,7 +9,7 @@ const files = new Set(`
   emergency-data.js voice-report.js buildings.js city.js atlas/pm.js
   atlas/landmarks.js atlas/monument.js exercise-client.js
   vendor/maplibre/maplibre-gl.css vendor/maplibre/maplibre-gl.mjs vendor/maplibre/maplibre-gl-worker.mjs
-  danger-view.js danger.js city-maps.js contours.js coast.js crew-plan.js musi-grid.js test-meters.js command-runs.js live-strip.js scenery.js danger-view.css
+  danger-view.js danger.js city-maps.js contours.js coast.js crew-plan.js musi-grid.js test-meters.js command-runs.js live-strip.js scenery.js river-height.js slopes.js danger-view.css
   city.css command.css flood-desk.css voice.css resident.css resident-outlook.css
   fonts/archivo.woff2 fonts/anek-telugu.woff2 fonts/anek-devanagari.woff2
   river.svg hyderabad.svg rescue.svg icons.svg cities.svg pehara/glyphs.svg

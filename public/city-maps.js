@@ -5,11 +5,14 @@ import { cities } from "./command-cities.js";
 import { kmBetween } from "./crew-plan.js";
 import { readGrid, riverReading } from "./musi-grid.js";
 import { plainWords } from "./plain-words.js";
-import { bands, between, cityGrid, classOf, DEPTH, distance, hardest, RAIN, sample, SHAKING, SLOPE, stormWind, strength, shaking, lines as thinLines, slopeGrid, valueAt, WIND } from "./contours.js";
+import { riverHeight } from "./river-height.js";
+import { bands, between, cityGrid, classOf, DEPTH, distance, hardest, RAIN, sample, SHAKING, stormWind, strength, shaking, lines as thinLines, valueAt, WIND } from "./contours.js";
+import { afterRain, limitAngle, loose, slopeLevel, soilNow, steepGround } from "./slopes.js";
 
 const NEAR_KM = 600, RAD = Math.PI / 180, DAY = 864e5;
 const when = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", hour: "numeric", hour12: true, timeZone: "Asia/Kolkata" });
 const day = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+const monthOf = new Intl.DateTimeFormat("en-IN", { month: "short", year: "numeric", timeZone: "UTC" });
 const kinds = { TD: "Depression", TS: "Cyclonic storm", HU: "Severe cyclone" };
 const COLOR = { cone: "#2f9e5b", past: "#d3222a", next: "#8d1220", city: "#0a3d62", quiet: "#6c8791", quake: "#7940c5", test: "#d45a10", zone: { 60: "#f2b544", 90: "#ee7f2d", 120: "#d3222a" } };
 const rainColor = (mm) => mm >= 115.6 ? "#b3123a" : mm >= 64.5 ? "#e8590c" : mm >= 15.6 ? "#1864ab" : mm >= 2.5 ? "#4dabf7" : mm >= 0.1 ? "#a5d8ff" : "#c3ced1";
@@ -41,9 +44,14 @@ function circle({ lat, lng }, km, n = 48) {
   return Array.from({ length: n }, (_, i) => { const a = i / n * 2 * Math.PI; return [lng + km / 111.2 / Math.cos(lat * RAD) * Math.cos(a), lat + km / 111.2 * Math.sin(a)]; });
 }
 /** The ground of a city, one value per kilometre. Only Hyderabad has it. Other cities get the same picture without it. */
-let mesh = null, asked = null;
+let mesh = null, hills = null, asked = null;
 export const useGround = (next) => { mesh = next; made.clear(); };
-export const loadCityGround = (city) => city.id !== "hyderabad" ? Promise.resolve(false) : asked ??= fetch("/geo/ground-hyderabad.json").then((r) => { if (!r.ok) throw Error("No ground data"); return r.json(); }).then((next) => { useGround(next); return true; }).catch(() => { asked = null; return false; });
+/** The steep places with houses, see geo/slopes.json. Null until they are loaded, and for every other city. */
+export const useSlopes = (next) => { hills = next; };
+export const slopesOf = (city) => city.id === "hyderabad" ? hills : null;
+/** How wet the ground of today would be after `mm` of rain. Without a reading it is taken as half full. */
+export const wetAfter = (row, mm) => { const ground = soilNow(row.soil); return afterRain(ground && !ground.old ? ground.wet : 0.5, mm); };
+export const loadCityGround = (city) => city.id !== "hyderabad" ? Promise.resolve(false) : asked ??= Promise.all(["ground-hyderabad", "slopes"].map((name) => fetch("/geo/" + name + ".json").then((r) => { if (!r.ok) throw Error("No ground data"); return r.json(); }))).then(([ground, slopes]) => { useGround(ground); useSlopes(slopes); return true; }).catch(() => { asked = null; return false; });
 const groundOf = (city) => city.id === "hyderabad" ? mesh : null;
 /** Contours are worked out once for each value of the slider, not for every drawing. */
 const made = new Map();
@@ -90,13 +98,15 @@ export function effect(key, row, city, value = 0, water = null) {
     if (!row.bulletinAt) return "Storm list unavailable";
     return "No cyclone near India now";
   }
-  if (value) return "Test: slopes move " + value + " mm/h";
+  if (value) { const near = slopesOf(city), n = near && loose(near, wetAfter(row, value)).length; return "Test: " + value + " mm of rain in a day" + (near ? ", " + (n ? n + (n === 1 ? " slope" : " slopes") + " can slide" : "slopes hold") : ""); }
   return !Number.isFinite(row.amount) ? "No rain forecast" : name + ": " + row.amount + " mm of rain in 24 hours";
 }
 
 const steps = ["Normal", "Watch", "Danger"];
 /** The colour of a card. Forecast classes of rain and wind, and storms that are active now. Never the test slider. */
 export function risk(key, row, city, ahead) {
+  const height = key === "jal" ? riverHeight(row.musi) : null; // measured heights count even when the model does not answer
+  if (height?.level) return { text: steps[height.level], level: height.level };
   if (row.feed.status === "loading") return { text: "Loading", level: null };
   if (row.value === "—" || !["fresh", "cached"].includes(row.feed.status)) return { text: "No data", level: null };
   if (key === "bhu") {
@@ -104,13 +114,14 @@ export function risk(key, row, city, ahead) {
     return !words || !row.events?.length ? { text: "Quiet", level: 0 } : words.level === 2 ? { text: "Strong quake", level: 2 } : { text: "Small quake", level: 0 };
   }
   let level = (key === "cyclone" ? ahead.wind?.level : key === "landslide" ? ahead.rain?.level : plainWords(key, row)?.level) ?? 0;
+  if (key === "landslide") { const ground = soilNow(row.soil); if (ground && !ground.old) level = Math.max(level, slopeLevel(ground.wet, row.amount ?? 0)); }
   if (key === "cyclone") for (const t of row.tracks ?? []) level = Math.max(level, zoneAt(t, city.center) ? 2 : closest(t, city.center).km <= 500 ? 1 : 0);
   return { text: steps[level], level };
 }
 /** The whole city in one word and one sentence. Earthquakes are left out of the outlook, because nobody can forecast them. */
 export function overall(feeds, city, ahead) {
   const all = ["jal", "cyclone", "landslide", "bhu"].map((key) => risk(key, feeds[key], city, ahead)), known = all.filter((r) => r.level !== null), level = known.length ? Math.max(...known.map((r) => r.level)) : null;
-  return { level, text: level === null ? "No data" : steps[level], detail: level === null ? "Waiting for the public feeds" : level === 0 ? (known.length < all.length ? "Part of the data is missing" : "Nothing is expected to come near its limit") : ahead.summary };
+  return { level, text: level === null ? "No data" : steps[level], detail: level === null ? "Waiting for the public feeds" : level === 0 ? (known.length < all.length ? "Part of the data is missing" : "Nothing is expected to come near its limit") : riverHeight(feeds.jal.musi)?.level === level ? riverHeight(feeds.jal.musi).text : ahead.summary };
 }
 
 // ---------- Which places it reaches ----------
@@ -120,10 +131,10 @@ const box = (points, more) => ({ west: Math.min(...points.map((p) => p.lng)) - m
 function testField(key, city, value, point) {
   const centre = key === "bhu" ? epicentreOf(city, point) : null, ground = groundOf(city);
   return once([key, city.id, value, centre?.lng, centre?.lat].join(), () => {
-    const storm = key === "cyclone" ? testStorm(city, value, 0) : null, reach = storm ? stormWind(storm.fine) : centre ? shaking(centre, city.center, value) : () => value, scale = { cyclone: WIND, bhu: SHAKING, landslide: SLOPE }[key];
-    const wide = storm ? sample(box(storm.fine, 5), 116, 82, reach) : centre ? sample(box([centre], 1.6), 60, 60, reach) : null, near = ground && (key === "landslide" ? slopeGrid(ground, value) : cityGrid(key, ground, reach));
+    const storm = key === "cyclone" ? testStorm(city, value, 0) : null, reach = storm ? stormWind(storm.fine) : centre ? shaking(centre, city.center, value) : () => value, scale = { cyclone: WIND, bhu: SHAKING }[key];
+    const wide = storm ? sample(box(storm.fine, 5), 116, 82, reach) : centre ? sample(box([centre], 1.6), 60, 60, reach) : null, near = ground && cityGrid(key, ground, reach);
     return { scale, reach, near, wide: wide ? bands(wide, scale) : [], thin: wide ? thinLines(wide, scale, storm ? [75, 103, 140, 170, 200] : [25, 60, 135]) : [],
-      close: storm ? thinLines(sample(box([city.center], 1.7), 56, 56, reach), scale, [...new Set([...WIND.map((c) => c.from), ...Array.from({ length: 9 }, (_, i) => (Math.ceil(value / 5) + 1 - i) * 5)])].filter((v) => v >= WIND[0].from)) : [], local: near && key === "landslide" ? bands(near, scale, 2) : [] };
+      close: storm ? thinLines(sample(box([city.center], 1.7), 56, 56, reach), scale, [...new Set([...WIND.map((c) => c.from), ...Array.from({ length: 9 }, (_, i) => (Math.ceil(value / 5) + 1 - i) * 5)])].filter((v) => v >= WIND[0].from)) : [] };
   });
 }
 const zones = [60, 90, 120].map((from) => ({ from, name: "Winds of " + from + " km/h", color: COLOR.zone[from] }));
@@ -133,7 +144,7 @@ function rainField(row, city) {
   if (points.length < 3 || Math.max(...points.map((p) => p.value)) < RAIN[0].from) return null;
   return once("rain" + city.id + JSON.stringify(points.map((p) => p.value)), () => ({ bands: bands(sample(box([city.center], 6), 90, 90, between(points)), RAIN) }));
 }
-const shown = { cyclone: (v) => Math.round(v) + " km/h", bhu: (v) => Math.round(v) + " mg", landslide: (v) => v.toFixed(1) + " mm/h", rain: (v) => v + " mm", jal: (v) => v.toFixed(1) + " m" };
+const shown = { cyclone: (v) => Math.round(v) + " km/h", bhu: (v) => Math.round(v) + " mg", rain: (v) => v + " mm", jal: (v) => v.toFixed(1) + " m" };
 /**
  * The places a disaster reaches, the hardest hit first: on the way to the city, and inside it. Null when it reaches none.
  * A test uses the slider. Without one only published storm zones and the rain forecast count.
@@ -146,12 +157,13 @@ export function affected(key, row, city, value = 0, { epicentre = null, water = 
   };
   const inCity = (grid, scale) => { const all = homes.map((p) => ({ ...p, value: valueAt(grid, p.point) })).filter((p) => p.value !== null), hit = all.filter((p) => classOf(scale, p.value)); const top = scale.findLast((c) => all.some((p) => p.value >= c.from)); return { title: "In " + city.name, count: hit.length ? all.filter((p) => p.value >= top.from).length + " of " + all.length + " areas reach " + shown[key](top.from).replace(".0", "") : "", inside: true, rows: hardest(all, scale, { apart: 2.6, most: 4 }) }; };
   if (key === "jal") return !value || !water?.deep?.length ? null : out(DEPTH, shown.jal, [{ title: "In " + city.name, count: water.area.toFixed(1) + " km² under water", inside: true, rows: water.deep.slice(0, 6).map((p) => ({ ...p, color: classOf(DEPTH, p.value)?.color ?? DEPTH[0].color })) }], "Water over the mapped ground, average depth.");
+  if (key === "landslide" && (value || slopesOf(city))) return null; // the numbers on the map and the list beside it say it already
   if (value) {
     const field = testField(key, city, value, epicentre), groups = [];
     // One town for each stretch of the way, so that the list runs from the sea to the city.
     if (key === "cyclone") groups.push({ title: "On the way to " + city.name, rows: [[330, 450], [240, 330], [170, 240], [110, 170], [40, 110]].flatMap(([from, to]) => hardest(way.filter(near(from, to)).map((p) => ({ ...p, value: field.reach(p.point) })), field.scale, { most: 1 })) });
     if (field.near) groups.push(inCity(field.near, field.scale));
-    return out(field.scale, shown[key], groups, { cyclone: "Estimated. High ground catches more wind.", bhu: "Estimated. Low ground by the rivers shakes more.", landslide: "Estimated from how steep the ground is." }[key]);
+    return out(field.scale, shown[key], groups, { cyclone: "Estimated. High ground catches more wind.", bhu: "Estimated. Low ground by the rivers shakes more." }[key]);
   }
   if (key === "cyclone" && row.tracks?.length) {
     const reach = (point) => Math.max(...row.tracks.map((t) => zoneAt(t, point)));
@@ -204,17 +216,24 @@ export function shapes(key, row, city, value = 0, { epicentre = null, water = nu
     }
     if (!value) focus.push(...circle(city.center, 300, 4).map(([lng, lat]) => ({ lng, lat })));
   }
-  if (key === "landslide") {
-    const slopes = value ? testField(key, city, value) : null, rain = value ? null : rainField(row, city);
+  const steep = key === "landslide" ? slopesOf(city) : null;
+  if (steep) {
+    // All steep ground beside houses as a quiet line, and in red what can slide after this much rain.
+    const mm = value || (row.amount ?? 0), wet = wetAfter(row, mm), limit = limitAngle(wet), red = value || slopeLevel(soilNow(row.soil)?.wet ?? null, mm) ? loose(steep, wet) : [];
+    for (const p of steep.places) for (const rings of steepGround(p, 12)) areas.push({ rings, color: "#ffd45e", opacity: 0.16, near: true, hold: true, edge: " " });
+    for (const p of red) for (const rings of steepGround(p, Math.max(12.5, limit - 1.5))) areas.push({ rings, color: "#d3222a", opacity: 0.42, near: true, hold: true, edge: " " });
+    for (const p of steep.past) dots.push({ point: p, r: 5, near: true, color: "#6b1f3a", large: p.name + "\n" + monthOf.format(Date.parse(p.at)), tip: p.name + " · " + p.what });
+    focus.splice(0, 1, ...steep.places.slice(0, 9));
+  } else if (key === "landslide") {
+    const rain = value ? null : rainField(row, city);
     if (rain) areas.push(...layered(rain.bands, "mm", false, 0.18));
     for (const { id, mm } of row.around ?? []) {
       const c = cities.find((x) => x.id === id);
       if (!c || kmBetween(c.center, city.center) > NEAR_KM) continue; // only what surrounds this city
       dots.push({ point: c.center, r: 2.6 + Math.min(7, Math.sqrt(mm) * 1.1), color: rainColor(mm), soft: mm >= 0.1, label: mm >= 15.6 ? c.name : null, tip: c.name + " · " + mm + " mm in 24 hours" });
     }
-    focus.push(...circle(city.center, slopes?.near ? 27 : 280, 4).map(([lng, lat]) => ({ lng, lat })));
-    if (slopes?.near) areas.push(...layered(slopes.local, "mm/h", true, 0.2));
-    else if (value) areas.push({ ring: circle(city.center, 60 + value * 14), color: COLOR.test, opacity: 0.35, tip: "Test: slopes move " + value + " mm/h" });
+    focus.push(...circle(city.center, 280, 4).map(([lng, lat]) => ({ lng, lat })));
+    if (value) areas.push({ ring: circle(city.center, 30 + value * 0.6), color: COLOR.test, opacity: 0.3, tip: "Test: " + value + " mm of rain in a day" });
   }
   const reached = affected(key, row, city, value, { epicentre, water });
   if (value) for (const g of reached?.groups ?? []) for (const r of g.rows) dots.push({ point: r.point, r: g.inside ? 3.4 : 3, color: r.color, near: !!g.inside, place: true, label: null, large: r.name + "\n" + r.text, tip: r.name + " · " + r.text });

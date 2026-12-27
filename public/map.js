@@ -684,7 +684,7 @@ export async function createMap(box, on) {
     affect(spec) {
       if (!GL) return;
       const feature = (type, coordinates, properties) => ({ type: "Feature", properties, geometry: { type, coordinates } });
-      const data = collection(!spec ? [] : [...(spec.land ?? []).map((r) => feature("Polygon", [[...r, r[0]]], { kind: "land" })), ...spec.areas.flatMap((a) => { const rings = (a.rings ?? [a.ring]).map((r) => [...r, r[0]]), near = a.near ? 1 : 0; return [feature("Polygon", rings, { kind: "area", near, color: a.color, opacity: a.opacity }), ...(a.edge ? rings.map((r) => feature("LineString", r, { kind: "edge", near, color: a.color, width: a.thin ? (near ? 1.3 : 0.8) : 2.2, faint: a.thin ? (near ? 0.8 : 0.55) : 0.95, label: a.edge.trim() })) : [])]; }),
+      const data = collection(!spec ? [] : [...(spec.land ?? []).map((r) => feature("Polygon", [[...r, r[0]]], { kind: "land" })), ...spec.areas.flatMap((a) => { const rings = (a.rings ?? [a.ring]).map((r) => [...r, r[0]]), near = a.near ? 1 : 0; return [feature("Polygon", rings, { kind: "area", near, color: a.color, opacity: a.opacity, hold: a.hold ? 0.85 : 0.25 }), ...(a.edge ? rings.map((r) => feature("LineString", r, { kind: "edge", near, color: a.color, width: a.thin ? (near ? 1.3 : 0.8) : 2.2, faint: a.thin ? (near ? 0.8 : 0.55) : 0.95, label: a.edge.trim() })) : [])]; }),
         ...spec.lines.map((l) => feature("LineString", l.points.map(xy), { kind: l.dash || l.faint ? "dash" : "line", color: l.color, width: l.width * 1.4, faint: l.faint ? 0.5 : 1, label: l.note ?? l.ring ?? "" })),
         ...spec.dots.map((d) => feature("Point", xy(d.point), { kind: "dot", home: d.home ? 1 : 0, near: d.near ? 1 : 0, sort: d.home ? -1 : d.place ? 0 : 1, color: d.color, r: d.r * 1.5, opacity: d.soft ? 0.65 : 1, label: d.large ?? d.label ?? "" }))]);
       const source = map.getSource("affect");
@@ -699,7 +699,7 @@ export async function createMap(box, on) {
       map.addLayer({ id: "affect-land", type: "fill", source: "affect", maxzoom: 9, filter: only("land"), paint: { "fill-color": "#f1f3e6", "fill-outline-color": "#9fb5ad" } }, map.getStyle().layers.find((l) => l.type !== "background")?.id);
       const above = map.getStyle().layers.find((l) => ["fill-extrusion", "custom", "symbol"].includes(l.type))?.id; // below the buildings and every name
       for (const near of [0, 1]) {
-        const end = near ? "-near" : "", fade = (full) => ["interpolate", ["linear"], ["zoom"], near ? 12.5 : 6.2, full, near ? 15 : 8.6, ["*", near ? 0.25 : 0.4, full]];
+        const end = near ? "-near" : "", fade = (full) => ["interpolate", ["linear"], ["zoom"], near ? 12.5 : 6.2, full, near ? 15 : 8.6, ["*", near ? ["to-number", ["get", "hold"], 0.25] : 0.4, full]];
         map.addLayer({ id: "affect-area" + end, type: "fill", source: "affect", filter: of("area", near), paint: { "fill-color": ["get", "color"], "fill-opacity": fade(["get", "opacity"]), "fill-antialias": false } }, above);
         map.addLayer({ id: "affect-edge" + end, type: "line", source: "affect", filter: of("edge", near), layout: { "line-join": "round" }, paint: { "line-color": ["get", "color"], "line-width": ["get", "width"], "line-opacity": ["get", "faint"] } }, above);
         map.addLayer({ id: "affect-value" + end, type: "symbol", source: "affect", filter: of("edge", near), layout: { ...words, "text-size": 11.5, "symbol-placement": "line", "symbol-spacing": 420, "text-max-angle": 40 }, paint: { ...ink, "text-halo-width": 2 } });

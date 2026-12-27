@@ -23,6 +23,7 @@ const mobileScripts = new Set(`
   crew-practice practice-report practice-sync mobile-shell
   hazard-desks resident-outlook outlook plain-words live-series
   danger-view danger city-maps contours coast crew-plan musi-grid test-meters command-runs live-strip scenery
+  river-height slopes
 `.trim().split(/\s+/).map(name => "/" + name + ".js"));
 const styles = /^\/(?:city|command|flood-desk|voice|resident|resident-outlook|danger-view|coordination|vendor\/maplibre\/maplibre-gl)\.css$/;
 const media = /^\/(?:(?:river|hyderabad|rescue|icons|cities)\.svg|resident\.webmanifest|(?:atlas|fonts|geo|pehara)(?:\/[\w.-]+)+\.(?:woff2|json|svg|png|webp|jpg|bin|pmtiles|glb))$/;
@@ -39,8 +40,9 @@ const qr = (url: string) => {
   return code.createDataURL(6,24);
 };
 
-/** A separate, deny-by-default listener. It never forwards an officer token or a login request. */
-export function mobileAccess(desk: Express, origin: string, crewLogin: (name: string) => Promise<string>, clock = Date.now) {
+/** A separate, deny-by-default listener. It never forwards an officer token or a login request.
+ *  `behind` is for a server: src/front-door.ts on this machine takes the encrypted calls and says so. */
+export function mobileAccess(desk: Express, origin: string, crewLogin: (name: string) => Promise<string>, clock = Date.now, behind = false) {
   const url = new URL(origin);
   const loopback = ["127.0.0.1","localhost"].includes(url.hostname);
   if (url.origin !== origin || !(url.protocol === "https:" || loopback && url.protocol === "http:"))
@@ -55,6 +57,7 @@ export function mobileAccess(desk: Express, origin: string, crewLogin: (name: st
   const info = { resident, loopback, qr: loopback ? null : qr(resident) };
   const app = express();
   app.disable("x-powered-by");
+  if (behind) app.set("trust proxy", "loopback");
   app.use((req,res,next) => {
     res.set({ "Cache-Control":"no-store", "X-Content-Type-Options":"nosniff", "X-Frame-Options":"DENY",
       "Permissions-Policy":"geolocation=(self), microphone=(self)", "Referrer-Policy":"no-referrer" });
@@ -140,7 +143,9 @@ export function startMobile(desk: Express, officerPort: number, env: NodeJS.Proc
   const origin = env.PEHARA_PHONE_ORIGIN || "http://127.0.0.1:3217";
   const bind = env.PEHARA_PHONE_BIND || "127.0.0.1";
   const url = new URL(origin);
-  const port = Number(url.port || (url.protocol === "https:" ? 443 : 80));
+  const behind = Number(env.PEHARA_PHONE_BEHIND) || 0; // the port on this machine that the front door leads to
+  if (behind && (url.protocol !== "https:" || bind !== "127.0.0.1")) throw Error("Behind the front door the phones need its https address, and the entry stays on this machine.");
+  const port = behind || Number(url.port || (url.protocol === "https:" ? 443 : 80));
   if (port === officerPort || !isIPv4(bind) || bind === "0.0.0.0" ||
       (bind !== "127.0.0.1" && (url.protocol !== "https:" || ["127.0.0.1","localhost"].includes(url.hostname))))
     throw Error("Choose a separate phone port and a single network interface with HTTPS.");
@@ -151,9 +156,9 @@ export function startMobile(desk: Express, officerPort: number, env: NodeJS.Proc
     });
     if (!login.ok) throw Error("Crew unavailable");
     return z.string().min(1).parse((await login.json()).token);
-  });
+  }, Date.now, !!behind);
   const ready = () => { desk.locals.mobile = access; console.log("Residents: " + access.info.resident); };
-  const server = url.protocol === "https:"
+  const server = url.protocol === "https:" && !behind
     ? createServer({ minVersion:"TLSv1.2", cert:readFileSync(env.PEHARA_TLS_CERT!), key:readFileSync(env.PEHARA_TLS_KEY!) },access.app).listen(port,bind,ready)
     : access.app.listen(port,bind,ready);
   server.once("close", () => { delete desk.locals.mobile; });

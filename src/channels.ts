@@ -69,12 +69,14 @@ export class Channels {
   #meant?: (text: string, from: string) => { text: string; sure: boolean } | null;
   #rang = new Map<string, number>();
   #again = 8000;
+  #look = 60_000;
 
-  constructor(env: Env, intake: Inbox, get: Get = fetch, speak: Speak | null = null, about: { demo: boolean; again?: number; phone?: LineIn; commands?: { command: string; description: string }[]; meant?: (text: string, from: string) => { text: string; sure: boolean } | null } = { demo: true }) {
+  constructor(env: Env, intake: Inbox, get: Get = fetch, speak: Speak | null = null, about: { demo: boolean; again?: number; look?: number; phone?: LineIn; commands?: { command: string; description: string }[]; meant?: (text: string, from: string) => { text: string; sure: boolean } | null } = { demo: true }) {
     this.#meant = about.meant;
     this.#phone = about.phone;
     this.#commands = about.commands;
     this.#again = about.again ?? this.#again;
+    this.#look = about.look ?? this.#look;
     this.#calls = new Calls({ receive: (m) => intake.receive(m), needs: (via, from) => intake.needs?.(via, from) ?? [], missed: (via, id, from) => intake.missed?.(via, id, from) }, about.demo);
     this.#speak = speak;
     this.#demo = about.demo;
@@ -397,7 +399,24 @@ export class Channels {
         return this.#env.SMS_NUMBER ? { url: "sms:" + this.#env.SMS_NUMBER.replace(/[^+\d]/g, "") + (this.#env.SMS_KEYWORD?.trim().toLowerCase() === "all" ? "" : "?body=" + encodeURIComponent((this.#env.SMS_KEYWORD?.trim() || "FLOOD") + " ")) } : {};
       });
     };
-    if (this.#env.PUBLIC_HOOK_URL) return ready(this.#env.PUBLIC_HOOK_URL.trim().replace(/\/$/, ""));
+    if (this.#env.PUBLIC_HOOK_URL) {
+      const link = this.#env.PUBLIC_HOOK_URL.trim().replace(/\/$/, "");
+      await ready(link);
+      // This address stays, so nothing here notices when another desk starts and takes the line. Look, and take it back.
+      if (sms) {
+        const look = setInterval(async () => {
+          if (this.#stopped) return clearInterval(look);
+          if (this.#links.sms.state !== "on") return;
+          const all = await this.#sms("webhooks").catch(() => null);
+          if (!Array.isArray(all) || all.some((x: { url?: string }) => x.url === link + "/hooks/sms/" + this.#secret)) return;
+          console.warn("SMS: another desk took the line. This one takes it back.");
+          this.#set("sms", { state: "wait", note: "Taking the line back" });
+          void ready(link);
+        }, this.#look);
+        look.unref();
+      }
+      return;
+    }
     this.#tunnel = publicLink(port, { ready: (url) => void ready(url), down });
   }
 }

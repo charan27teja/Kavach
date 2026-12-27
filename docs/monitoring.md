@@ -47,14 +47,14 @@ The monitoring page notices a danger, an officer decides, and every phone with t
 
 ## Test a hazard
 
-Each card has a **Test** slider with a threshold marker and numeric input. Open the hazard in the list and press **Test this alert**. While no test runs, the page shows only real readings. The public charts remain connected while a test runs. Test values are independent of provider measurements and are never sent to public feeds or emergency authorities.
+Every open hazard has a slider with a threshold marker and numeric input, right under its real reading. While it stands at zero, the page shows only real readings. The public charts remain connected while a test runs. Test values are independent of provider measurements and are never sent to public feeds or emergency authorities.
 
 | Card | Exercise reading | Test threshold |
 | --- | --- | --- |
 | Flood | River rise | 4 m |
 | Earthquake | Ground acceleration | 80 mg (0.08 g) |
 | Cyclone | Wind gust | 90 km/h |
-| Landslide | Slope movement | 8 mm/h |
+| Landslide | Rain in a day | 65 mm |
 
 While a slider is above zero, the graph and the number of that hazard follow it. The line is marked **Test**, carries the limit in red and starts from zero. The real reading steps back to one small line underneath, and the real graph returns at zero or with **Live**. The movement of a test line is invented, and it crosses the limit only when the slider does.
 
@@ -73,6 +73,13 @@ The separate automatic drill API at `/api/command/watch/:region` remains availab
 - The page has one large map and the list of readings beside it. A press on a hazard opens its graph, its test and its picture on the map. A second press returns to the whole region. **Zoom into Hyderabad 3D** flies from there down between the standing buildings and back.
 - The ground is real. From far away it is NASA Blue Marble (public domain), around Hyderabad one pass of Sentinel-2 on 13 December 2026 (contains modified Copernicus Sentinel data 2026). Both are tinted in the colours of Pehara by `scripts/hyderabad/sky.py` and stored in `public/geo`, so they need no internet. The white outline is Telangana (OpenStreetMap contributors). No national border is drawn.
 - **Nothing on the page can be played or moved in time.** The strip under the map says when the clouds were seen (Meteosat infrared through EUMETView, contains modified EUMETSAT Meteosat data 2026), the wind in the city now and in steps of the next 24 hours. The moving lines are the wind of this hour from NOAA GFS through PacIOOS, one value for every degree. A picture of the clouds is used once it is an hour old, because newer ones need a licence.
+- **The height of the Musi is measured, not modelled.** `src/river.ts` reads two public services, without a key. Only the station and a date are sent.
+  - The [Central Water Commission](https://ffs.india-water.gov.in/) gauge at Valigonda (`040-LKDHYD`), 58 km downstream, in metres above its zero. It is asked once an hour for the past seven days. It reports three times a day in the dry season and every hour in a flood. There is no public gauge inside the city, so the page never gives a height for the city itself.
+  - The daily report of the [Hyderabad water board](https://bms.hyderabadwater.gov.in/wlrreport/showreport1.aspx) on Osman Sagar and Himayat Sagar, the two lakes above the city. It is asked every six hours and goes back up to seven days, because the board leaves out holidays. The page shows how far each lake is below full, and the date of the report.
+  - Watch: a lake 0.3 m or less below full, or the gauge up by 0.3 m in a day (0.2 m in six hours). Danger: a nearly full lake that takes in 0.5 TMC or more in a day, or the gauge at 4.5 m, or up by 1 m in a day (0.5 m in six hours). These are our own limits, set from one flood. On 26 September 2025 both lakes were less than 0.25 m below full, which gives a watch. The gauge rose from 3.28 m at 10 pm to 4.58 m at 3 am and 5.29 m at 7 am on the 27th, which gives danger. They are not official warning levels. Lakes that stay full through a wet month keep the page on watch.
+  - A gauge reading older than 36 hours and a lake report older than eight days are called old and no longer count as calm. The last answers are kept in `var/pehara-river.json`.
+  - The commission allows [non-commercial use with credit](https://cwc.gov.in/terms-use). A real service needs its permission, and that of the water board.
+  - The flow of the river model stands under it, folded.
 - `src/sky.ts` fetches one new cloud picture an hour and the wind and rain of the region every six hours, and keeps them in `var/pehara-sky`. Only the region and a time are sent. Without an answer the ground stays and the strip says that it is waiting.
 
 **Contours.** A test draws lines of equal strength: wind from the sea to the city in the classes of the India Meteorological Department, shaking in the classes of the USGS ShakeMap, and steep ground for a landslide. Without a test, the wind zones published by GDACS and the 24-hour rain forecast between the cities are drawn. **Affected areas** on the map lists the towns on the way and the areas of Hyderabad, the hardest hit first. All values of a test are estimates: `public/contours.js` works them out from the slider, the distance and the height of the ground (`public/geo/ground-hyderabad.json`, made by `scripts/hyderabad/mesh.py` from our own height map). They are not a forecast. Storm paths, the cone of uncertainty and the reach of 60, 90 and 120 km/h winds come from GDACS. When no storm is active, the last one is a thin white line and named as the last. `data/past-cyclones.json` keeps two of them for a desk without internet. Earthquakes are drawn with rings of 150, 300 and 500 km around the city. Rain shows the cities within 600 km. The screens name no far place: the ground sensor is called the regional sensor there, and its station is named below. The flood map uses the ground beside the Musi, and its water appears only in a test, because no river height is measured.
@@ -96,3 +103,28 @@ Run `npm run exercise` and open [the reporting exercise](http://127.0.0.1:3100/e
 For optional Gemini review of fictional text, pass a local, untracked configuration file with `npm run exercise -- <path>`. Set `GEMINI_API_KEY` and `PEHARA_TEXT_REVIEW=true` there. The browser asks before sharing the selected report text. Cancel uses local review. The reader accepts audio or images as an internal interface for S01, but this route only submits text. Never send personal material. The persistent command desk stays isolated from model calls.
 
 Run `npm run check` and `npm test` before sharing changes.
+
+## Do this now
+
+When the Musi is on watch or in danger, Flood on the Monitoring page opens with a list of what to do first. Pehara proposes, the officer decides.
+
+- **When it appears.** `riverHeight(musi).level` in `public/river-height.js` is 0 calm, 1 watch, 2 danger, and null without a fresh reading. The list follows this level, not a depth: the gauge stands 58 km downstream and no public gauge stands inside the city. In a test it follows the slider (watch from 3 m, danger from 4 m).
+- **The order.** `public/geo/first.json` holds how far the river must rise to reach each area that flooded in 2025, the hospitals, the bus stations and two schools, and the nearest dry ground for a boat and for people. `node scripts/hyderabad/first.mjs http://127.0.0.1:3215` makes it again. The heights are right to about a metre. The rules are in `public/do-now.js`.
+- **Watch** only prepares: free boats to the river, a word to the first places. **Danger** also closes the two low crossings and moves people out, lowest ground first.
+- **Approve** sends all free boats together. They drive along the streets and wait on dry ground. A boat that is given a report leaves the list. A boat with a report is never taken away from it. "Mark done" is a tick by the officer: Pehara does not call a hospital by itself.
+- **Checked by people.** Open flood reports within 1 km of a listed area confirm the alarm and move that area up. Several posts of one public account count once. If the gauge is calm but people report water beside the river, the page says so.
+- **Kept by the desk** in `plan_steps` and `plan_boats` (`src/plan-steps.ts`, `/api/command/plan`, officers only). Ticks expire after 24 hours. Ending a test empties its list and puts its boats back. A test never ends a real alarm.
+
+For the message to the administrator: the server has the readings in `musi` of `/api/v1/environment/hyderabad`, and `riverHeight(musi)` gives the level and one sentence that says why. It has no page code in it, so the server can use the same function.
+
+## Landslide
+
+Slopes come down when steep ground is full of water and more rain arrives. The section shows these three things for Hyderabad.
+
+- **How wet the ground is.** [NASA POWER](https://power.larc.nasa.gov/) publishes `GWETTOP`, the wetness of the top of the soil, for every day, about three days late, free and without a key. `src/soil.ts` reads 45 days twice a day. One value stands for a square of about 50 km, so it describes the whole city, not one slope. On 13 October 2020, the day of the Bandlaguda collapse, it was 97%.
+- **The rain** of the next 24 hours, from the forecast the desk already has.
+- **The slopes.** `python scripts/hyderabad/slopes.py` finds buildings within 70 m of ground of 12 degrees or more and writes `public/geo/slopes.json`: 12 places, the number of buildings, the nearest school on flat ground, and three past collapses with their sources. The height map is smoothed over 40 m, so a real cut or wall is steeper than the number.
+
+**Limits, our own.** Watch from 15.6 mm of rain in a day, or when the ground is 85% wet. Danger from 64.5 mm (heavy rain of the India Meteorological Department), or from 35 mm on ground that is 80% wet. In the NASA series from 2015 to 2026 that last case happened on 14 days, and 13 October 2020 is one of them. A cloudburst on dry ground at a building site, like Bachupally on 7 May 2024, can only be caught by the rain.
+
+**Which slopes can slide** is an estimate in `public/slopes.js`: loose ground stands up to about 28 degrees when it is dry and 14 when it is full of water. The slider adds rain to the wetness of today. No sensor stands on any slope, and the page says so.
