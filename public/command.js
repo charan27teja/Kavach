@@ -361,7 +361,7 @@ function recent() {
 function note(i, newest) {
   const { icon: sign, label: name } = sources[i.report.channel], parent = parentOf(i), added = newest && i.events.some((e) => e.action === "update");
   return h("button", { type: "button", class: "note" + (i.status === "delivered" && !parent ? " fresh" : ""), "data-id": i.id, onclick: () => inspect(parent ?? i.id) }, h("i", {}, icon(sign, 19)),
-    h("span", {}, h("span", { class: "line" }, h("strong", {}, place(i)), ago(newest ? latestAt(i) : i.receivedAt)), h("q", {}, added ? i.report.details.split("\n").at(-1) : i.report.details), translated(i),
+    h("span", {}, h("span", { class: "line" }, h("strong", {}, title(i)), ago(newest ? latestAt(i) : i.receivedAt)), h("q", {}, added ? i.report.details.split("\n").at(-1) : i.report.details), translated(i),
       h("span", { class: "line quiet" }, h("span", {}, i.post?.private ? "Direct message" : name), parent ? h("span", {}, icon("merge", 15), newest ? "Merged with an earlier report" : "Joined")
         : twins(i).length ? h("span", { class: "ask" }, icon("merge", 15), "Same people?") : added ? h("span", {}, icon("update", 15), "Added to this report") : null)));
 }
@@ -518,6 +518,7 @@ function happened(i, e, n) {
   if (!n && i.resident?.recording) return ["Voice recording received", "microphone"];
   if (!n && i.resident?.spoken) return ["Voice report received", "microphone"];
   if (data.links.some((l) => l.at === e.at && (l.parent === i.id || l.witness === i.id))) return ["Two reports joined", "merge"];
+  if (e.status === "delivered" && i.sos) return ["SOS received " + ({ bluetooth: "by Bluetooth", internet: "over the internet", sms: "by SMS" })[i.sos.ways[0]], sources.relay.icon];
   if (e.status === "delivered") return ["Received " + sources[i.report.channel].by, sources[i.report.channel].icon];
   if (e.status === "acknowledged") return ["Report reviewed", "check"];
   if (e.status === "assigned") return ["Crew sent", "send"];
