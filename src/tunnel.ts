@@ -23,15 +23,18 @@ export const passes = (url: string) => new Promise<boolean | null>((done) => {
  * program can go on running with a dead link, so the address itself is checked too. One that worked before and is gone three
  * times in a row is replaced. A new one gets time until its name is known.
  */
-export function openLink(port: number, on: { ready(url: string): void; down(why: string): void }, run = command(port), again = 12_000, watch: { every: number; alive(url: string): Promise<boolean | null> } = { every: 10_000, alive: passes }) {
+export function openLink(port: number, on: { ready(url: string): void; down(why: string): void }, run = command(port), again = 12_000, watch: { every: number; alive(url: string): Promise<boolean | null> } = { every: 10_000, alive: passes }, patience = 60_000) {
   let child: ChildProcess, timer: NodeJS.Timeout | undefined, look: NodeJS.Timeout | undefined, closing = false, told = "";
   const down = (why: string) => { if (why !== told) on.down((told = why)); };
   const open = () => {
     let address = "", registered = false, missing = false, log = "";
     child = spawn(run[0], run.slice(1), { stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
+    // A program that starts while the network is down can hang for ever without a link. Then a new one is tried.
+    const early = child, stuck = setTimeout(() => { if (!registered && !closing) early.kill(); }, patience);
+    stuck.unref();
     child.on("error", () => { missing = true; down("Run npm run link once to install the free link"); });
     child.on("exit", () => {
-      clearInterval(look);
+      clearInterval(look); clearTimeout(stuck);
       if (closing || missing) return;
       if (registered || !told) down("The public link closed. Trying again");
       timer = setTimeout(open, again);

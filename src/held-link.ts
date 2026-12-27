@@ -14,7 +14,7 @@ export function heldLink(port: number, file = FILE): string | null {
   } catch { return null; }
 }
 /** Uses the held link and follows it when it changes. Opens an own one when nobody holds any. */
-export function publicLink(port: number, on: { ready(url: string): void; down(why: string): void }, file = FILE): () => void {
+export function publicLink(port: number, on: { ready(url: string): void; down(why: string): void }, file = FILE, watch: { every: number; alive(url: string): Promise<boolean | null> } = { every: 12_000, alive: passes }): () => void {
   let now = heldLink(port, file), own: (() => void) | null = null;
   if (!now) return openLink(port, on);
   on.ready(now);
@@ -24,7 +24,16 @@ export function publicLink(port: number, on: { ready(url: string): void; down(wh
     if (next) on.ready((now = next)); else if (!existsSync(file)) { clearInterval(look); own = openLink(port, on); }
   }, 3000);
   look.unref();
-  return () => { clearInterval(look); own?.(); };
+  // The program can hold on to a link that is dead. The desk says so instead of "on", and is back as soon as the link is.
+  let failed = 0, busy = false;
+  const check = setInterval(async () => {
+    if (busy || own || !now) return;
+    busy = true; const url = now, ok = await watch.alive(url); busy = false;
+    if (ok === null || own || url !== now) return;
+    if (ok) { if (failed >= 3) on.ready(url); failed = 0; } else if (++failed === 3) on.down("The public link does not answer. A new one is opened");
+  }, watch.every);
+  check.unref();
+  return () => { clearInterval(look); clearInterval(check); own?.(); };
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.argv[2] ?? 3100), file = process.argv[3] ?? FILE, forget = () => rmSync(file, { force: true });
