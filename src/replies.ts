@@ -1,7 +1,7 @@
 // Every automatic reply, word for word. Gemini never writes to the public: a reply must not
 // promise a rescue that nobody has sent. A native speaker should check the Hindi and Telugu.
 export type Lang = "en" | "hi" | "te";
-export type Line = "phone" | "numbered" | "hello" | "where" | "closer" | "got" | "many" | "pin" | "exact" | "added" | "person" | "unread" | "outside" | "sent" | "arrived" | "aboard" | "landed" | "closed" | "nocall" | "tips" | "kind" | "far" | "understood" | "standing" | "noted" | "exactly" | "unclear" | "count" | "spot" | "received" | "flooded" | "askAll" | "askPlace" | "askCount" | "joined" | "review" | "nature" | "cause" | "askNature" | "askCause" | "alert" | "update";
+export type Line = "phone" | "numbered" | "hello" | "well" | "where" | "closer" | "got" | "many" | "pin" | "exact" | "added" | "person" | "unread" | "outside" | "sent" | "arrived" | "aboard" | "landed" | "closed" | "nocall" | "tips" | "kind" | "far" | "understood" | "standing" | "noted" | "exactly" | "unclear" | "count" | "spot" | "received" | "flooded" | "askAll" | "askPlace" | "askCount" | "joined" | "review" | "nature" | "cause" | "askNature" | "askCause" | "alert" | "update";
 
 const lines: Record<Line, Record<Lang, string>> = {
   hello: {
@@ -54,6 +54,7 @@ const lines: Record<Line, Record<Lang, string>> = {
     hi: "पहरा आपातकालीन डेस्क\nआपकी रिपोर्ट अपडेट हो गई है: {place}।\nप्राथमिकता: {level}।\n\nरेस्क्यू डेस्क को आपका संदेश दिख रहा है। टीम निकलते ही आपको यहाँ संदेश मिलेगा।\n\nफ़ोन चालू रखें। हालत बिगड़े तो तुरंत लिखें।",
     te: "పెహరా అత్యవసర డెస్క్\nమీ రిపోర్ట్ అప్‌డేట్ అయింది: {place}.\nప్రాధాన్యత: {level}.\n\nరెస్క్యూ డెస్క్‌కు మీ సందేశం కనిపిస్తోంది. బృందం బయలుదేరగానే మీకు ఇక్కడ సందేశం వస్తుంది.\n\nఫోన్ ఆన్‌లో ఉంచండి. పరిస్థితి విషమిస్తే వెంటనే రాయండి.",
   },
+  well: { en: "Good to hear. The desk has noted that you are safe, and an officer will check it. If anything changes, write again.", hi: "यह सुनकर अच्छा लगा। डेस्क ने नोट कर लिया है कि आप सुरक्षित हैं, और एक अधिकारी इसकी जाँच करेगा। कुछ बदले तो फिर लिखें।", te: "సంతోషం. మీరు క్షేమంగా ఉన్నారని డెస్క్ నమోదు చేసింది, ఒక అధికారి దాన్ని పరిశీలిస్తారు. ఏదైనా మారితే మళ్ళీ రాయండి." },
   person: { en: "Someone at the desk will read your message.", hi: "कंट्रोल रूम से कोई आपका संदेश पढ़ेगा।", te: "కంట్రోల్ రూమ్‌లో ఒకరు మీ సందేశం చదువుతారు." },
   unread: {
     en: "We could not read this. Please type your message, with your location and the number of people.",

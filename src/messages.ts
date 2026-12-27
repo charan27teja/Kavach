@@ -168,8 +168,8 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
   // ---------- Reading ----------
   /** `secret`: perhaps a private text, so nobody but our own model may see it. */
   async function read(text: string, secret = false, call = false): Promise<Facts> {
-    const own = answers(text), full = (f: { about: Facts["about"]; people: number | null; place: string | null; priority: Facts["priority"]; language: string; english: string }): Facts =>
-      ({ ...f, people: f.people || null, place: f.place ?? "", hazard: hazardOf(f.english) ?? hazardOf(own), depth: depthOf(f.english + "\n" + own), by: "model" });
+    const own = answers(text), full = (f: { about: Facts["about"]; people: number | null; place: string | null; priority: Facts["priority"]; language: string; english: string; hazard?: Hazard | "none" }): Facts =>
+      ({ ...f, people: f.people || null, place: f.place ?? "", hazard: hazardOf(f.english) ?? hazardOf(own) ?? (f.hazard && f.hazard !== "none" ? f.hazard : null), depth: depthOf(f.english + "\n" + own), by: "model" });
     // The quick reader comes first. Gemma answers when it cannot, and alone when a text may be private.
     if (o.backup && !secret) try {
       let late: NodeJS.Timeout | undefined;
@@ -181,7 +181,7 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
     if (allowed && (!model.ready || await model.ready())) try {
       const id = randomUUID(), stop = AbortSignal.timeout(READ_MS);
       const r = await model.read({ id, revision: 1, report: { clientReportId: id, region: o.home, hazard: "other", channel: "sms", details: text.slice(0, 1000), priority: "standard", people: null } }, stop);
-      if (r !== "complex") return full(r);
+      if (r !== "complex") return full({ ...r, hazard: undefined }); // our own model only repeats the kind that it was given
     } catch { console.warn("Messages: the text model did not answer."); }
     return byRules(text);
   }
@@ -445,7 +445,19 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
       const facts: Partial<Facts> = { people: whole.by === "model" ? whole.people : alone.people, place: alone.place || whole.place, priority: rank[whole.priority] > rank[alone.priority] ? whole.priority : alone.priority, hazard: alone.hazard ?? whole.hazard, depth: alone.depth !== "unknown" ? alone.depth : whole.depth, by: alone.by, english: "" };
       return void await reply(key, add(open, words, alone.about === "safe" ? { priority: alone.priority } : facts, exact), false, !!exact, had); // an all-clear never closes a report by itself
     }
-    const report = newSms || alone.about === "rescue" || (alone.about === "other" && alone.hazard && (alone.place || exact || alone.by === "rules"));
+    // Somebody who only says that they are safe belongs to the report they sent before. An officer still closes it.
+    if (newSms && alone.by === "model" && alone.about === "safe" && !alone.hazard && !alone.people) {
+      const last = db.prepare("SELECT c.incident FROM message_cases c JOIN incidents i ON i.id=c.incident WHERE c.thread=? ORDER BY i.rowid DESC LIMIT 1").get(key), i = last && store.get(String(last.incident))?.incident;
+      if (i && i.status !== "rescued" && now() - Date.parse(i.receivedAt) < 24 * 3600_000) {
+        add(i, words, { priority: i.report.priority });
+        db.prepare("UPDATE message_log SET incident=? WHERE id=?").run(i.id, id);
+        return void await tell(key, "well");
+      }
+    }
+    // Every text that could be an emergency is a report. Only what the model calls something else, and what names no danger, no people and no
+    // urgency anywhere, is answered and left with the messages, where an officer can still see it.
+    const idle = newSms && alone.by === "model" && alone.about !== "rescue" && !alone.hazard && !alone.people && alone.depth === "unknown" && alone.priority === "standard" && !urgent(words) && !distress(words);
+    const report = newSms && !idle || alone.about === "rescue" || (alone.about === "other" && alone.hazard && (alone.place || exact || alone.by === "rules"));
     if (!report) {
       const person = alone.about !== "other"; // a question, or somebody who says they are safe
       if (person) db.prepare("UPDATE message_log SET waits=1 WHERE id=?").run(id);
