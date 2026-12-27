@@ -1,0 +1,11 @@
+# Only what the server needs, and never a key or a report.
+*
+!package.json
+!package-lock.json
+!public
+!data
+!models
+!src
+**/.env*
+**/*.sqlite*
+**/*.key

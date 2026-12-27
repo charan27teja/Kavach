@@ -35,6 +35,7 @@ import type { PracticeReaders } from "./report-queue.ts";
 import { region, reportInput, type ReportInput } from "./shared/contracts.ts";
 import { silentDesk } from "./silent-desk.ts";
 import { planSteps } from "./plan-steps.ts";
+import { linesElsewhere } from "./deployment.ts";
 import { sosDesk } from "./sos-desk.ts";
 import { startRadio } from "./sos-radio.ts";
 import { supportDesk } from "./support-desk.ts";
@@ -374,7 +375,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   // The suggestions have a call budget of their own, so a busy desk never delays reading a message.
   const adviser = gemini ? createLiveGateway(2, [...CONFIG.MODELS].reverse().filter((m) => m !== CONFIG.MODELS[0])) : null; // never the model that reads the calls for help
   const app = pehara({ environment, storms, ground, sky, river, soil, practiceReaders: readers, hear: listener(process.env), backup: backupReader(process.env), everywhere: process.env.PEHARA_CITIES?.trim() === "all", reader, adviser, voice: gemini ? { key: gemini } : null, answers: "var/pehara-answers.json", file: "var/pehara-exercise.sqlite", key });
-  const accounts = [BlueskyAccount.from(process.env, app.locals.tagged, "var/pehara-bluesky.json"), XAccount.from(process.env, app.locals.tagged, "var/pehara-x.json")];
+  // Only one desk may answer posts, texts and calls. Once a server does, the laptops leave them alone.
+  const elsewhere = linesElsewhere(process.env), lines = elsewhere ? Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(TELEGRAM_|SMS_GATE_|TWILIO_)/.test(k))) : process.env;
+  if (elsewhere) console.log("Telegram, SMS, Bluesky and calls belong to " + elsewhere + ". This desk leaves them alone (PEHARA_LINES=here takes them back).");
+  const accounts = elsewhere ? [] : [BlueskyAccount.from(process.env, app.locals.tagged, "var/pehara-bluesky.json"), XAccount.from(process.env, app.locals.tagged, "var/pehara-x.json")];
   app.listen(port, "127.0.0.1", (error?: Error) => { // Express also calls this when the port cannot be opened
       if (error) {
         console.error((error as NodeJS.ErrnoException).code === "EADDRINUSE" ? "Port " + port + " is in use. Close the other copy of Pehara first, or set PORT." : error.message);
@@ -392,7 +396,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       // Residents get their own port. Officer pages do not exist there.
       try { startMobile(app, port, process.env).on("error", (e) => console.warn("The resident entry did not open: " + e.message)); } catch (e) { console.warn("The resident entry did not open: " + (e as Error).message); }
       app.locals.cable = cable(3217, process.env);
-      app.locals.lines = openLines(app.locals.messages, process.env, process.argv.includes("--phone") ? answerCalls(port, key) : undefined);
+      app.locals.lines = openLines(app.locals.messages, lines, !elsewhere && process.argv.includes("--phone") ? answerCalls(port, key) : undefined);
       if (process.platform === "win32" && process.env.PEHARA_BLUETOOTH?.trim().toLowerCase() !== "off") app.locals.radio = startRadio(app.locals.sos, console.log, app.locals.callMe, app.locals.alerts);
     }).on("close", () => { environment.stop(); storms.stop(); ground.stop(); sky.stop(); river.stop(); soil.stop(); app.locals.radio?.close(); app.locals.cable?.close(); app.locals.lines?.stop(); for (const account of accounts) account?.stop(); });
 }

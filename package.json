@@ -12,6 +12,8 @@
     "pehara": "node --env-file-if-exists=.env src/pehara.ts",
     "desktop": "node desktop/install.mjs",
     "connect": "node scripts/connect.mjs",
+    "cloud": "node src/cloud.ts",
+    "move": "node scripts/move.mjs",
     "gemma": "node models/gemma/connect.mjs",
     "hold-link": "node src/held-link.ts",
     "gemini": "node --env-file-if-exists=.env scripts/check-gemini.ts",
