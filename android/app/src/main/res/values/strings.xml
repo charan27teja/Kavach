@@ -180,6 +180,21 @@
     <string name="r1">Charge your phone and a torch.</string>
     <string name="r2">Put medicine, papers and water in one bag.</string>
     <string name="r3">Know the way to a safe place.</string>
+    <string name="about_you">About you</string>
+    <string name="about_why">So rescuers know who to look for. It is sent only when you call for help.</string>
+    <string name="my_name">Your name</string>
+    <string name="my_age">Age</string>
+    <string name="my_phone">Your phone number</string>
+    <string name="my_needs">What should rescuers know?</string>
+    <string name="n_walk">I cannot walk</string>
+    <string name="n_medicine">I need medicine</string>
+    <string name="n_pregnant">I am pregnant</string>
+    <string name="n_child">I have a small child</string>
+    <string name="n_senses">I see or hear badly</string>
+    <string name="about_open">Phones nearby can pick up your name and age by Bluetooth. Your number goes to the desk only, over the internet.</string>
+    <string name="skip">Skip</string>
+    <string name="add_name">Add your name</string>
+    <string name="optional">optional</string>
     <plurals name="heard_by"><item quantity="one">%d phone passes it on</item><item quantity="other">%d phones pass it on</item></plurals>
     <plurals name="people"><item quantity="one">%d person</item><item quantity="other">%d people</item></plurals>
 </resources>

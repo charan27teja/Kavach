@@ -228,6 +228,7 @@ export function pehara(options: { regional?: boolean; ground?: ReturnType<typeof
     app.locals.support = support.store;
     app.use(support.router);
   }
+  const finders = new Map<string, ReturnType<typeof placeFinder>>(), finder = (id: string) => finders.get(id) ?? finders.set(id, placeFinder(id)).get(id)!;
   // Calls for help from phones without internet: by Bluetooth, by SMS, or brought by another phone.
   const near = new Map<string, { name: string; point: { lat: number; lng: number } }[]>();
   const sos = app.locals.sos = sosDesk(desk.locals.incidents, {
@@ -237,6 +238,7 @@ export function pehara(options: { regional?: boolean; ground?: ReturnType<typeof
         ...((places[city]?.hoods ?? []) as [string, number, number][]).map(([name, lat, lng]) => ({ name, point: { lat, lng } }))]);
       return near.get(city)!;
     },
+    beside: (city, point) => { const words = finder(city).beside(point); return /^Near /.test(words) ? words : null; },
   });
   app.use(sos.router);
   // "Call me" in the app. The same wish comes by Bluetooth many times and perhaps by internet too, and rings once.
@@ -256,7 +258,6 @@ export function pehara(options: { regional?: boolean; ground?: ReturnType<typeof
     res.status(callMe(wish) ? 200 : 429).json({ exercise: true });
   });
   // Telegram, SMS and ring-back calls. They reach the desk only once src/message-lines.ts opens the services.
-  const finders = new Map<string, ReturnType<typeof placeFinder>>(), finder = (id: string) => finders.get(id) ?? finders.set(id, placeFinder(id)).get(id)!;
   const inbox = app.locals.messages = messages(desk.locals.incidents, {
     ...(options.everywhere ? {} : { served: { ids: ["hyderabad"], km: loadCity().radiusKm } }), // the other cities are future scope
     cities, home: cityOf(process.env.MESSAGE_CITY?.trim() || "hyderabad")?.id ?? "hyderabad", usual: (id) => peharas[cityOf(id).pehara].hazard,

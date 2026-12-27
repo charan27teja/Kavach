@@ -28,7 +28,7 @@ import java.util.concurrent.TimeUnit
 class ScreensTest {
     private val app get() = RuntimeEnvironment.getApplication() as Application
     private val hub get() = Hub.of(app)
-    @Before fun set() { Hub.drop(); shadowOf(app).grantPermissions(*(SosService.needed() + listOf(android.Manifest.permission.ACCESS_FINE_LOCATION)).toTypedArray()); @Suppress("DEPRECATION") shadowOf(BluetoothAdapter.getDefaultAdapter()).setEnabled(true); app.getSharedPreferences("kavach", Context.MODE_PRIVATE).edit().clear().putString("desk", NOWHERE).putBoolean("welcomed", true).commit(); hub.reach.ask = { false } }
+    @Before fun set() { Hub.drop(); shadowOf(app).grantPermissions(*(SosService.needed() + listOf(android.Manifest.permission.ACCESS_FINE_LOCATION)).toTypedArray()); @Suppress("DEPRECATION") shadowOf(BluetoothAdapter.getDefaultAdapter()).setEnabled(true); app.getSharedPreferences("kavach", Context.MODE_PRIVATE).edit().clear().putString("desk", NOWHERE).putBoolean("welcomed", true).putBoolean("about", true).commit(); hub.reach.ask = { false } }
     @After fun drop() = Hub.drop()
 
     private fun start(): MainActivity = Robolectric.buildActivity(MainActivity::class.java).setup().get().also { rest(6000) }
@@ -227,5 +227,24 @@ class ScreensTest {
     @Test fun `the desk's list of warnings is read`() {
         val w = hub.reach.read("""{"now":1,"alerts":[{"id":4294967294,"hazard":"cyclone","level":1,"center":{"lat":17.385,"lng":78.4867},"km":46,"place":"All of Hyderabad","value":null,"test":true,"sentAt":1,"until":2000,"update":3},{"id":5,"hazard":"later","level":1,"center":{"lat":1,"lng":1},"km":1,"place":"x","value":1,"test":false,"until":1,"update":0}]}""").single()
         assertEquals(Warning(-2, 2000, 17.385, 78.4867, 46.0, Hazard.CYCLONE, Level.READY, true, null, 0, 3, "All of Hyderabad"), w)
+    }
+
+    private fun about(tag: String) {
+        app.getSharedPreferences("kavach", Context.MODE_PRIVATE).edit().putBoolean("welcomed", true).remove("about").commit()
+        val a = start(); assertTrue(says(a, a.getString(R.string.about_you))); shot(a, "$tag-a1-empty")
+        val fields = all(a.window.decorView).filterIsInstance<android.widget.EditText>(); fields[0].setText("Ravi Kumar"); fields[1].setText("34"); fields[2].setText("+919000000000")
+        touch(a, R.string.n_medicine); touch(a, R.string.n_walk); touch(a, R.string.n_walk); shot(a, "$tag-a2-filled"); touch(a, R.string.save)
+        assertEquals(Who("Ravi Kumar", 34, setOf(Need.MEDICINE)), hub.about()); assertFalse(says(a, a.getString(R.string.about_you)))
+        val b = start(); assertFalse("asked only once", says(b, b.getString(R.string.about_why)))
+    }
+    @Test fun `about you, English`() = about("en")
+    @Test @Config(qualifiers = "te-w360dp-h780dp-xhdpi") fun `about you, Telugu`() = about("te")
+    @Test @Config(qualifiers = "hi-w320dp-h640dp-xhdpi") fun `about you, small phone, Hindi`() = about("hi-small")
+    @Test fun `about you, very large letters at night`() { RuntimeEnvironment.setFontScale(1.3f); about("large") }
+    @Test fun `it can be skipped, and added later in the settings or during a call`() {
+        app.getSharedPreferences("kavach", Context.MODE_PRIVATE).edit().remove("about").commit()
+        val a = start(); touch(a, R.string.skip); assertTrue(hub.about().empty); hub.call(Hazard.FLOOD); hub.amend { it.copy(people = 2, where = Where.ROOF, depth = Depth.KNEE) }; hub.asked += "MOVE"; val b = start(); rest(2000)
+        touch(b, b.getString(R.string.my_name) + ": " + b.getString(R.string.add_name)); all(b.window.decorView).filterIsInstance<android.widget.EditText>()[0].setText("Asha"); touch(b, R.string.save); rest(3000)
+        assertEquals("Asha", hub.about().name); assertNotNull(hub.relay.mine); assertTrue("back at the call", says(b, "Asha")); shot(b, "more-20-call-name")
     }
 }

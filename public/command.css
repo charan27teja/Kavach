@@ -943,3 +943,10 @@ dialog .pair{margin-top:8px}
 .support summary strong{color:var(--ink);font-weight:650}
 .support li.none{color:var(--muted)}
 .support p,.support small{margin:8px 0 0;font-size:13px;color:var(--muted)}
+
+/* Who calls, from the app. */
+.caller {display:flex;align-items:center;gap:13px;padding:13px 15px;border-radius:18px;background:#e2f2ee;color:#0b3d44}
+.caller>i {flex:none;display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:#00695f;color:#fff}
+.caller strong {display:block;font-size:19px;font-weight:720;letter-spacing:-.02em}
+.caller small {font-size:14px;color:#3b5a60}
+.caller-place {display:flex;align-items:center;gap:6px;margin:2px 0 6px;font-size:15px;color:#3b5a60}

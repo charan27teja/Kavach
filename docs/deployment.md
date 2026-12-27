@@ -8,7 +8,7 @@ One server runs the desk day and night at one fixed `https://` address. Resident
 
 **Zaraar's agent**
 
-- Pull `teja`. It contains `zaraar` d967526. Please base new work on it, and hold pushes that change `src/channels.ts`, `src/message-lines.ts`, `src/pehara.ts` or `src/mobile-access.ts` until the switch.
+- Pull `teja`. It contains `zaraar` 8b8ed81. Please base new work on it, and hold pushes that change `src/channels.ts`, `src/message-lines.ts`, `src/pehara.ts` or `src/mobile-access.ts` until the switch.
 - **Do not restart the desk or `hold-link` that serves the SMS phone before the switch.** It keeps the line working until then.
 - **At the switch**, which arrives as a push that adds `data/deployment.json`: stop that desk and `hold-link`, pull, and only then start a desk again. From then on a desk on a laptop leaves Telegram, SMS, Bluesky and calls alone by itself.
 - **Leave the SMS phone as it is.** SMS Gate with Cloud Server on, battery saving off, RCS off. The server tells SMS Gate its address. The Twilio account and the phone that rings stay the same.

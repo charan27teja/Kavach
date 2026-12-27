@@ -78,11 +78,13 @@ class Reach(private val ctx: Context, private val relay: Relay, private val pref
         // Also after the desk said "safe": whether that is true is the one thing it still has to hear.
         val open = all.filter { if (it === relay.mine) it.answer != Answer.SAFE || it.brought < it.sos.update else it.answer == Answer.NONE }
         val now = System.currentTimeMillis()
-        if (fresh.isEmpty() && (open.isEmpty() || now - askedAt < 20_000) || now - askedAt < 3000) return
-        val send = (fresh + open).distinct().take(50).map { it to it.sos }
+        val name = relay.mine?.takeIf { !it.sos.safe && it.named != Who.edition(prefs) && !Who.of(prefs).empty }
+        if (fresh.isEmpty() && name == null && (open.isEmpty() || now - askedAt < 20_000) || now - askedAt < 3000) return
+        val send = (fresh + open).distinct().take(40).map { it to it.sos }
+        val edition = Who.edition(prefs); val about = send.flatMap { (h, s) -> if (h === relay.mine) relay.me(s.id) else h.parts.values }.take(50 - send.size)
         busy = true; askedAt = now; val where = address
         work.execute {
-            val got = runCatching { post(send.map { Packet.hex(Packet.encode(it.second)) }) }
+            val got = runCatching { post(send.map { Packet.hex(Packet.encode(it.second)) } + about.map(Packet::hex)) }
             main.post {
                 busy = false
                 got.onSuccess { list ->
@@ -91,10 +93,19 @@ class Reach(private val ctx: Context, private val relay: Relay, private val pref
                         val a = list.getOrNull(i) ?: Answer.NONE
                         if (a != Answer.NONE) { h.brought = maxOf(h.brought, s.update); h.answerAt = deskAt; if (a > h.answer) { h.answer = a; h.newsAt = deskAt } }
                     }
+                    relay.mine?.let { if (it.answer != Answer.NONE && send.any { (h, _) -> h === it }) { it.named = edition; number(it) } }
                     changed()
                 }.onFailure { Log.w(Air.TAG, "desk: ${it.message}") }
             }
         }
+    }
+    /** The number to call back on. Bluetooth can be heard by anybody, so it goes only this way. */
+    private fun number(h: Relay.Held) {
+        val n = prefs.getString("myPhone", "")!!; if (h.numbered || n.count { it.isDigit() } !in 8..15) return
+        h.numbered = true; val where = address; val id = h.sos.id
+        look.execute { val ok = runCatching { (URL("$where/api/v1/resident/sos/phone").openConnection() as HttpURLConnection).run { requestMethod = "POST"; connectTimeout = 5000; readTimeout = 5000; doOutput = true; setRequestProperty("content-type", "application/json"); setRequestProperty("x-session-id", session)
+            try { outputStream.use { it.write(JSONObject().put("id", "%08x".format(id)).put("number", n).toString().toByteArray()) }; responseCode == 200 } finally { disconnect() } } }.getOrDefault(false)
+            if (!ok) main.postDelayed({ h.numbered = false }, 15_000) }
     }
     /** The same wish as by Bluetooth. The desk rings once. */
     fun callMe(id: Int) { if (!reachable()) return; val where = address
@@ -174,7 +185,7 @@ class Reach(private val ctx: Context, private val relay: Relay, private val pref
             if (Build.VERSION.SDK_INT >= 33) ctx.registerReceiver(done, IntentFilter(SENT), Context.RECEIVER_NOT_EXPORTED) else ctx.registerReceiver(done, IntentFilter(SENT))
         }
         val back = PendingIntent.getBroadcast(ctx, update, Intent(SENT).setPackage(ctx.packageName).putExtra("update", update), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        runCatching { manager().sendTextMessage(number, null, Packet.sms(h.sos), back, null) }.onFailure { sms = Sms.FAILED; Log.w(Air.TAG, "sms", it) }
+        runCatching { manager().sendTextMessage(number, null, Who.sms(Packet.sms(h.sos), Who.of(prefs)), back, null) }.onFailure { sms = Sms.FAILED; Log.w(Air.TAG, "sms", it) }
     }
     private fun manager(): SmsManager = if (Build.VERSION.SDK_INT >= 31) ctx.getSystemService(SmsManager::class.java) else @Suppress("DEPRECATION") SmsManager.getDefault()
     fun reply(to: String, text: String) {

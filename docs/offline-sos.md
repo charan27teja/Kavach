@@ -83,3 +83,12 @@ Looked at and left out: Google Nearby Connections (needs connections and Play se
 - The app's ID is still `org.kavach.sos`, the old name. With a new one it would be a second app without the permissions that were given.
 
 Checks: `node --test tests/sos.test.ts` and `sh android/look.sh`. With `PEHARA_TEST_DESK=http://127.0.0.1:3217` the app test also talks to a running desk.
+
+## Who calls
+
+On **About you** the owner of the phone can write a name, an age, a phone number and what rescuers must know: cannot walk, needs medicine, pregnant, small child, sees or hears badly. Everything is optional, stays on the phone and leaves it only with an own SOS. The desk shows the name as the title of the report.
+
+- Name, age and needs travel beside the SOS in up to four Bluetooth packets of 20 bytes (`src/sos-who.ts`, `Who.kt`, both checked against `data/who-vectors.txt`). Other phones pass them on but never show them. The SOS itself keeps every second turn, so it never waits for a name.
+- Anybody nearby with the right tool can hear Bluetooth. The page says so, and the phone number goes to the desk over the internet only.
+- A text message carries the name when it has plain letters and still fits into one message.
+- The name is kept apart from the text of the report, so no model reads it.

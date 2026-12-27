@@ -767,3 +767,6 @@ body[data-role=admin] #top .hazard-menu button:focus-visible {outline-offset:-2p
   .hazard-select>summary>b {max-width:74px}
 }
 /* Pehara, jury build of 26 December 2026. */
+/* An SOS from the app says who it is. */
+.incident-where {display:block;margin-top:2px;font-size:13.5px;line-height:1.3;color:var(--muted)}
+.incident-came {white-space:nowrap}
