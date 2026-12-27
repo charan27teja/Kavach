@@ -47,6 +47,8 @@ export function openLines(messages: Messages, env: Env, phone?: LineIn, get: typ
   if (off.length) console.log("Not connected yet: " + off.join(", ") + ". Run npm run connect");
   return {
     list: () => [...channels.list().filter((l) => l.via in names).map((l) => shown(l, env)), ...(line ? [{ id: "phone", name: "Phone line", ...line, address: env.PHONE_NUMBER?.trim() || null }] : [])],
+    /** The bare state of each line, for the home screen. */
+    states: () => channels.list().map(({ via, state, note, seen, phone }) => ({ via, state, note, seen, phone })),
     /** Rings the one phone in TWILIO_CALL_TO, so that a caller pays nothing. */
     ring: () => channels.ring(),
     stop: () => channels.stop(),

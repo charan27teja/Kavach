@@ -37,6 +37,7 @@ import { silentDesk } from "./silent-desk.ts";
 import { planSteps } from "./plan-steps.ts";
 import { bridge } from "./bridge.ts";
 import { linesElsewhere } from "./deployment.ts";
+import { connections, probe, type Probe, type Sources } from "./connections.ts";
 import { sosDesk } from "./sos-desk.ts";
 import { startRadio } from "./sos-radio.ts";
 import { supportDesk } from "./support-desk.ts";
@@ -76,7 +77,7 @@ const world: World = (region, hazard) => {
   return { prone: proneIn(region, hazard), relief, localities: areas.length ? areas : [{ id: city.id, name: city.name, ...city.center, aliases: [] }] };
 };
 
-export function pehara(options: { regional?: boolean; ground?: ReturnType<typeof seismograph>; sky?: Sky; river?: River; soil?: Soil; file: string; key: string; clock?: () => number; practiceClock?: () => number; alertPolicy?: typeof import("./duty-alerts.ts").defaultPolicy; practiceReaders?: PracticeReaders; hear?: Parameters<typeof messages>[1]["hear"]; backup?: Parameters<typeof messages>[1]["backup"]; everywhere?: boolean; environment?: ReturnType<typeof environmentMonitor>; storms?: ReturnType<typeof cycloneMonitor>; reader?: AiGateway | null; adviser?: AiGateway | null; answers?: string; voice?: { key: string; get?: typeof fetch } | null }) {
+export function pehara(options: { regional?: boolean; ground?: ReturnType<typeof seismograph>; sky?: Sky; river?: River; soil?: Soil; minds?: { gemini: Probe; gemma: Probe }; server?: boolean; file: string; key: string; clock?: () => number; practiceClock?: () => number; alertPolicy?: typeof import("./duty-alerts.ts").defaultPolicy; practiceReaders?: PracticeReaders; hear?: Parameters<typeof messages>[1]["hear"]; backup?: Parameters<typeof messages>[1]["backup"]; everywhere?: boolean; environment?: ReturnType<typeof environmentMonitor>; storms?: ReturnType<typeof cycloneMonitor>; reader?: AiGateway | null; adviser?: AiGateway | null; answers?: string; voice?: { key: string; get?: typeof fetch } | null }) {
   mkdirSync(dirname(options.file), { recursive: true });
   if (!existsSync(options.key)) writeFileSync(options.key, randomBytes(32).toString("hex"), { mode: 0o600 });
   const key = readFileSync(options.key, "utf8").trim();
@@ -276,7 +277,16 @@ export function pehara(options: { regional?: boolean; ground?: ReturnType<typeof
   // A warning that an officer sends to every phone. The phones ask for it over the internet and hear it by Bluetooth.
   const alerts = app.locals.alerts = publicAlerts(desk.locals.incidents, { clock: options.clock });
   desk.locals.command.use("/warnings", alerts.router);
+  // Phones and pages of residents that are open now. Officers are signed in, so they are not counted.
+  app.use("/api/v1", (req, _res, next) => { if (!req.get("authorization") && /^\/(alerts|live|incidents|resident)\b/.test(req.path)) wired.visit(req.get("x-session-id")); next(); });
   app.get("/api/v1/alerts", alerts.open);
+  // What Pehara is connected to, for the home screen. Lines and accounts are opened later, so they are asked for each time.
+  const wired = connections(desk.locals.incidents, () => ({ server: options.server, lines: () => app.locals.lines?.states() ?? [], accounts: () => app.locals.accounts ?? [], radio: () => app.locals.radio?.state ?? null,
+    feeds: () => options.environment ? { ...options.environment.snapshot("hyderabad"), ...(options.storms ? { storms: options.storms.snapshot() } : {}) } as ReturnType<NonNullable<Sources["feeds"]>> : null,
+    ...(options.ground ? { ground: () => options.ground!.snapshot() } : {}), ...(options.sky ? { clouds: () => options.sky!.clouds().at(-1) ?? null } : {}),
+    ...(options.river ? { river: () => ({ ...options.river!.snapshot(), seen: options.river!.seen() }) } : {}),
+    ...(options.soil ? { soil: () => { const day = options.soil!.snapshot()?.days.at(-1), seen = options.soil!.seen(); return day && seen ? { at: day.at, wet: day.wet, seen } : null; } } : {}), ...options.minds }), options.clock);
+  desk.locals.command.use("/connections", wired.router);
   app.use("/api/v1", spokenRoutes(options.voice ?? null));
   app.use(desk);
   return app;
@@ -376,11 +386,22 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const gemini = process.env.GEMINI_API_KEY?.trim(), reader = gemini ? hedged(createLiveGateway(24), 4000) : null;
   // The suggestions have a call budget of their own, so a busy desk never delays reading a message.
   const adviser = gemini ? createLiveGateway(2, [...CONFIG.MODELS].reverse().filter((m) => m !== CONFIG.MODELS[0])) : null; // never the model that reads the calls for help
-  const app = pehara({ environment, storms, ground, sky, river, soil, practiceReaders: readers, hear: listener(process.env), backup: backupReader(process.env), everywhere: process.env.PEHARA_CITIES?.trim() === "all", reader, adviser, voice: gemini ? { key: gemini } : null, answers: "var/pehara-answers.json", file: "var/pehara-exercise.sqlite", key });
+  // Whether the two models answer. Asking for the list of models costs nothing and sends no report.
+  let known: { model: unknown; probe: Probe } | null = null;
+  const minds = {
+    gemini: probe(gemini ? () => fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1", { headers: { "x-goog-api-key": gemini }, signal: AbortSignal.timeout(9000) }).then((r) => r.ok) : null, 180_000, { off: "No key", on: "Reads, listens and speaks", down: "Not answering" }),
+    gemma: { state() {
+      const model = gemma?.() as { model: string; ready?(): Promise<boolean> } | null | undefined;
+      if (!model?.ready) return { state: "off" as const, note: "Its notebook is not running", seen: null };
+      if (known?.model !== model) known = { model, probe: probe(() => model.ready!(), 20_000, { off: "", on: "Reads text reports", down: "Its notebook is not answering" }) };
+      return known.probe.state();
+    } },
+  };
+  const app = pehara({ environment, storms, ground, sky, river, soil, minds, server: !!process.env.PEHARA_PHONE_BEHIND, practiceReaders: readers, hear: listener(process.env), backup: backupReader(process.env), everywhere: process.env.PEHARA_CITIES?.trim() === "all", reader, adviser, voice: gemini ? { key: gemini } : null, answers: "var/pehara-answers.json", file: "var/pehara-exercise.sqlite", key });
   // Only one desk may answer posts, texts and calls. Once a server does, the laptops leave them alone.
   const elsewhere = linesElsewhere(process.env), lines = elsewhere ? Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(TELEGRAM_|SMS_GATE_|TWILIO_)/.test(k))) : process.env;
   if (elsewhere) console.log("Telegram, SMS, Bluesky and calls belong to " + elsewhere + ". This desk leaves them alone (PEHARA_LINES=here takes them back).");
-  const accounts = elsewhere ? [] : [BlueskyAccount.from(process.env, app.locals.tagged, "var/pehara-bluesky.json"), XAccount.from(process.env, app.locals.tagged, "var/pehara-x.json")];
+  const accounts = app.locals.accounts = elsewhere ? [] : [BlueskyAccount.from(process.env, app.locals.tagged, "var/pehara-bluesky.json"), XAccount.from(process.env, app.locals.tagged, "var/pehara-x.json")];
   app.listen(port, "127.0.0.1", (error?: Error) => { // Express also calls this when the port cannot be opened
       if (error) {
         console.error((error as NodeJS.ErrnoException).code === "EADDRINUSE" ? "Port " + port + " is in use. Close the other copy of Pehara first, or set PORT." : error.message);

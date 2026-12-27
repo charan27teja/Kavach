@@ -3,6 +3,7 @@ import { h, s, mount } from "./dom.js";
 import { chart } from "./live-chart.js";
 import { plainWords } from "./plain-words.js";
 import { heightLine, riverHeight } from "./river-height.js";
+import { slopeState, wetLine } from "./slopes.js";
 import { hazardSign, signs } from "./hazard-signs.js";
 import { glyph } from "./pehara.js";
 import { clay } from "./pehara/clay.js";
@@ -79,6 +80,11 @@ export function story() {
 }
 
 const order = ["jal", "bhu", "cyclone", "landslide"];
+/** What is measured on the spot goes before the forecast of a model: the height of the river, and the ground of the slopes. "No rain expected" says nothing about a slope. */
+export function measured(key, row, now = Date.now()) {
+  const river = key === "jal" ? riverHeight(row.musi, now) : null, ground = key === "landslide" ? slopeState(row.soil, Number.isFinite(row.amount) ? row.amount : null, now) : null;
+  return river?.gauge ? { ...river, line: () => heightLine(row.musi) } : ground?.level !== null && ground ? { ...ground, line: () => wetLine(row.soil) } : null;
+}
 /** The two large cards beside the analysis. The live map itself lies in the first one, see .door in pehara.css. */
 export function doors({ go, place, waiting, status }) {
   const count = h("b"), list = h("span", { class: "door-list" }), feeds = h("span", { class: "door-feeds" }), alert = h("span", { class: "door-alert", hidden: true });
@@ -93,9 +99,9 @@ export function doors({ go, place, waiting, status }) {
       : [h("span", { class: "door-case calm" }, glyph("fleet", 24), h("span", {}, h("strong", {}, offline ? "Reports unavailable" : "Nobody is waiting"), h("small", {}, offline ? "Trying to reconnect to the desk" : ready + " of " + crews.length + " crews ready")))]);
     alert.hidden = !tests.length;
     alert.textContent = tests.length === 1 ? tests[0].name + " test" : tests.length + " tests";
-    mount(feeds, JSON.stringify(order.map((k) => [now[k].value, now[k].feed.status, now[k].values, now[k].musi])), () => order.map((k) => {
-      const height = k === "jal" ? riverHeight(now.jal.musi) : null, words = height?.gauge ? height : plainWords(k, now[k]);
-      return h("span", { class: "door-feed", style: { "--ink": signs[k].hue } }, hazardSign(k, 26), h("span", {}, h("strong", {}, signs[k].name), h("small", { class: words ? "in-words l" + words.level : "" }, words?.text ?? now[k].label)), height?.gauge ? heightLine(now.jal.musi) : chart(now[k], "line"), h("b", {}, height?.value ?? now[k].value));
+    mount(feeds, JSON.stringify(order.map((k) => [now[k].value, now[k].feed.status, now[k].values, now[k].musi, now[k].soil?.days?.at(-1), now[k].amount])), () => order.map((k) => {
+      const height = measured(k, now[k]), words = height ?? plainWords(k, now[k]);
+      return h("span", { class: "door-feed", style: { "--ink": signs[k].hue } }, hazardSign(k, 26), h("span", {}, h("strong", {}, signs[k].name), h("small", { class: words ? "in-words l" + words.level : "" }, words?.text ?? now[k].label)), height ? height.line() : chart(now[k], "line"), h("b", {}, height?.value ?? now[k].value));
     }));
   } };
 }

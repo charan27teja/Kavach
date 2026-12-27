@@ -46,6 +46,7 @@ import { banner, eta, minutes as mins } from "./ride.js";
 import { staff } from "./water-level.js";
 import { modelReader } from "./command-reader.js";
 import { doors, story } from "./home.js";
+import { connectionBoard } from "./connections.js";
 import { talks } from "./command-talk.js";
 
 const peharas = desks;
@@ -135,6 +136,8 @@ async function request(path, body, again = true) {
 const api = exerciseClient({ request });
 const reads = modelReader({ request, say, changed: () => render() });
 const talk = talks({ request, say, changed: () => render() });
+/** What Pehara is connected to. One for the whole session, so its lines go on while other pages are open. */
+const board = connectionBoard({ request, go: (r) => navigate(r.group === "data" ? "monitoring" : r.group === "people" ? "messages" : "analysis") });
 const kin = kinship({ request, changed: () => render(), act: (run, done) => act(run, done), quote: (i) => quote(i), inspect: (id) => inspect(id),
   report: (id) => { const i = data?.incidents.find((x) => x.id === id); return i && open(i) && !linked(id) ? i : null; } });
 
@@ -430,9 +433,10 @@ const pages = {
     flow.node.querySelector(".hero").after(gist);
     const node = h("div", {class:"page dash analysis-page"},
       flow.node, course.node, h("div", {class:"analysis-grid"}, urgent, came, ages.node),
-      now.node, h("div", { class:"row-of two" }, checks, h("section", {},
+      board.node, now.node, h("div", { class:"row-of two" }, checks, h("section", {},
         h("div", {class:"title"}, h("h2", {}, "Latest activity"), button("link", null, "All activity", ()=>navigate("activity"))), latest.node)),
       ahead.node, feeds.node);
+    void board.look();
     return { node, live: now.update, tick: () => ages.update(cases().filter(open)), update() {
       feeds.update();
       ahead.update(monitor.feeds, city.name);

@@ -34,6 +34,25 @@ export function saveFacts(facts, args) {
   if (typeof what === "string" && what.trim()) facts.what = what.trim().slice(0, 400);
 }
 
+const LEVELS = [
+  ["chest", /\b(?:chest|neck|shoulders?|throat|(?:over|above|up to|till|until) (?:my|our|the|his|her|their) heads?|head (?:level|deep|high|height)|chh?aa?th?i|gala|gontu)\b|छाती|सीने|गर्दन|गले|कंधे|सिर (?:तक|के ऊपर)|ఛాతీ|ఛాతి|గొంతు|మెడ|భుజ|తల (?:వరకు|దాకా|పైకి)/giu],
+  ["waist", /\b(?:waist|hips?|stomach|belly|kamar|nadumu)\b|कमर|पेट तक|నడుము|నడుం|పొట్ట/giu],
+  ["knee", /\b(?:knees?|thighs?|ghutn\w*|moka\w*)\b|घुटन|जांघ|మోకా|తొడ/giu],
+  ["ankle", /\b(?:ankles?|takhn\w*|cheelamanda)\b|टखन|చీలమండ/giu],
+];
+const HURT = /\b(?:pain|hurt\w*|injur\w*|broken?|fractur\w*|sprain\w*|twisted|bleeding)\b[^.,;!?]{0,20}\b(?:chest|neck|shoulders?|knees?|ankles?|hips?|stomach)\b|\b(?:chest|neck|shoulder|knee|ankle|hip|stomach)\s+(?:is |was )?(?:pain|ache|hurt|injur|brok|fractur|bleed)\w*/gi;
+const COUNT = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+/** How high the water stands, from the caller's own words. The last one said counts. Nothing is guessed: without a word about water it stays empty. */
+export function waterDepth(text) {
+  if (!/\b(?:water|flood\w*|deep|depth|paa?ni|nee?ru|neellu)\b|पानी|बाढ़|గहर|गहरा|నీరు|నీళ్|వరద|లోతు/iu.test(text)) return "";
+  const words = text.replace(HURT, " "), found = LEVELS.flatMap(([level, sign]) => [...words.matchAll(sign)].map((m) => [m.index, level]));
+  for (const m of words.matchAll(/(\d{1,2}(?:\.\d)?|\b(?:one|two|three|four|five|six|seven|eight|nine|ten))\s*-?\s*(feet|foot|ft\b|फु[टी]|फीट|అడుగు|met(?:re|er)s?\b|मीटर|మీటర)(?!\s*(?:away|from|road|wide|long))/giu)) {
+    const feet = (COUNT[m[1].toLowerCase()] ?? Number(m[1])) * (/^m|मी|మీ/i.test(m[2]) ? 3.3 : 1);
+    if (feet > 0 && feet <= 30) found.push([m.index, feet <= 1 ? "ankle" : feet <= 2 ? "knee" : feet <= 3.5 ? "waist" : "chest"]);
+  }
+  return found.sort((a, b) => a[0] - b[0]).at(-1)?.[1] ?? "";
+}
+
 export function readiness(facts, at) {
   const missing = [];
   if (!facts.hazard) missing.push("hazard");

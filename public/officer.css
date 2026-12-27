@@ -1,0 +1,58 @@
+/* The door of the control room. Behind it lies the city as the control room shows it, with the Musi in the middle. */
+@font-face {font-family:Archivo;src:url(/fonts/archivo.woff2) format("woff2");font-weight:100 900;font-stretch:62% 125%;font-display:swap}
+* {box-sizing:border-box;margin:0}
+html {height:100%}
+body {min-height:100%;display:flex;padding:18px;background:#cfe0de;color:#0b2340;font:400 16px/1.5 Archivo,system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-x:hidden}
+.city {position:fixed;inset:0;background:url(/pehara/city-login.webp) 62% 58%/cover;animation:drift 70s ease-in-out infinite alternate}
+.city::after {content:"";position:absolute;inset:0;background:linear-gradient(90deg,#dcebe9 0,#dcebe9b3 24%,#dcebe900 52%)}
+@keyframes drift {from{transform:scale(1.02)}to{transform:scale(1.09) translate(-1.2%,-.8%)}}
+main {position:relative;z-index:1;display:flex;flex-direction:column;justify-content:space-between;gap:36px;width:min(476px,100%);min-height:calc(100dvh - 36px);padding:36px 44px 30px;border-radius:30px;background:#f7fdfbf5;box-shadow:0 1px 0 #fff inset,0 24px 60px #06283d40,0 3px 10px #06283d1f;animation:come .7s cubic-bezier(.16,1,.3,1) both}
+@keyframes come {from{opacity:0;transform:translateX(-26px)}}
+.logo {display:block}
+h1 {font-size:clamp(40px,4.4vw,56px);line-height:1;font-weight:720;letter-spacing:-.045em}
+.lead {margin:13px 0 32px;font-size:17px;color:#476573}
+form {display:grid}
+label {margin-bottom:9px;font-size:14.5px;font-weight:640}
+.field {position:relative}
+input[name=password] {width:100%;height:60px;padding:0 62px 0 19px;border:0;border-radius:17px;background:#e6f1ef;box-shadow:inset 0 2px 5px #0c3b4726,inset 0 0 0 1.5px transparent;color:inherit;font:600 18px/1 Archivo,system-ui;letter-spacing:.02em;outline:0;transition:box-shadow .16s,background .16s}
+input[name=password]:focus {background:#fff;box-shadow:inset 0 0 0 2px #00857b,0 0 0 5px #00857b24}
+.wrong input[name=password] {background:#fff5f4;box-shadow:inset 0 0 0 2px #c2222d}
+.look {position:absolute;right:8px;top:8px;display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:13px;background:none;color:#4b6874;cursor:pointer}
+.look:hover {background:#d5e7e3;color:#0b2340}
+svg {width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.look[aria-pressed=false] .shut,.look[aria-pressed=true] .open {display:none}
+.say {min-height:24px;margin:9px 0 13px;font-size:14.5px;line-height:1.45;color:#5b7480}
+.say.bad {color:#a81c27;font-weight:620}
+form button[type=submit],form>button:not(.look) {position:relative;height:60px;border:0;border-radius:18px;background:linear-gradient(145deg,#00897d,#005d64 62%,#064961);box-shadow:inset 1px 2px 2px #9ffbe655,0 10px 22px #0a46513d;color:#fff;font:680 17.5px/1 Archivo,system-ui;letter-spacing:-.01em;cursor:pointer;transition:filter .16s,transform .16s}
+form button[type=submit]:hover {filter:brightness(1.09)}
+form button[type=submit]:active {transform:scale(.988)}
+.busy button[type=submit] {pointer-events:none;color:#ffffffc9}
+.busy button[type=submit]::after {content:"";position:absolute;left:14px;right:14px;bottom:10px;height:3px;border-radius:2px;background:linear-gradient(90deg,#fff0,#fff,#fff0) 0/42% 100% no-repeat #ffffff2e;animation:run 1s linear infinite}
+@keyframes run {from{background-position:-70% 0}to{background-position:170% 0}}
+:is(a,button):focus-visible {outline:3px solid #107c99;outline-offset:3px}
+footer {display:grid;gap:15px}
+footer p {font-size:13px;line-height:1.5;color:#5b7480}
+footer p a {color:#a81c27;font-weight:680}
+.help {display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 16px 14px 19px;border-radius:18px;background:#e3f3ef;color:#0b2340;text-decoration:none;transition:background .16s}
+.help:hover {background:#d3ebe5}
+.help span {display:grid;font-size:14px;line-height:1.4;color:#476573}
+.help strong {font-size:15.5px;font-weight:660;color:#0b2340}
+.help svg {flex:none;color:#00776f;transition:transform .16s}
+.help:hover svg {transform:translateX(3px)}
+/* What everybody may know about the city at this moment. */
+aside {position:fixed;z-index:1;right:28px;bottom:28px;display:flex;align-items:center;gap:26px;padding:17px 26px;border-radius:22px;background:#f7fdfbf2;box-shadow:0 14px 34px #06283d3d;animation:rise .7s .15s cubic-bezier(.16,1,.3,1) both}
+aside[hidden] {display:none}
+@keyframes rise {from{opacity:0;transform:translateY(18px)}}
+.pulse {display:flex;align-items:center;gap:10px;font-size:14px;font-weight:650;white-space:nowrap}
+.pulse::before {content:"";width:10px;height:10px;border-radius:50%;background:#0b9a6c;animation:beat 2.2s ease-out infinite}
+@keyframes beat {from{box-shadow:0 0 0 0 #0b9a6c70}to{box-shadow:0 0 0 10px #0b9a6c00}}
+dl {display:flex;gap:30px}
+dl div {display:grid}
+dt {font-size:13px;color:#54707a;white-space:nowrap}
+dd {font-size:19px;font-weight:690;letter-spacing:-.025em;white-space:nowrap}
+dd.l1 {color:#a8500a} dd.l2 {color:#c2222d}
+@media (max-width:1120px) {aside {gap:18px;padding:14px 20px} dl {gap:20px} dl div:nth-child(n+3) {display:none}}
+@media (max-width:860px) {aside {display:none} .city::after {background:#dcebe966}}
+@media (max-width:560px) {body {padding:0} main {width:100%;min-height:100dvh;padding:26px 22px 22px;border-radius:0;margin-top:0;background:#f7fdfb} .city {display:none} h1 {font-size:42px}}
+@media (max-height:720px) {main {gap:20px;padding-top:24px;padding-bottom:20px} .lead {margin-bottom:20px} h1 {font-size:40px}}
+@media (prefers-reduced-motion:reduce) {.city,main,aside,.pulse::before {animation:none}}

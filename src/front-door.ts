@@ -4,6 +4,7 @@
 //   the message lines (src/channels.ts), which answer only on secret paths
 // Whoever is not signed in as an officer never reaches the desk. Without a good password the officer side stays shut.
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { Agent, createServer, request, type IncomingMessage, type ServerResponse } from "node:http";
 import { connect } from "node:net";
 import type { Duplex } from "node:stream";
@@ -12,6 +13,7 @@ export type Door = { origin: string; password?: string; key: string; ports: { de
 /** What a desk remembers. Only these files can be moved to the server, see scripts/move.mjs. */
 export const MOVABLE = /^pehara-(?:exercise\.(?:sqlite|key)|(?:bluesky|x|answers|forecast|river|soil)\.json)$/;
 export const COOKIE = "__Host-pehara", SHORTEST = 10;
+const file = (name: string) => readFileSync(new URL("../public/" + name, import.meta.url), "utf8"), shell = file("officer.html"), parts: Record<string, [string, string]> = { "/officer.css": ["text/css", file("officer.css")], "/officer.js": ["text/javascript", file("officer.js")] };
 const HOURS = 12, TRIES = 8, ALL_TRIES = 60, WINDOW = 10 * 60_000;
 const same = (a: string, b: string) => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
 /** Belongs to one hop, or says who somebody is. Nothing of this kind from outside may reach a listener that trusts this machine. */
@@ -94,13 +96,11 @@ export function frontDoor(o: Door) {
     plain(res, 200, "Moved " + files.size + " files.");
   }
   function page(res: ServerResponse, status = 200, note = "", next = "") {
-    const text = open ? `<form method="post" action="/officer"><label for="p">Officer password</label><input id="p" name="password" type="password" autocomplete="current-password" required autofocus><input type="hidden" name="next" value="${officerPage.test(next) ? next : ""}"><button>Open the control room</button></form>`
-      : "<p>The officer side is shut, because no password of at least " + SHORTEST + " characters is set on the server.</p>";
+    const eye = '<button type="button" class="look" hidden aria-pressed="false" aria-label="Show the password"><svg class="open" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg><svg class="shut" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l16 16M9.9 5.8A9 9 0 0 1 12 5.5c6 0 9.500 6.500 9.500 6.500a17 17 0 0 1-3 3.700M6.300 7.500A16.500 16.500 0 0 0 2.500 12S6 18.500 12 18.500a9 9 0 0 0 4.200-1M10 10a3 3 0 0 0 4 4"/></svg></button>';
+    const text = open ? `<form method="post" action="/officer"${note ? ' class="wrong"' : ""}><label for="p">Officer password</label><div class="field"><input id="p" name="password" type="password" autocomplete="current-password" required autofocus aria-describedby="say">${eye}</div><p class="say${note ? " bad" : ""}" id="say" role="${note ? "alert" : "status"}">${note || "You stay signed in for twelve hours."}</p><input type="hidden" name="next" value="${officerPage.test(next) ? next : ""}"><button type="submit">Open the control room</button></form>`
+      : '<p class="say bad">The officer side is shut, because no password of at least ' + SHORTEST + " characters is set on the server.</p>";
     res.writeHead(status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-frame-options": "DENY", "x-content-type-options": "nosniff", "referrer-policy": "same-origin", "x-robots-tag": "noindex",
-      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" }).end(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Pehara, officers</title><link rel="icon" href="/pehara/icon.svg"><style>
-*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#e2eeec;color:#0b2a4a;font:16px/1.45 system-ui,sans-serif}main{width:min(380px,calc(100vw - 32px));padding:34px 32px 30px;border-radius:24px;background:#f7fdfb;box-shadow:0 18px 44px #0b334426}img{display:block;height:38px;margin:0 0 26px}
-label{display:block;margin:0 0 7px;font-size:14px;font-weight:600}input[type=password]{width:100%;min-height:48px;padding:0 14px;border:0;border-radius:13px;background:#e4efed;color:inherit;font:inherit;outline-offset:2px}button{width:100%;min-height:50px;margin:16px 0 0;border:0;border-radius:14px;background:linear-gradient(145deg,#007b71,#005b61 65%,#064961);color:#fff;font:600 16px system-ui;cursor:pointer}
-p{margin:0 0 16px;color:#a01b25;font-weight:560}a{display:block;margin:20px 0 0;text-align:center;color:#07605c;font-size:14px}</style><main><img src="/pehara/wordmark.svg" alt="Pehara">${note ? "<p role=alert>" + note + "</p>" : ""}${text}<a href="/resident">I need help. Open the residents' page</a></main></html>`);
+      "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" }).end(shell.replace("<!--form-->", () => text));
   }
 
   const server = createServer((req, res) => {
@@ -111,6 +111,7 @@ p{margin:0 0 16px;color:#a01b25;font-weight:560}a{display:block;margin:20px 0 0;
     if (!/^\/(?!\/)/.test(req.url ?? "") || /\\|%(?:2e|2f|5c|00)|\/\.\.?(?:\/|$)/i.test(path + (req.url ?? "").split("?")[0])) return plain(res, 404, "Not found.");
     if (path.startsWith("/hooks/")) return pass(req, res, "hooks");
     if (path === "/officer") return req.method === "POST" ? void signIn(req, res).catch(() => res.destroy()) : page(res, 200, "", new URL(req.url!, "http://door").searchParams.get("next") ?? "");
+    if (parts[path] && req.method === "GET") return void res.writeHead(200, { "content-type": parts[path][0] + "; charset=utf-8", "cache-control": "public, max-age=300", "x-content-type-options": "nosniff" }).end(parts[path][1]);
     if (path === "/officer/out") return void res.writeHead(303, { location: "/officer", "cache-control": "no-store", "set-cookie": COOKIE + "=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax" }).end();
     if (path === "/officer/data" && o.take) return req.method !== "POST" || !officer(req) || req.headers["content-type"] !== "application/json" || foreign(req) ? plain(res, 403, "Officers only.")
       : void moveIn(req, res).catch(() => { if (!res.headersSent) plain(res, 500, "The files were not moved."); else res.destroy(); });

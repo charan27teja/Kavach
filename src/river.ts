@@ -85,6 +85,8 @@ export function riverMonitor(get = fetch, clock = Date.now, file?: string) {
     look,
     start() { if (!running) { running = true; void turn(); } },
     stop() { running = false; clearTimeout(timer); },
+    /** When each service answered last. */
+    seen: () => ({ gauge: saved.gauge?.received ?? null, lakes: saved.lakes?.received ?? null }),
     /** What was measured and when. The page decides what is too old to be called current. */
     snapshot: () => ({ station: STATION, gauge: saved.gauge?.values ?? null, lakes: saved.lakes ? { day: saved.lakes.day, list: saved.lakes.list } : null }),
   };

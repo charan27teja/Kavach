@@ -35,6 +35,6 @@ export function soilMonitor(get = fetch, clock = Date.now, file?: string) {
     } catch (error) { console.warn("The wetness of the ground was not read. " + (error as Error).message); }
   }
   async function turn() { await look(); if (running) timer = setTimeout(() => void turn(), AGAIN).unref(); }
-  return { look, start() { if (!running) { running = true; void turn(); } }, stop() { running = false; clearTimeout(timer); }, snapshot: () => saved ? { days: saved.days } : null };
+  return { look, start() { if (!running) { running = true; void turn(); } }, stop() { running = false; clearTimeout(timer); }, snapshot: () => saved ? { days: saved.days } : null, seen: () => saved?.received ?? null };
 }
 export type Soil = ReturnType<typeof soilMonitor>;

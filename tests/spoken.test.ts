@@ -10,7 +10,7 @@ import { pehara } from "../src/pehara.ts";
 import { KINDS, LINE } from "../src/spoken.ts";
 import { instructions, voicePass } from "../src/voice.ts";
 // @ts-expect-error Browser code has no type file.
-import { readiness, spokenReport } from "../public/voice-report.js";
+import { readiness, spokenReport, waterDepth } from "../public/voice-report.js";
 // @ts-expect-error Browser code has no type file.
 import { callLocations } from "../public/voice-location.js";
 
@@ -166,4 +166,15 @@ test("a conversation becomes one report, and a place that was only named waits f
   await api(on, "v1/resident/reports", lost, 201, me);
   await api(on, "v1/resident/reports", { ...spoken, spoken: undefined, report: { ...spoken.report, clientReportId: randomUUID() } }, 400, me);
   await api(on, "v1/resident/reports", { ...spoken, report: { ...spoken.report, clientReportId: randomUUID(), channel: "app" } }, 400, me);
+});
+
+test("the water level is understood from the caller's own words, and never guessed", () => {
+  for (const [said, level] of [["There is flooding, the water is up to my chest", "chest"], ["Flood in HITEC City. Water: neck deep", "chest"], ["water is above our heads", "chest"], ["the water has reached our waist", "waist"], ["knee deep water in the house", "knee"], ["the water is only at the ankles", "ankle"],
+    ["the water is about 5 feet", "chest"], ["water is three feet deep", "waist"], ["2 ft of water", "knee"], ["1.5 metres of water", "chest"], ["water was at the knees, now it is at the waist", "waist"],
+    ["पानी छाती तक है", "chest"], ["पानी कमर तक आ गया", "waist"], ["पानी घुटनों तक है", "knee"], ["నీరు ఛాతీ వరకు ఉంది", "chest"], ["నీళ్లు నడుము దాకా వచ్చాయి", "waist"], ["నీరు మోకాళ్ల వరకు ఉంది", "knee"], ["నీరు 5 అడుగులు ఉంది", "chest"],
+    ["we are stuck in the flood at HITEC City, ten people", ""], ["there is water everywhere and my father has chest pain", ""], ["he broke his knee in the flood", ""], ["we are 10 feet away from the flood", ""], ["water. ten people", ""], ["my knee", ""]] as const)
+    assert.equal(waterDepth(said), level, said);
+  const text = instructions("en", null, false, []);
+  assert.match(text, /number of people and, in a flood, how deep the water is are the only questions/);
+  assert.match(text, /or the caller cannot say, call send_report immediately/, "nobody is held up");
 });

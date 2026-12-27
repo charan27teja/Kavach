@@ -75,6 +75,17 @@ test("the password opens the desk for twelve hours, and guessing ends soon", asy
   assert.equal((await d.signIn(password, { "x-real-ip": "203.0.113.10" })).status, 303, "somebody else does not");
 });
 
+test("the sign-in page brings its own style and script, and nothing inline or from elsewhere", async (t) => {
+  const d = await doors(t), page = await ask(d.port, "/officer?next=/support"), policy = String(page.headers["content-security-policy"]);
+  assert.match(policy, /default-src 'none'; script-src 'self'; style-src 'self'/); assert.doesNotMatch(policy, /unsafe|https?:/);
+  assert.doesNotMatch(page.text, /<!--form-->|<style|<script(?![^>]*src=)|\son\w+=|(?:src|href)="https?:/);
+  assert.match(page.text, /name="next" value="\/support"/);
+  assert.doesNotMatch((await ask(d.port, "/officer?next=" + encodeURIComponent('"><script>'))).text, /"><script>/);
+  for (const [path, type] of [["/officer.css", "text/css"], ["/officer.js", "text/javascript"]]) { const r = await ask(d.port, path); assert.equal(r.status, 200); assert.ok(String(r.headers["content-type"]).startsWith(type)); assert.ok(r.text.length > 500); }
+  const wrong = await d.signIn("wrong"); assert.match(wrong.text, /role="alert">That password is not right/); assert.match(wrong.text, /class="wrong"/);
+  assert.equal(d.seen.length, 0, "the desk and the residents' entry were not asked for any of this");
+});
+
 test("without a good password the officer side stays shut, and the residents' side stays open", async (t) => {
   for (const weak of ["", "short"]) {
     const d = await doors(t, { password: weak });

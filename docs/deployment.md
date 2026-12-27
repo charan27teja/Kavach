@@ -24,7 +24,7 @@ https://address ─ front ──┼ signed in as officer .... the desk        12
 ```
 
 - `src/cloud.ts` starts the desk as on a laptop and the front door before it. When the desk ends, it starts again.
-- `src/front-door.ts` is the only thing that others can reach. The desk itself has no login and trusts whoever is on its own machine, so **an officer password stands in front of it**. It must have at least 10 characters. Without one the officer side stays shut. Eight wrong tries close it for that address for ten minutes.
+- `src/front-door.ts` is the only thing that others can reach. The desk itself has no login and trusts whoever is on its own machine, so **an officer password stands in front of it**. It must have at least 10 characters. Without one the officer side stays shut. Eight wrong tries close it for that address for ten minutes. The sign-in page is `public/officer.html`, `.css` and `.js`; the door serves them itself, so they are the only officer files a stranger can read.
 - Whoever is not signed in gets the resident entry, which refuses everything that is not for residents and paired crews.
 - `src/deployment.ts` decides who owns Telegram, SMS, Bluesky and the calls. `PEHARA_LINES=here` in `.env` takes them to this computer, `off` leaves them alone.
 - `relay/` is one small function on Vercel in Mumbai. The Central Water Commission and the Hyderabad water board answer only addresses in India, and the server stands in Singapore. The function passes on these two pages and nothing else. `PEHARA_RIVER_RELAY` holds its address. A desk in India does not need it.

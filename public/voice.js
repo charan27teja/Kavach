@@ -1,4 +1,4 @@
-import { hazardName, voiceReport } from "./voice-report.js";
+import { hazardName, voiceReport, waterDepth } from "./voice-report.js";
 import { callLocations } from "./voice-location.js";
 export { voiceLocation } from "./voice-location.js";
 import { h, icon, s } from "./dom.js";
@@ -139,7 +139,7 @@ class Call {
  */
 export function talk(api, { where, city, done, form, notify, demo, submit, name = "Pehara" }) {
   if (document.getElementById("voice")) return;
-  let call = null, frame = 0, facts = {}, heard = "", reference = "", asked = false, lines = [], language = "en", near = null, starting = false;
+  let call = null, frame = 0, facts = {}, heard = "", reference = "", asked = false, askedWater = false, byWords = false, told = "", guard = 0, lines = [], language = "en", near = null, starting = false;
   const box = h("dialog", { id: "voice", "aria-labelledby": "voice-title" });
   const close = () => h("button", { type: "button", class: "link voice-close", "aria-label": "Close", onclick: () => box.close() }, icon("close", 22));
   const t = () => WORDS[language];
@@ -208,10 +208,29 @@ export function talk(api, { where, city, done, form, notify, demo, submit, name 
   function said(who, text) {
     const last = lines.at(-1);
     if (!who) { if (last) last.full = true; return; }
+    if (who === "you") {
+      // A short answer such as "up to the chest" belongs to the question before it.
+      if (last?.who !== who || last.full) told += (last?.who === "desk" && /water|deep|पानी|गहरा|నీ[రళ]|లోతు/i.test(last.text) ? ". Water: " : ". ");
+      told = (told + text).slice(-3000);
+    }
     if (who === "you") heard = (heard + (heard && (last?.who !== who || last.full) ? ", " : "") + text).slice(-400);
     if (last?.who === who && !last.full) last.text += text;
     else lines = [...lines, { who, text }].slice(-3);
     captions.replaceChildren(...lines.map((l) => h("p", { class: l.who }, l.text.trim())));
+    if (who === "you" && water()) show();
+  }
+  /** The assistant saves the level. When it misses it, the caller's own words count. Never after sending, because that would show what the desk has not got. */
+  function water() {
+    if (reference || sending || facts.hazard !== "flood" || (facts.depth && !byWords)) return false;
+    const level = waterDepth(told) || waterDepth(facts.what ?? "");
+    if (!level || level === facts.depth) return false;
+    facts.depth = level;
+    return (byWords = true);
+  }
+  /** Nobody is held up by a question: without an answer the report goes out by itself. */
+  function soon() {
+    clearTimeout(guard);
+    guard = setTimeout(() => { if (box.open && !reference && placed()) void send(); }, 20_000);
   }
   function show() {
     const at = placed(), fact = (symbol, label, value) => div("fact" + (value ? " known" : ""), icon(value ? "check" : symbol, 17), h("small", {}, label), h("strong", {}, value || "…"));
@@ -233,15 +252,23 @@ export function talk(api, { where, city, done, form, notify, demo, submit, name 
       const words = heard;
       heard = "";
       const saved = await locations.save(args, words, near);
+      if (args.depth && facts.depth === args.depth) byWords = false;
+      water();
       show();
-      return { ...saved, already_sent: !!reference };
+      return { ...saved, already_sent: !!reference, ...(facts.hazard === "flood" ? { water_level: facts.depth ?? (askedWater ? "not known" : "Not saved yet. Ask how deep the water is, unless the caller said it.") } : {}) };
     }
     if (name === "send_report") {
       // The number decides how many crews go, so it is asked for once. A caller who cannot say is never held up by it.
       if (!reference && !asked && !facts.people && !facts.unknown && facts.danger !== "standard") {
         asked = true;
-        setTimeout(() => { if (box.open && !reference && placed()) void send(); }, 20_000);
+        soon();
         return { sent: false, reason: "Ask now how many people need help. Save the answer, or people_unknown=true, and then call send_report again at once." };
+      }
+      water();
+      if (!reference && !askedWater && facts.hazard === "flood" && !facts.depth) {
+        askedWater = true;
+        soon();
+        return { sent: false, reason: "Ask now how deep the water is: ankle, knee, waist or chest. Save the answer as depth, and then call send_report again at once, also if the caller does not know." };
       }
       return send(args.without_place === true);
     }
@@ -283,7 +310,7 @@ export function talk(api, { where, city, done, form, notify, demo, submit, name 
     actions.append(...[reference ? button(t().track, "next", () => box.close(), "primary") : button("Open the form", "list", openForm, "soft"),
       !reference && button(t().resume, "microphone", () => begin(language), "secondary")].filter(Boolean));
   }
-  box.addEventListener("close", () => { cancelAnimationFrame(frame); call?.close(); box.remove(); if (reference) done(reference); });
+  box.addEventListener("close", () => { cancelAnimationFrame(frame); clearTimeout(guard); call?.close(); box.remove(); if (reference) done(reference); });
   document.body.append(box);
   choose();
   box.showModal();
