@@ -66,6 +66,10 @@ test("the password opens the desk for twelve hours, and guessing ends soon", asy
   assert.equal((await ask(d.port, "/admin", { headers: { cookie } })).status, 303);
   assert.equal((await d.signIn("wrong")).status, 401);
   assert.equal((await d.signIn(password, { origin: "https://evil.example" })).status, 403);
+  assert.equal((await d.signIn(password, { origin: "null" })).status, 403, "a page in a sandbox hides where it comes from");
+  assert.equal((await d.signIn(password, { origin: "null", "sec-fetch-site": "cross-site" })).status, 403);
+  assert.equal((await d.signIn(password, { origin: "null", "sec-fetch-site": "same-origin" })).status, 303, "a browser may hide it for our own page too");
+  assert.equal((await ask(d.port, "/officer")).headers["referrer-policy"], "same-origin", "or the browser would send null with the password");
   for (let i = 0; i < 8; i++) await d.signIn("wrong", { "x-real-ip": "203.0.113.9" });
   assert.equal((await d.signIn(password, { "x-real-ip": "203.0.113.9" })).status, 429, "also the right one has to wait then");
   assert.equal((await d.signIn(password, { "x-real-ip": "203.0.113.10" })).status, 303, "somebody else does not");

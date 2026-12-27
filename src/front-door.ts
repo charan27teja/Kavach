@@ -34,6 +34,8 @@ export function frontDoor(o: Door) {
     const [until, salt, mark] = (cookies(req).find((c) => c.startsWith(COOKIE + "="))?.slice(COOKIE.length + 1) ?? "").split(".");
     return open && !!mark && Number(until) > now() && same(mark, seal(until + "." + salt));
   }
+  /** Sent by a page of somebody else. A browser says "null" when a page hides where it comes from, and then this header, which no page can write, tells. */
+  const foreign = (req: IncomingMessage) => { const from = req.headers.origin; return !!from && from !== o.origin && !(from === "null" && req.headers["sec-fetch-site"] === "same-origin"); };
   /** The host in front of us says who calls. It is used only to count, never to let somebody in. */
   const caller = (req: IncomingMessage) => String(req.headers["x-real-ip"] ?? String(req.headers["x-forwarded-for"] ?? "").split(",").at(-1)?.trim() ?? "").slice(0, 64) || req.socket.remoteAddress || "unknown";
   const plain = (res: ServerResponse, status: number, text: string, more: Record<string, string> = {}) => { res.writeHead(status, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", ...more }).end(text); };
@@ -51,7 +53,7 @@ export function frontDoor(o: Door) {
   function pass(req: IncomingMessage, res: ServerResponse, to: "desk" | "resident" | "hooks", path = req.url!) {
     const up = request({ host: "127.0.0.1", port: o.ports[to], method: req.method, path, headers: headers(req, to), agent }, (from) => {
       const back = Object.fromEntries(Object.entries(from.headers).filter(([k, v]) => v !== undefined && !/^(connection|keep-alive|transfer-encoding|x-powered-by)$/.test(k)));
-      if (to === "desk") Object.assign(back, { "x-frame-options": "DENY", "referrer-policy": "no-referrer", "x-robots-tag": "noindex" });
+      if (to === "desk") Object.assign(back, { "x-frame-options": "DENY", "referrer-policy": "same-origin", "x-robots-tag": "noindex" });
       res.writeHead(from.statusCode ?? 502, { ...back, "strict-transport-security": "max-age=31536000" });
       res.flushHeaders(); // live streams start before their first line
       from.pipe(res);
@@ -64,7 +66,7 @@ export function frontDoor(o: Door) {
 
   async function signIn(req: IncomingMessage, res: ServerResponse) {
     const who = caller(req);
-    if (req.headers.origin && req.headers.origin !== o.origin) return plain(res, 403, "Open the page of this server.");
+    if (foreign(req)) return plain(res, 403, "Open the page of this server.");
     let body = "";
     for await (const part of req) if ((body += part).length > 2000) return plain(res, 413, "Too long.");
     if (!count("ip " + who, TRIES) || !count("all", ALL_TRIES)) return page(res, 429, "Too many tries. Wait ten minutes.");
@@ -94,7 +96,7 @@ export function frontDoor(o: Door) {
   function page(res: ServerResponse, status = 200, note = "", next = "") {
     const text = open ? `<form method="post" action="/officer"><label for="p">Officer password</label><input id="p" name="password" type="password" autocomplete="current-password" required autofocus><input type="hidden" name="next" value="${officerPage.test(next) ? next : ""}"><button>Open the control room</button></form>`
       : "<p>The officer side is shut, because no password of at least " + SHORTEST + " characters is set on the server.</p>";
-    res.writeHead(status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-frame-options": "DENY", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "x-robots-tag": "noindex",
+    res.writeHead(status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-frame-options": "DENY", "x-content-type-options": "nosniff", "referrer-policy": "same-origin", "x-robots-tag": "noindex",
       "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" }).end(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Pehara, officers</title><link rel="icon" href="/pehara/icon.svg"><style>
 *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#e2eeec;color:#0b2a4a;font:16px/1.45 system-ui,sans-serif}main{width:min(380px,calc(100vw - 32px));padding:34px 32px 30px;border-radius:24px;background:#f7fdfb;box-shadow:0 18px 44px #0b334426}img{display:block;height:38px;margin:0 0 26px}
 label{display:block;margin:0 0 7px;font-size:14px;font-weight:600}input[type=password]{width:100%;min-height:48px;padding:0 14px;border:0;border-radius:13px;background:#e4efed;color:inherit;font:inherit;outline-offset:2px}button{width:100%;min-height:50px;margin:16px 0 0;border:0;border-radius:14px;background:linear-gradient(145deg,#007b71,#005b61 65%,#064961);color:#fff;font:600 16px system-ui;cursor:pointer}
@@ -110,9 +112,9 @@ p{margin:0 0 16px;color:#a01b25;font-weight:560}a{display:block;margin:20px 0 0;
     if (path.startsWith("/hooks/")) return pass(req, res, "hooks");
     if (path === "/officer") return req.method === "POST" ? void signIn(req, res).catch(() => res.destroy()) : page(res, 200, "", new URL(req.url!, "http://door").searchParams.get("next") ?? "");
     if (path === "/officer/out") return void res.writeHead(303, { location: "/officer", "cache-control": "no-store", "set-cookie": COOKIE + "=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax" }).end();
-    if (path === "/officer/data" && o.take) return req.method !== "POST" || !officer(req) || req.headers["content-type"] !== "application/json" || (req.headers.origin && req.headers.origin !== o.origin) ? plain(res, 403, "Officers only.")
+    if (path === "/officer/data" && o.take) return req.method !== "POST" || !officer(req) || req.headers["content-type"] !== "application/json" || foreign(req) ? plain(res, 403, "Officers only.")
       : void moveIn(req, res).catch(() => { if (!res.headersSent) plain(res, 500, "The files were not moved."); else res.destroy(); });
-    if (officer(req)) return req.headers.origin && req.headers.origin !== o.origin ? plain(res, 403, "Open the page of this server.") : pass(req, res, "desk", path === "/" ? "/admin" : req.url);
+    if (officer(req)) return foreign(req) ? plain(res, 403, "Open the page of this server.") : pass(req, res, "desk", path === "/" ? "/admin" : req.url);
     if (officerPage.test(path) && (req.method === "GET" || req.method === "HEAD")) return void res.writeHead(303, { location: "/officer?next=" + encodeURIComponent(path), "cache-control": "no-store" }).end();
     pass(req, res, "resident");
   });
