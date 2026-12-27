@@ -42,6 +42,13 @@ export function readLakes(html: string): Lake[] | null {
   return lakes.every((l) => l !== null) ? lakes as Lake[] : null;
 }
 
+/** Both services answer only addresses in India. A server elsewhere asks through relay/api/relay.mjs, which stands in Mumbai. */
+export function through(relay: string | undefined, get: typeof fetch = fetch): typeof fetch {
+  if (!relay) return get;
+  if (!/^https:\/\//.test(relay)) throw Error("PEHARA_RIVER_RELAY needs an https:// address.");
+  return (url, init) => get(relay, { method: "POST", redirect: "error", signal: init?.signal, headers: { "content-type": "application/json" }, body: JSON.stringify({ url: String(url), method: init?.method ?? "GET", ...(init?.body ? { body: String(init.body) } : {}) }) });
+}
+
 type Saved = { gauge: { received: number; values: Reading[] } | null; lakes: { received: number; day: number; list: Lake[] } | null };
 export function riverMonitor(get = fetch, clock = Date.now, file?: string) {
   let saved: Saved = { gauge: null, lakes: null }, tried = { gauge: 0, lakes: 0 }, timer: NodeJS.Timeout | undefined, running = false, busy = false;

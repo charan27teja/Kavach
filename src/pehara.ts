@@ -17,7 +17,7 @@ import { proneIn } from "./prone.ts";
 import { operations } from "./operations.ts";
 import { seismograph } from "./seismograph.ts";
 import { skyMonitor, type Sky } from "./sky.ts";
-import { riverMonitor, type River } from "./river.ts";
+import { riverMonitor, through, type River } from "./river.ts";
 import { soilMonitor, type Soil } from "./soil.ts";
 import { haversineKm } from "./geo.ts";
 import { startMobile } from "./mobile-access.ts";
@@ -358,7 +358,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const environment = environmentMonitor(fetch, Date.now, locations, false, "var/pehara-forecast.json");
   const storms = cycloneMonitor();
   const ground = seismograph();
-  const sky = skyMonitor(fetch, Date.now, "var/pehara-sky"), river = riverMonitor(fetch, Date.now, "var/pehara-river.json"), soil = soilMonitor(fetch, Date.now, "var/pehara-soil.json");
+  const sky = skyMonitor(fetch, Date.now, "var/pehara-sky"), river = riverMonitor(through(process.env.PEHARA_RIVER_RELAY?.trim()), Date.now, "var/pehara-river.json"), soil = soilMonitor(fetch, Date.now, "var/pehara-soil.json");
   let readers: PracticeReaders | undefined;
   try { readers = practiceReaders(process.env, followModel(process.env)); } catch (error) { console.warn("Reports wait for an officer, no model reads them. " + (error as Error).message); }
   // The quick reader reads the reports first, and Gemma answers when it cannot. Without a clear yes to sharing nothing leaves this computer.

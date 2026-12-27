@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gaugeUrl, readGauge, readLakes, riverMonitor, STATION } from "../src/river.ts";
+import { gaugeUrl, readGauge, readLakes, riverMonitor, STATION, through } from "../src/river.ts";
+// @ts-expect-error A Vercel function without a type file.
+import relay from "../relay/api/relay.mjs";
 // @ts-expect-error Browser code has no type file.
 import { gaugeNow, lakesNow, riverHeight, when } from "../public/river-height.js";
 
@@ -98,4 +100,22 @@ test("a calm river is calm, an old reading says that it is old, and missing is n
   assert.equal(lakesNow({ lakes: day24 }, now + 10 * day).list[0].level, null);
   assert.equal(riverHeight({ gauge: null, lakes: null }), null);
   assert.equal(when(ist("2026-12-26T13:00")), "26 Dec, 1 pm");
+});
+
+test("the relay in India passes on these two pages and nothing else", async (t) => {
+  const asked: { url: string; method?: string; headers: Record<string, string>; body?: unknown }[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => { asked.push({ url, method: init.method, headers: init.headers as Record<string, string>, body: init.body }); return Response.json([]); });
+  /** Vercel's way of answering, on top of a Response. */
+  const call = async (body: unknown, method = "POST") => { let status = 200, text = ""; const res = { setHeader() { return res; }, status(n: number) { status = n; return res; }, send(s: string) { text = s; } }; await relay({ method, body }, res); return new Response(text, { status }); };
+  const page = "https://bms.hyderabadwater.gov.in/wlrreport/showreport1.aspx";
+  for (const url of ["https://evil.example/", "http://bms.hyderabadwater.gov.in/wlrreport/showreport1.aspx", page + "/../x", "https://ffs.india-water.gov.in/iam/api/users", "http://169.254.169.254/", undefined]) assert.equal((await call({ url })).status, 404, String(url));
+  assert.equal((await call({ url: gaugeUrl(Date.now()), method: "POST", body: "x" })).status, 404);
+  assert.equal((await call({ url: page }, "GET")).status, 404);
+  assert.equal(asked.length, 0);
+  const get = through("https://relay.example/api/relay", (async (_url: string, init: RequestInit) => call(JSON.parse(String(init.body)))) as typeof fetch);
+  assert.equal((await get(gaugeUrl(Date.now()), { headers: { "class-name": "NewEntryDataDto" } })).status, 200);
+  await get(page, { method: "POST", body: new URLSearchParams([["txtdate", "26-Dec-2026"], ["btnPrint", "Print"]]) });
+  assert.deepEqual([asked[0].headers["class-name"], asked[1].method, asked[1].body], ["NewEntryDataDto", "POST", "txtdate=26-Dec-2026&btnPrint=Print"]);
+  assert.throws(() => through("http://relay.example"));
+  assert.equal(through(undefined, get), get, "a desk in India asks by itself");
 });
