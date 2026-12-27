@@ -2,6 +2,7 @@
 // keeps the key, the rules of the call and the limits. The report itself takes the same way as a written one.
 import { readFileSync } from "node:fs";
 import express from "express";
+import { limited } from "./limits.ts";
 import { z } from "zod";
 import { loadCity } from "./city.ts";
 import { haversineKm } from "./geo.ts";
@@ -63,7 +64,7 @@ export function spokenRoutes(voice: { key: string; get?: typeof fetch } | null) 
     const now = Date.now(), fresh = (list: number[] = []) => list.filter((t) => now - t < WINDOW_MS), who = req.get("x-session-id")!;
     for (const [k, list] of calls) if (!fresh(list).length) calls.delete(k);
     const mine = fresh(calls.get(who));
-    if (mine.length >= 6 || [...calls.values()].flatMap(fresh).length >= 40) return void res.status(429).json({ error: "Voice is busy. Use the form, or try again in a few minutes." });
+    if (limited() && (mine.length >= 6 || [...calls.values()].flatMap(fresh).length >= 40)) return void res.status(429).json({ error: "Voice is busy. Use the form, or try again in a few minutes." });
     calls.set(who, [...mine, now]);
     const { language, city: id, point: at, retry } = asked.data, near = at ? spots.beside(id, at) : null;
     try {

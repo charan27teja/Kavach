@@ -1,4 +1,5 @@
 import express from "express";
+import { limited } from "./limits.ts";
 import { practiceReport } from "./practice-report.ts";
 import { z } from "zod";
 import { point, reportInput, type Incident } from "./shared/contracts.ts";
@@ -64,7 +65,7 @@ export function residentApi(store: SqliteIncidents, desk: string) {
     if (record.withdrawnAt || item.status === "rescued") return res.status(409).json({ error: "This report is closed." });
     const update = result.data, at = new Date().toISOString();
     if (update.action === "remind") {
-      if (record.remindedAt && Date.now() - Date.parse(record.remindedAt) < 300000)
+      if (limited() && record.remindedAt && Date.now() - Date.parse(record.remindedAt) < 300000)
         return res.status(409).json({ error: "Already reminded. Please wait five minutes." });
       record.remindedAt = at;
     } else {

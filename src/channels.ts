@@ -5,6 +5,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
 import express from "express";
+import { most } from "./limits.ts";
 import { z } from "zod";
 import { Calls, callRoutes } from "./calls.ts";
 import type { Ask, Incoming, Intake, Via } from "./intake.ts";
@@ -294,8 +295,8 @@ export class Channels {
     if (!this.#link || this.#links.call.state === "off" || /not accepted/.test(this.#links.call.note)) throw Error(this.#links.call.note || "Calls are not ready.");
     const now = Date.now();
     for (const [k, at] of this.#rang) if (now - at > 3_600_000) this.#rang.delete(k);
-    if (now - (this.#rang.get(to) ?? 0) < 20_000) throw Error("A call was just started. Wait a moment.");
-    if (this.#rang.size >= 15) throw Error("Too many calls this hour.");
+    if (now - (this.#rang.get(to) ?? 0) < most(20_000, 5000)) /* one press is one call, also when it is pressed twice */ throw Error("A call was just started. Wait a moment.");
+    if (this.#rang.size >= most(15)) throw Error("Too many calls this hour.");
     this.#rang.set(to, now);
     // A trial account refuses every other setting, even the default request method.
     const place = () => this.#twilio("/Calls.json", { To: to, From: this.#env.TWILIO_NUMBER!.replace(/[\s()-]/g, ""), Url: this.#link + "/hooks/call/" + this.#secret });

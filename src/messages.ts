@@ -3,6 +3,7 @@
 // asked only for what is missing. Every automatic reply is a fixed sentence from src/replies.ts. An officer sends every crew.
 import { createHash, randomUUID } from "node:crypto";
 import express from "express";
+import { most } from "./limits.ts";
 import { z } from "zod";
 import { haversineKm } from "./geo.ts";
 import { numberOf, withoutNumber } from "./contact.ts";
@@ -271,7 +272,7 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
   // ---------- Answers ----------
   async function send(t: Thread, text: string, ask: Ask, who: "pehara" | "officer" = "pehara", later = false, incident = thread(t.key)?.incident): Promise<boolean> {
     const out = senders.get(t.via);
-    if (!out || (who === "pehara" && ++counted(t.key).out > MAX_OUT)) return false;
+    if (!out || (who === "pehara" && ++counted(t.key).out > most(MAX_OUT, 400))) return false;
     log({ id: randomUUID(), thread: t.key, via: t.via, incident, at: now(), who, kind: "text", text });
     return out(t.chat, text, ask, !!t.aloud && who === "pehara", later).then(() => true, (error) => { console.error("A " + VIAS[t.via] + " answer was not sent: " + (error as Error).message.slice(0, 160)); return false; });
   }
@@ -328,7 +329,7 @@ export function messages(store: SqliteIncidents, o: MessageOptions) {
   // ---------- One message ----------
   function receive(m: Incoming): Promise<void> {
     const key = digest(m.via + ":" + m.from);
-    if (++counted(key).in > MAX_IN) return Promise.resolve();
+    if (++counted(key).in > most(MAX_IN, 400)) return Promise.resolve();
     const next = (busy.get(key) ?? Promise.resolve()).then(() => take(key, m))
       .catch((error) => console.error("A " + VIAS[m.via] + " message was not handled: " + (error as Error).message.slice(0, 200)))
       .finally(() => { if (busy.get(key) === next) busy.delete(key); });

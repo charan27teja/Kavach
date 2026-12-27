@@ -36,6 +36,7 @@ import { region, reportInput, type ReportInput } from "./shared/contracts.ts";
 import { silentDesk } from "./silent-desk.ts";
 import { planSteps } from "./plan-steps.ts";
 import { bridge } from "./bridge.ts";
+import { most } from "./limits.ts";
 import { linesElsewhere } from "./deployment.ts";
 import { connections, probe, type Probe, type Sources } from "./connections.ts";
 import { sosDesk } from "./sos-desk.ts";
@@ -249,7 +250,7 @@ export function pehara(options: { regional?: boolean; ground?: ReturnType<typeof
     if (wishes.has(wish)) return true;
     if (wishes.size > 1000) wishes.clear();
     wishes.add(wish);
-    if (Date.now() - rang < 20_000 || !app.locals.lines) return false;
+    if (Date.now() - rang < most(20_000, 5000) || !app.locals.lines) return false;
     rang = Date.now(); console.log("The app asks for a call.");
     Promise.resolve().then(() => app.locals.lines.ring()).catch((error: Error) => console.warn("The call did not start: " + error.message));
     return true;
@@ -351,7 +352,7 @@ function answerCalls(desk: number, keyFile: string): LineIn | undefined {
       headers: { "content-type": "application/json", "x-session-id": randomBytes(32).toString("hex") } });
     if (!res.ok) throw Error("The desk answered " + res.status);
   };
-  const line = phoneLine({ secret, city, usual: peharas[city.pehara].hazard, ai: hedged(createLiveGateway(24), 5000), voices: speech, ...placeFinder(city.id), report });
+  const line = phoneLine({ secret, city, usual: peharas[city.pehara].hazard, ai: hedged(createLiveGateway(most(24)), 5000), voices: speech, ...placeFinder(city.id), report });
   const ready = (url: string) => console.log("Phone: paste this address into the Voicebot applet in Exotel:\n  " + url.replace(/^http/, "ws").replace(/\/$/, "") + "/exotel/" + secret);
   return { ready, down: (why: string) => console.warn("Phone: no public link. " + why), upgrade: (...call: Parameters<LineIn["upgrade"]>) => void line.emit("upgrade", ...call) };
 }
@@ -383,7 +384,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     } } satisfies PracticeReaders["local"];
   } });
   // Both are optional and come from .env: Gemini reads the posts, and an account on Bluesky or X receives them.
-  const gemini = process.env.GEMINI_API_KEY?.trim(), reader = gemini ? hedged(createLiveGateway(24), 4000) : null;
+  const gemini = process.env.GEMINI_API_KEY?.trim(), reader = gemini ? hedged(createLiveGateway(most(24)), 4000) : null; // without our own limit only the one of Google counts, and then the next model answers
   // The suggestions have a call budget of their own, so a busy desk never delays reading a message.
   const adviser = gemini ? createLiveGateway(2, [...CONFIG.MODELS].reverse().filter((m) => m !== CONFIG.MODELS[0])) : null; // never the model that reads the calls for help
   // Whether the two models answer. Asking for the list of models costs nothing and sends no report.

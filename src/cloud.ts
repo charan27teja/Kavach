@@ -17,7 +17,7 @@ export function publicOrigin(env: Env): string {
 }
 /** The settings of the desk behind the door. It gets its own ports, and this server owns the message lines. */
 export const deskEnv = (env: Env, origin: string, ports: { desk: number; resident: number; hooks: number }): Env => ({ ...env, PORT: String(ports.desk), HOOK_PORT: String(ports.hooks), PUBLIC_HOOK_URL: origin,
-  PEHARA_PHONE_ORIGIN: origin, PEHARA_PHONE_BEHIND: String(ports.resident), PEHARA_PHONE_BIND: undefined, PEHARA_LINES: env.PEHARA_LINES ?? "here", PEHARA_CABLE: "off", PEHARA_BLUETOOTH: "off", PEHARA_DESK_PASSWORD: undefined });
+  PEHARA_PHONE_ORIGIN: origin, PEHARA_PHONE_BEHIND: String(ports.resident), PEHARA_PHONE_BIND: undefined, PEHARA_LINES: env.PEHARA_LINES ?? "here", PEHARA_LIMITS: env.PEHARA_LIMITS ?? "off", PEHARA_CABLE: "off", PEHARA_BLUETOOTH: "off", PEHARA_DESK_PASSWORD: undefined });
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const env = process.env, origin = publicOrigin(env), [a, b, c] = (env.PEHARA_INNER_PORTS ?? "3215,3217,3100").split(",").map(Number), ports = { desk: a, resident: b, hooks: c }, port = Number(env.PORT || 8080), file = "var/pehara-door.key";

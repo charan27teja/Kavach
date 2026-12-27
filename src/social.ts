@@ -2,6 +2,7 @@
 // to the desk and answers each one once. X and Bluesky both allow a program to answer only who tagged it.
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { most } from "./limits.ts";
 import { wordsOf, type Post, type TaggedPosts } from "./tagged.ts";
 
 export type Env = Record<string, string | undefined>;
@@ -34,7 +35,7 @@ export abstract class SocialAccount {
     this.#get = s.get;
     this.#every = s.every;
     this.replies = s.replies?.trim().toLowerCase() === "on";
-    this.#perHour = Math.max(0, Number(s.perHour || 60) || 0);
+    this.#perHour = Math.max(0, Number(s.perHour || most(60, 1000)) || 0);
     try { this.saved = { ...this.saved, ...JSON.parse(readFileSync(s.file, "utf8")) }; } catch { /* The first start has no file. */ }
   }
   /** Reads what is new and handles it, oldest first. */

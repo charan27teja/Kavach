@@ -8,6 +8,8 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pehara } from "../src/pehara.ts";
+import { deskEnv } from "../src/cloud.ts";
+import { limited, most } from "../src/limits.ts";
 import { KINDS, LINE } from "../src/spoken.ts";
 import { instructions, voicePass } from "../src/voice.ts";
 // @ts-expect-error Browser code has no type file.
@@ -197,4 +199,17 @@ test("a visitor on the residents' entrance speaks to the assistant too, and neve
   assert.ok(seen.has("voice-mic.js")); for (const f of seen) assert.equal((await call("/" + f)).status, 200, f);
   const page = readFileSync(new URL("../public/resident.js", import.meta.url), "utf8");
   assert.doesNotMatch(page, /!entry && navigator.onLine|entry \? reportForm/, "the page asks for the assistant on every entrance");
+});
+
+test("for a demonstration nobody is stopped by a limit, and one word brings the limits back", async () => {
+  const ports = { desk: 1, resident: 2, hooks: 3 }, me = other(), ask = (status: number) => api(on, "v1/voice", { language: "en", city: "hyderabad" }, status, me);
+  assert.equal(limited(deskEnv({}, "https://pehara.example", ports)), false, "the server has none");
+  assert.equal(limited(deskEnv({ PEHARA_LIMITS: "on" }, "https://pehara.example", ports)), true);
+  assert.deepEqual([limited({}), most(15)], [true, 15]);
+  process.env.PEHARA_LIMITS = "off";
+  try {
+    assert.deepEqual([most(15), most(40, 400)], [Infinity, 400]);
+    for (let i = 0; i < 50; i++) await ask(200);
+  } finally { delete process.env.PEHARA_LIMITS; }
+  await ask(429);
 });
