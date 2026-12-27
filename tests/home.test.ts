@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 // The page module also builds the cards, so it needs the few names a browser has.
 Object.assign(globalThis, { document: { createElementNS: () => ({}), createElement: () => ({}) }, matchMedia: () => ({ matches: false }) });
 // @ts-expect-error browser module without types
-const { course, marks, moment } = await import("../public/home.js");
+const { course, marks, measured, moment } = await import("../public/home.js");
 
 const at = (min: number) => new Date(Date.UTC(2026, 11, 26, 6, min)).toISOString(), T = (min: number) => Date.parse(at(min));
 const event = (min: number, status: string, unitId: string | null = null, rescued = 0) => ({ at: at(min), status, unitId, rescued });
@@ -32,4 +32,13 @@ test("the chart ends now, starts before the first report and is empty without re
   const ticks = marks(run.start, run.end, 7);
   assert.ok(ticks.length >= 3 && ticks.length <= 8);
   assert.ok(ticks.every((t: number) => t % 300_000 === 0));
+});
+
+test("the landslide card speaks about the slopes, and about the rain only when nobody measured the ground", () => {
+  const now = T(0), soil = (wet: number, age = 1) => ({ days: [{ at: now - age * 864e5, wet, mm: 0 }] }), said = (row: object) => { const m = measured("landslide", row, now); return m && [m.value, m.text, m.level]; };
+  assert.deepEqual(said({ soil: soil(0.29), amount: 0 }), ["29% wet", "Ground is dry, slopes hold", 0]);
+  assert.deepEqual(said({ soil: soil(0.87), amount: 70 }), ["87% wet", "Heavy rain on soaked ground", 2]);
+  assert.equal(said({ soil: null, amount: 0 }), null, "another city: the forecast speaks");
+  assert.equal(said({ soil: soil(0.3, 30), amount: null }), null, "an old reading alone is no answer");
+  assert.equal(measured("cyclone", { amount: 6 }, now), null);
 });
