@@ -327,7 +327,7 @@ test("the officer reads a foreign message in English, and the demo phone can be 
 });
 
 test("the backup reader needs the same written yes as voice", async () => {
-  const gateway = { generateJson: async (r: any) => r.schema.parse({ ...blank, english: r.input[0].text }) };
+  const gateway = { generateJson: async (r: any) => r.schema.parse({ ...blank, hazard: "none", english: r.input[0].text }) };
   assert.equal(backupReader({ GEMINI_API_KEY: "k" }, gateway), null);
   assert.equal((await backupReader({ GEMINI_API_KEY: "k", PEHARA_VOICE_SHARE: "yes" }, gateway)!("hello")).english, "Message:\nhello");
 });
@@ -510,4 +510,33 @@ test("an SMS that answers the officer's chat stays in that report, the next call
   assert.ok((await d.call("command/messages")).body.talks[first.id].some((m: any) => m.who === "resident" && /second floor/.test(m.text)));
   await sms("3", "2 people in flood water, Uppal", "+919811122244");
   assert.equal(d.all().length, 2);
+});
+
+const other = (about: Facts["about"], english: string, hazard: string, more = {}) => ({ ...blank, priority: "standard", about, english, hazard, ...more }) as Facts;
+test("a text that is no emergency is answered and stays out of the queue, and anything that could be one never does", async (t) => {
+  const d = await desk(t, null, { backup: async (text) => /weather/.test(text) ? other("question", "What is the weather tomorrow in Hyderabad?", "none", { place: "Hyderabad" }) : /hello/.test(text) ? other("other", "Test, hello, is this working?", "none")
+    : /tree/.test(text) ? other("other", "A tree fell on an electric pole near Tarnaka, sparks.", "cyclone", { place: "Tarnaka" }) : /chest pain/.test(text) ? other("rescue", "My father has chest pain.", "other", { priority: "critical", people: 1 }) : other("other", text, "none") });
+  const sms = (id: string, text: string) => d.inbox.receive({ via: "sms", id, from: "+9198111222" + id, to: "+9198111222" + id, text });
+  await sms("01", "Test test hello is this working"); await sms("02", "what is the weather tomorrow in hyderabad"); await sms("03", "Win 50000 rs loan");
+  assert.equal(d.all().length, 0);
+  assert.match(d.sent[0].text, /Tell us what happened, where and how many/);
+  await d.officer(); assert.match(JSON.stringify((await d.call("command/messages")).body.waiting), /weather tomorrow/, "a question still reaches an officer");
+  await sms("04", "tree fell on electric pole near tarnaka, sparks"); await sms("05", "my father has chest pain");
+  assert.deepEqual(d.all().map((i) => i.report.hazard), ["cyclone", "other"], "the reader names what the word lists miss");
+  await sms("06", "help"); await sms("07", "somebody is stuck"); await sms("08", "water is inside"); await sms("09", "send ambulance");
+  assert.equal(d.all().length, 6, "words of distress win, whatever the reader says");
+});
+test("without a reader every text stays a report", async (t) => {
+  const d = await desk(t, null, { backup: async () => { throw Error("down"); } });
+  await d.inbox.receive({ via: "sms", id: "1", from: "+919811122201", to: "+919811122201", text: "Test test hello" }); assert.equal(d.all().length, 1);
+});
+test("\"we are safe now\" goes to the report that the same phone sent before, and an officer still closes it", async (t) => {
+  const d = await desk(t, null, { backup: async (text) => /safe/.test(text) ? other("safe", "We are safe now, the crew came.", "none") : other("rescue", "Two people in flood water in Uppal.", "flood", { people: 2, place: "Uppal", priority: "critical" }) });
+  const sms = (id: string, from: string, text: string) => d.inbox.receive({ via: "sms", id, from, to: from, text }), a = "+919811122233";
+  await sms("1", a, "2 people in flood water, Uppal"); await sms("2", a, "we are safe now, crew came thank you");
+  const [i] = d.all(); assert.equal(d.all().length, 1);
+  assert.match(i.report.details, /safe now/); assert.deepEqual([i.status, i.report.priority, i.report.people], ["delivered", "critical", 2]);
+  assert.match(d.sent.at(-1)!.text, /noted that you are safe/);
+  await sms("3", "+919811122299", "we are safe now, crew came thank you"); assert.equal(d.all().length, 1, "nothing to add it to, and no new flood");
+  await sms("4", a, "3 people in flood water, Uppal again"); assert.equal(d.all().length, 2, "a new call for help is a new report");
 });
