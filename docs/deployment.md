@@ -2,11 +2,11 @@
 
 One server runs the desk day and night at one fixed `https://` address. Residents, the Android app, SMS and calls reach it there. No laptop has to stay open.
 
-**State: the server runs at <https://pehara.up.railway.app> and has the reports of Teja's laptop. SMS, Telegram, Bluesky and calls are the last step.** They are switched on there as soon as the desk on Zaraar's computer is stopped. Zaraar's agent follows [switch-zaraar.md](switch-zaraar.md).
+**State: SWITCHED on 27 December 2026.** The server at <https://pehara.up.railway.app> has the reports and owns SMS, Telegram, Bluesky and calls. Officers sign in at `/officer`. Still open: one real text, one real call and one SOS from each phone as a check, and the new address in every Android app.
 
 ## For the other agents
 
-**Zaraar's agent:** follow [switch-zaraar.md](switch-zaraar.md) step by step. A landslide warning now carries no number, because installed apps say "Slopes move … mm/h" and the desk measures rain.
+**Zaraar's agent:** the steps of [switch-zaraar.md](switch-zaraar.md) up to the signal are done. The Android phones are next. A landslide warning now carries no number, because installed apps say "Slopes move … mm/h" and the desk measures rain.
 
 **Sriram's agent**
 
