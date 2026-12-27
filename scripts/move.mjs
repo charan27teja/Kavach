@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { backup, DatabaseSync } from "node:sqlite";
+import { Writable } from "node:stream";
 
 const stop = (why) => { console.error(why); process.exit(1); };
 const origin = URL.canParse(process.argv[2] ?? "") ? new URL(process.argv[2]).origin : "";
@@ -16,8 +17,9 @@ if (await fetch("http://127.0.0.1:3215/healthz", { signal: AbortSignal.timeout(2
 
 function ask(question) {
   if (process.env.PEHARA_MOVE_PASSWORD) return process.env.PEHARA_MOVE_PASSWORD; // for tests
-  const line = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
-  return new Promise((done) => { line.question(question, (text) => { line.close(); console.log(); done(text); }); line._writeToOutput = () => {}; });
+  process.stdout.write(question + "\n(nothing appears while you type, press Enter at the end)\n");
+  const quiet = new Writable({ write(_chunk, _encoding, done) { done(); } }), line = createInterface({ input: process.stdin, output: quiet, terminal: true });
+  return new Promise((done) => line.question("", (text) => { line.close(); console.log("Thank you. Moving the reports."); done(text); }));
 }
 const host = new URL(origin).host, public_ = process.env.PEHARA_MOVE_ORIGIN ?? origin, head = { origin: public_, ...(process.env.PEHARA_MOVE_ORIGIN ? { host: new URL(public_).host } : {}) };
 /** `fetch` does not send another Host, which only a trial on this computer needs. */
